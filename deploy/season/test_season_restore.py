@@ -23,14 +23,15 @@ class RestoreTest(unittest.TestCase):
             for name, body in {
                 'ssh': 'for arg do cmd="$arg"; done\nexec sh -c "$cmd"',
                 'rc-service': 'echo "$*" >> "$SERVICE_LOG"',
-                'curl': 'exit 0',
+                'curl': 'echo "$*" >> "$CURL_LOG"; printf 404',
             }.items():
                 stub = root / name
                 stub.write_text('#!/bin/sh\n' + body + '\n')
                 stub.chmod(0o755)
             env = dict(os.environ, PATH=str(root) + ':' + os.environ['PATH'],
                        SEASON_APP_ROOT=str(app), SEASON_DATA_DIR=str(data),
-                       SEASON_BACKUP_DIR=str(backups), SERVICE_LOG=str(root / 'services'))
+                       SEASON_BACKUP_DIR=str(backups), SERVICE_LOG=str(root / 'services'),
+                       CURL_LOG=str(root / 'curl.log'))
 
             def run(*args):
                 return subprocess.run(['bash', str(HERE / 'season-swap.sh'), *args,
@@ -39,6 +40,9 @@ class RestoreTest(unittest.TestCase):
 
             proc = run('new')
             self.assertEqual(proc.returncode, 0, proc.stderr)
+            probe = (root / 'curl.log').read_text()
+            self.assertIn('https://127.0.0.1:5199/app/', probe)
+            self.assertIn('--cacert /etc/twr/origin.pem', probe)
             archive = next(backups.glob('*.tgz'))
             stamp = archive.name[len('twr-data-'):-4]
             record = Path(str(archive) + '.record')

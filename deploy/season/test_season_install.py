@@ -75,11 +75,10 @@ class SeasonInstallGuardTest(unittest.TestCase):
             return []
         return self.net_log.read_text(encoding="utf-8").splitlines()
 
-    def run_script(self, script: Path, now: str, *args):
+    def run_script(self, script: Path, *args):
         env = dict(os.environ)
         env["PATH"] = str(self.bin) + os.pathsep + env.get("PATH", "")
         env["FAKE_NET_LOG"] = str(self.net_log)
-        env["SEASON_NOW"] = now
         return subprocess.run(
             ["sh", str(script), *args],
             env=env, capture_output=True, text=True, timeout=30, check=False,
@@ -94,7 +93,7 @@ class SeasonInstallGuardTest(unittest.TestCase):
 
     def test_a_missing_target_refused_with_no_default(self):
         proc = self.run_script(
-            INSTALL, "2026-11-28T19:00",
+            INSTALL,
             "--version", "v107", "--bundle", str(self.bundle), "--dry-run",
         )
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
@@ -104,66 +103,50 @@ class SeasonInstallGuardTest(unittest.TestCase):
     def test_b_bad_target_and_bad_version_refused(self):
         for bad_target in ("192.0.2.10", "-oProxyCommand=id@host", "root@a b"):
             proc = self.run_script(
-                INSTALL, "2026-11-28T19:00",
+                INSTALL,
                 "--target", bad_target, "--version", "v107",
                 "--bundle", str(self.bundle), "--dry-run",
             )
             self.assertEqual(proc.returncode, 2, f"target={bad_target}: {proc.stderr}")
         proc = self.run_script(
-            INSTALL, "2026-11-28T19:00",
+            INSTALL,
             "--target", "root@192.0.2.10", "--version", "../etc",
             "--bundle", str(self.bundle), "--dry-run",
         )
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertEqual(self.net_calls(), [])
 
-    def test_c_guard_refusals_outside_and_inside_saturday_window(self):
-        # Sunday without OK -> exit 3
-        p = self.run_script(INSTALL, "2026-11-29T14:00", *self.base_args())
+    def test_c_real_run_needs_christopher_ok_on_any_day(self):
+        # Real run WITHOUT --christopher-ok -> refused (exit 3), approval line printed, no step runs.
+        p = self.run_script(INSTALL, *self.base_args())
         self.assertEqual(p.returncode, 3, p.stdout + p.stderr)
         self.assertIn("--christopher-ok", p.stdout)
         self.assertNotIn("== 1/7", p.stdout)
+        self.assertNotIn("Saturday", p.stdout + p.stderr)
 
-        # Sunday WITH --christopher-ok (real run) -> STILL REFUSED (exit 3)!
-        p = self.run_script(INSTALL, "2026-11-29T14:00", *self.base_args(), "--christopher-ok")
-        self.assertEqual(p.returncode, 3, p.stdout + p.stderr)
-
-        # Saturday 17:59 WITH --christopher-ok (real run) -> REFUSED (exit 3)!
-        p = self.run_script(INSTALL, "2026-11-28T17:59", *self.base_args(), "--christopher-ok")
-        self.assertEqual(p.returncode, 3, p.stdout + p.stderr)
-
-        # Saturday 17:59 dry-run without OK -> REFUSED (exit 3), 18:00 dry-run -> ALLOWED (exit 0)
-        self.assertEqual(
-            self.run_script(INSTALL, "2026-11-28T17:59", *self.base_args(), "--dry-run").returncode,
-            3,
-        )
-        self.assertEqual(
-            self.run_script(INSTALL, "2026-11-28T18:00", *self.base_args(), "--dry-run").returncode,
-            0,
-        )
-
-        # Saturday 19:00 real run WITHOUT --christopher-ok -> REFUSED (exit 3)
-        p = self.run_script(INSTALL, "2026-11-28T19:00", *self.base_args())
-        self.assertEqual(p.returncode, 3, p.stdout + p.stderr)
-
-        # Tuesday dry-run WITH --christopher-ok -> ALLOWED (exit 0, zero SSH)
-        p = self.run_script(
-            INSTALL, "2026-11-24T10:00", *self.base_args(), "--christopher-ok", "--dry-run"
-        )
+        # Dry run needs no flag on any day (exit 0) and prints the plan.
+        p = self.run_script(INSTALL, *self.base_args(), "--dry-run")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("== 1/7", p.stdout)
+
+        # The day of the week no longer matters: a stale SEASON_NOW is ignored.
+        env_sunday = dict(os.environ, SEASON_NOW="2026-11-29T14:00")
+        p = subprocess.run(["sh", str(INSTALL), *self.base_args()], env=env_sunday,
+                           capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(p.returncode, 3, p.stdout + p.stderr)
 
         self.assertEqual(self.net_calls(), [], "no ssh/scp call may run on refused or dry runs")
 
     def test_d_lab_only_bundle_refused_unless_explicitly_allowed(self):
         p = self.run_script(
-            INSTALL, "2026-11-28T19:00", *self.base_args(self.lab_bundle), "--dry-run"
+            INSTALL, *self.base_args(self.lab_bundle), "--dry-run"
         )
         self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
         self.assertIn("LAB-ONLY", p.stderr)
         self.assertIn("--allow-lab-artifact", p.stderr)
 
         p2 = self.run_script(
-            INSTALL, "2026-11-28T19:00",
+            INSTALL,
             *self.base_args(self.lab_bundle), "--allow-lab-artifact", "--dry-run",
         )
         self.assertEqual(p2.returncode, 0, p2.stdout + p2.stderr)
@@ -173,7 +156,7 @@ class SeasonInstallGuardTest(unittest.TestCase):
     def test_e_sha256_mismatch_refused_before_any_remote_call(self):
         bad_sha = "0" * 64
         p = self.run_script(
-            INSTALL, "2026-11-28T19:00",
+            INSTALL,
             *self.base_args(), "--sha256", bad_sha, "--dry-run",
         )
         self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
@@ -182,7 +165,7 @@ class SeasonInstallGuardTest(unittest.TestCase):
 
     def test_f_dry_run_prints_every_step_and_remote_command_without_sending(self):
         p = self.run_script(
-            INSTALL, "2026-11-28T19:00",
+            INSTALL,
             *self.base_args(), "--sha256", self.bundle_sha, "--dry-run",
         )
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
@@ -195,14 +178,13 @@ class SeasonInstallGuardTest(unittest.TestCase):
         self.assertEqual(self.net_calls(), [])
 
     def test_g_uninstall_guard_and_missing_target(self):
-        p = self.run_script(UNINSTALL, "2026-11-28T19:00", "--dry-run")
+        p = self.run_script(UNINSTALL, "--dry-run")
         self.assertEqual(p.returncode, 2)
-        p = self.run_script(
-            UNINSTALL, "2026-11-29T14:00", "--target", "root@192.0.2.10", "--christopher-ok"
-        )
+        p = self.run_script(UNINSTALL, "--target", "root@192.0.2.10")
         self.assertEqual(p.returncode, 3)
+        self.assertIn("--christopher-ok", p.stdout)
         p = self.run_script(
-            UNINSTALL, "2026-11-28T19:00", "--target", "root@192.0.2.10", "--dry-run"
+            UNINSTALL, "--target", "root@192.0.2.10", "--dry-run"
         )
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("== 1/4", p.stdout)
@@ -316,11 +298,10 @@ class SeasonInstallOfflineExecutionTest(unittest.TestCase):
             'esac',
         )
 
-    def make_env(self, now="2026-11-28T19:00", curl_code=None):
+    def make_env(self, curl_code=None):
         env = dict(
             os.environ,
             PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
-            SEASON_NOW=now,
             SEASON_APP_ROOT=str(self.app),
             SEASON_DATA_DIR=str(self.data),
             SEASON_BACKUP_DIR=str(self.backups),

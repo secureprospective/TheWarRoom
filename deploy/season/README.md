@@ -1,7 +1,8 @@
 # Season server install, swap and undo
 
 Scripts for the bare-metal Alpine Season server (`192.168.1.162`, OpenRC). Rules: `CLAUDE.md` "Environments".
-Window: **Saturday 18:00–23:59 America/Chicago**, and only with Christopher's explicit OK each time.
+Any day, any time, but only with Christopher's go for each run (`--christopher-ok`). The Saturday
+18:00–23:59 Chicago window belongs only to the automatic update, which must refuse an unhealthy install.
 Every script prints the exact command to approve and every remote command before running it.
 
 - Exit codes: `0` done or dry run · `1` step failed · `2` bad arguments or artifact refusal · `3` refused by guard (nothing sent).
@@ -20,7 +21,7 @@ sh deploy/season/season-install.sh \
   --sha256 <64-hex-sha256> \
   --dry-run
 
-# Real install (only inside Saturday 18:00–23:59 Chicago, after Christopher approves the printed line):
+# Real install (any day, after Christopher approves the printed line):
 sh deploy/season/season-install.sh \
   --target root@192.168.1.162 \
   --version v107 \
@@ -31,15 +32,11 @@ sh deploy/season/season-install.sh \
 
 Guard rules for `season-install.sh` and `season-uninstall.sh`:
 
-| Time (America/Chicago) | `--dry-run` | `--christopher-ok` | Result |
-|---|---|---|---|
-| Outside Sat 18:00–23:59 | No | No | Exit 3 (refused) |
-| Outside Sat 18:00–23:59 | No | Yes | Exit 3 (refused — real install only inside Sat window) |
-| Inside Sat 18:00–23:59 | No | No | Exit 3 (refused — needs `--christopher-ok`) |
-| Inside Sat 18:00–23:59 | No | Yes | Runs against `--target` |
-| Outside Sat 18:00–23:59 | Yes | No | Exit 3 (refused) |
-| Outside Sat 18:00–23:59 | Yes | Yes | Exit 0 (prints plan only, sends nothing) |
-| Inside Sat 18:00–23:59 | Yes | No / Yes | Exit 0 (prints plan only, sends nothing) |
+| `--dry-run` | `--christopher-ok` | Result |
+|---|---|---|
+| No | No | Exit 3 (refused, prints the command to approve) |
+| No | Yes | Runs against `--target` |
+| Yes | either | Prints every step, sends nothing |
 
 Before touching anything on the target, `season-install.sh` verifies Alpine 3 `x86_64` as root and refuses if any TheWarRoom path or user already exists (`/opt/twr`, `/var/lib/twr`, `/var/backups/twr`, `/etc/twr`, `/etc/init.d/twr`, `/etc/init.d/twr-server`, `/etc/logrotate.d/twr`, `/etc/periodic/hourly/twr-logrotate`, `/usr/local/bin/twr-server`, `/usr/local/libexec/twr-sandbox`, or system user `twr`). Pre-existing host tuning such as `/etc/sysctl.d/10-twr.conf` is left untouched.
 
@@ -95,7 +92,7 @@ On the Season laptop as root, run `sh /opt/twr/libexec/twr-backup-setup` (the Se
 
 ### Undo (`season-uninstall.sh`)
 
-Removes only what `season-install.sh` installed, using the same Saturday window + `--christopher-ok` guard and explicit `--target`:
+Removes only what `season-install.sh` installed, using the same `--christopher-ok` guard and explicit `--target`:
 
 ```sh
 # Remove binary, wrappers, config, OpenRC service and logrotate; KEEP /var/lib/twr and /var/backups/twr:
@@ -111,27 +108,20 @@ Never removes `/etc/sysctl.d/10-twr.conf`, `openssh-server`, `crond`, or system 
 
 See [REHEARSAL.md](REHEARSAL.md) for the exact step-by-step rehearsal on a throwaway Alpine machine built from the Lab golden template.
 
-### Known swap-script alignment before first real Saturday swap
+## Decisions (Christopher, 2026-11-29)
 
-`deploy/season/season-data.sh` line 54 currently probes `curl -fsS http://127.0.0.1:5199/app/`. Because `twr-server hosted` enforces TLS (`internal/serverhttp/hosted.go:121`) and gates `/app/` on `-public-host` (`:142-146`), update `season-data.sh` to probe `https://127.0.0.1:5199/app/` with `--cacert /etc/twr/origin.pem` (and `Host:` when a public host is set) before running the first real swap.
-
-## Decisions for Christopher
-
-1. **Access: Cloudflare Tunnel vs local-only**
-   - *Recommendation:* Start **local-only** (`127.0.0.1:5199`, no `--public-host`, no `cloudflared`) for the throwaway rehearsal and initial Dec 5 boot/check; add Cloudflare Tunnel (`cloudflared` + dedicated hostname via `--public-host` + `/etc/twr/trusted-proxy`) only once backups verify and you are ready to open phone/owner access to the Season server.
-2. **Off-site backups: dedicated R2 bucket**
-   - *Recommendation:* Create a dedicated Season R2 bucket (e.g. `warroom-season-backups`, never shared with Lab) and a dedicated bucket-scoped token, plus confirm the offline `age1...` recipient you want to reuse or mint. Without R2 setup, the server stays read-only/paused by design.
-3. **Artifact approval & naming (`LAB-ONLY` vs Season bundle)**
-   - *Recommendation:* For Dec 5 rehearsal season, **promote the exact Lab-verified tarball by SHA-256** using `--allow-lab-artifact --sha256 <digest>` (keeps `CLAUDE.md` rule 1: same binary, no rebuild; never pins the throwaway Lab `root.json`). Schedule the offline TUF key ceremony (`docs/delivery/Release_Trust.md`) before admitting real owners outside rehearsal.
-4. **Align `season-data.sh` health probe to HTTPS**
-   - *Recommendation:* Approve a small follow-up PR updating `deploy/season/season-data.sh:54` from plain `http://` to `https://127.0.0.1:5199/app/` with `--cacert /etc/twr/origin.pem` before the first real Saturday swap (Dec 12).
+1. Access: local-only first. Cloudflare Tunnel (`--public-host`) only after R2 backups verify.
+2. Off-site backups: a dedicated Season R2 bucket and bucket-scoped token, never shared with the Lab.
+3. Artifact: install the exact Lab-verified tarball, matched by SHA-256 (`--allow-lab-artifact --sha256`).
+4. `season-data.sh` health probe uses HTTPS with the origin certificate (done; 200 or 404 both mean up).
+5. Manual installs, patches and undos run any day on his go. The Saturday window is the automatic's alone.
 
 ---
 
 ## Season server swap (`season-swap.sh`)
 
-Saturday-night swap of the Season server (Alpine, OpenRC, `192.168.1.162`). Rules: `CLAUDE.md` "Environments".
-Window: Saturday 18:00–23:59 America/Chicago, and only with Christopher's OK each time.
+Swap of the Season server (Alpine, OpenRC, `192.168.1.162`). Rules: `CLAUDE.md` "Environments".
+Any day with Christopher's OK each time; the Saturday 18:00-23:59 Chicago window is the automatic's alone.
 A real swap always needs `--christopher-ok`; a dry run needs it only outside the window (else exit 3).
 Every run prints the exact command to approve.
 

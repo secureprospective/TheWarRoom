@@ -64,11 +64,11 @@ sh deploy/season/season-install.sh \
 ```
 
 Confirm:
-- Dry run exits `0` (inside Sat 18:00–23:59 Chicago; outside that window add `--christopher-ok` to preview dry run only).
+- Dry run exits `0` on any day.
 - Every remote command is printed (`== 1/7` through `== 7/7`) and zero packets are sent.
 - Hand the printed `Exact command for Christopher to approve` line to Christopher.
 
-## Step 3 — Run the real rehearsal install (Operator on Beelink, inside Saturday 18:00–23:59 Chicago after Christopher approves)
+## Step 3 — Run the real rehearsal install (Operator on Beelink, after Christopher approves)
 
 ```sh
 sh deploy/season/season-install.sh \
@@ -80,7 +80,6 @@ sh deploy/season/season-install.sh \
   --christopher-ok
 ```
 
-(If rehearsing outside Saturday night on this throwaway CT only, do **not** bypass the guard on `192.168.1.162`; schedule the throwaway rehearsal during Saturday 18:00–23:59 Chicago — e.g. Sat Nov 28 — so the real wall-clock guard is exercised too.)
 
 ## Step 4 — Post-install verification checks (Operator from Beelink)
 

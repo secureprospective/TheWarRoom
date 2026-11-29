@@ -83,63 +83,20 @@ for p in "$APP_ROOT" "$DATA_DIR" "$BACKUP_DIR" "$ETC_DIR" "$INIT_DIR" "$LOGROTAT
   valid_abs_path "$p" || { echo "paths must be plain absolute paths, not /: $p" >&2; exit 2; }
 done
 
-read_clock() {
-  if [ -n "${SEASON_NOW:-}" ]; then
-    case "$SEASON_NOW" in
-      [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]) ;;
-      *) echo "SEASON_NOW must look like 2026-11-28T19:00 (Chicago time)" >&2; exit 2 ;;
-    esac
-    now_date=${SEASON_NOW%%T*}
-    now_time=${SEASON_NOW#*T}
-    now_h=${now_time%%:*}
-    now_m=${now_time#*:}
-    now_h=${now_h#0}; NOW_HOUR=${now_h:-0}
-    now_m=${now_m#0}; now_min=${now_m:-0}
-    if [ "$NOW_HOUR" -gt 23 ] || [ "$now_min" -gt 59 ]; then
-      echo "SEASON_NOW time out of range: $SEASON_NOW" >&2
-      exit 2
-    fi
-    NOW_DOW=$(date -d "$now_date" +%u) || { echo "invalid SEASON_NOW date: $now_date" >&2; exit 2; }
-    NOW_TEXT="$SEASON_NOW (SEASON_NOW test override, Chicago time)"
-  else
-    NOW_TEXT=$(TZ=America/Chicago date '+%a %F %H:%M %Z')
-    case "$NOW_TEXT" in
-      *CST* | *CDT*) ;;
-      *) echo "cannot read America/Chicago time (is tzdata installed?)" >&2; exit 1 ;;
-    esac
-    NOW_DOW=$(TZ=America/Chicago date '+%u')
-    now_h=$(TZ=America/Chicago date '+%H')
-    now_h=${now_h#0}; NOW_HOUR=${now_h:-0}
-  fi
-}
-
 print_approval() {
   cmd="$0 --target $TARGET"
   [ "$PURGE_DATA" -eq 0 ] || cmd="$cmd --purge-data"
-  echo "Exact command for Christopher to approve (run only inside Saturday 18:00-23:59 Chicago after he says yes):"
+  echo "Exact command for Christopher to approve (run only after he says yes):"
   echo "  $cmd --christopher-ok"
 }
 
-read_clock
-IN_WINDOW=0
-if [ "$NOW_DOW" = 6 ] && [ "$NOW_HOUR" -ge 18 ] && [ "$NOW_HOUR" -le 23 ]; then
-  IN_WINDOW=1
-fi
-
-if [ "$DRY_RUN" -eq 0 ]; then
-  if [ "$CHRISTOPHER_OK" -eq 0 ] || [ "$IN_WINDOW" -eq 0 ]; then
-    print_approval
-    echo "Season server uninstall requires BOTH --christopher-ok and the Saturday 18:00-23:59" >&2
-    echo "America/Chicago window; it is now $NOW_TEXT. Nothing was sent to any host." >&2
-    exit 3
-  fi
-else
-  if [ "$CHRISTOPHER_OK" -eq 0 ] && [ "$IN_WINDOW" -eq 0 ]; then
-    print_approval
-    echo "Season server uninstall dry runs outside Saturday 18:00-23:59 America/Chicago require" >&2
-    echo "--christopher-ok; it is now $NOW_TEXT. Nothing was sent to any host." >&2
-    exit 3
-  fi
+# Guard runs before inspecting or contacting any remote host.
+# Any day, any time: a real run needs --christopher-ok (his go for this exact run).
+# Dry runs change nothing and need no flag. The Saturday window belongs only to the automatic update.
+if [ "$DRY_RUN" -eq 0 ] && [ "$CHRISTOPHER_OK" -eq 0 ]; then
+  print_approval
+  echo "Season server uninstalls need Christopher's go each time (--christopher-ok). Nothing was sent to any host." >&2
+  exit 3
 fi
 
 print_approval
