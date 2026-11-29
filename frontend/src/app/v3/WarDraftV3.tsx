@@ -1,7 +1,8 @@
 // Desktop v3 War Room, Draft room, after TheWarRoom-mock-v3-FINAL.html (screens.js war.draft): the clock
 // and picks made, the board of players still available, my picks and my auto-pick queue. Reads are the
 // War Room's own (draft.read, draft.queue.read); making a pick stays in the league draft room, opened below.
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent,
+  type ReactNode } from 'react';
 import { hostedWorkflow } from '../commissioner/api';
 import { hostedDraftPort } from '../draftroom/hostedPort';
 import { FailureAlert } from '../data/FailureAlert';
@@ -13,7 +14,7 @@ import { oldestOwedPick, type Draft, type Player } from '../draftroom/draft';
 import { HoldToFire } from '../commissioner/HoldToFire';
 import { newKey } from '../commissioner/forms';
 import { parseReceipt, refusalText } from '../commissioner/proxy';
-import { PlayerCardDrawer } from './PlayerCardDrawer';
+import { DraftScoutCard } from './DraftScoutCard';
 import { homeCardReading } from './model';
 
 const DraftRoom = lazy(() => import('../draftroom/DraftRoom'));
@@ -239,9 +240,12 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
           : 'Not your pick'}</span>}
     {pickSaid && <div className={`said${pickSaid.bad ? ' bad' : ''}`} role="status">{pickSaid.text}</div>}
   </div> : null;
-  const card = native && cardId ? <PlayerCardDrawer id={cardId}
-    reading={native.reading ?? homeCardReading()} league={native.league} mine={context.mine}
-    port={native.port ?? hostedWorkflow} close={() => setCardId(undefined)} /> : null;
+  const cardP = cardId ? playerOf(draft, cardId) : undefined;
+  const closeCard = useCallback(() => setCardId(undefined), []);
+  const card = native && cardP ? <DraftScoutCard player={cardP} reading={native.reading ?? homeCardReading()}
+    league={native.league} mine={context.mine} port={native.port} rank={rankOf(cardP.id)}
+    slot={owner ? slotNow : ''} picking={picking} close={closeCard} stage={setStaged}
+    draft={id => { setCardId(undefined); void draftNow(id); }} /> : null;
   return <div className="wbody scr scr-war" style={{ display: 'flex', flexDirection: 'column' }}>{bar}
     <div className="lay" ref={lay} style={{ flex: 1, minHeight: 0,
     gridTemplateColumns: `${collapsed ? '44px' : col(0)} 6px ${col(1)} 6px ${col(2)}`, columnGap: 0,

@@ -915,3 +915,21 @@ table.perm{width:100%;table-layout:auto}table.perm td,table.perm th{padding:4px 
 .stagebar .hold-to-fire .act{font:700 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:10px 16px;
   border:2px solid var(--amber);color:var(--amber);background:var(--tile);cursor:pointer;min-width:220px}
 .stagebar .hold-to-fire .act:disabled{opacity:.5;cursor:default}
+/* Draft room scouting card popup (2026-11-29) */
+.dscrim{position:fixed;inset:0;background:hsla(28,20%,2%,.72);display:flex;align-items:center;justify-content:center;z-index:80}
+.dcard{width:min(980px,94vw);max-height:90vh;display:flex;flex-direction:column;background:var(--tile);border:3px solid var(--edge-hi);box-shadow:8px 8px 0 var(--black);color:var(--ink);font:13px/1.35 var(--sans)}
+.dcard .dch{display:flex;align-items:center;gap:14px;padding:12px 14px;border-bottom:2px solid var(--black)}
+.dcard .dch .mini{width:96px;height:70px;background:var(--sunken);border:1px solid var(--edge);overflow:hidden;display:flex;align-items:flex-end;justify-content:center;flex:none}
+.dcard .dch .mini img{height:70px}
+.dcard .dch h2{font:700 22px var(--sans);margin:4px 0 2px}.dcard .dch .sub{font:12px var(--mono);color:var(--ink2)}
+.dcard .dctabs{display:flex;gap:6px}
+.dcard .dcb{display:grid;grid-template-columns:1.6fr 1fr;min-height:0;flex:1;overflow:hidden}
+.dcard .dcm{overflow:auto;min-height:260px;max-height:52vh}.dcard .dcs{overflow:auto;max-height:52vh;border-left:2px solid var(--black);padding:10px 14px}
+.dcard .dcf{display:flex;align-items:center;gap:14px;padding:12px 14px;border-top:2px solid var(--black);background:var(--sunken)}
+.dcard .dcf .said{flex:1;font:13px/1.5 var(--sans);color:var(--ink2)}.dcard .dcf .said b{color:var(--ink)}
+.dcard .hold-to-fire .act{font:700 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:10px 16px;border:2px solid var(--amber);color:var(--amber);background:var(--tile);cursor:pointer;min-width:220px}
+/* Draft room board chips: flat, crisp edges instead of the knurled grip, so the selected one reads at a glance */
+.scr-war .ph .chip,.scr-war .fbar .chip{background:var(--sunken)!important;background-image:none!important;border:1px solid var(--edge)!important;
+  box-shadow:none!important;transform:none!important;color:var(--ink2);padding:4px 9px}
+.scr-war .ph .chip:hover,.scr-war .fbar .chip:hover{border-color:var(--edge-hi)!important;color:var(--ink)}
+.scr-war .ph .chip[aria-pressed=true],.scr-war .fbar .chip[aria-pressed=true]{background:var(--edge-hi)!important;color:#000!important;border-color:var(--edge-hi)!important}

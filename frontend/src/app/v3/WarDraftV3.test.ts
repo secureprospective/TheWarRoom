@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { boardRows, madePicks, myPicks, playerOf, queueDrop, stagedPick, boardPositions } from './WarDraftV3';
 import { parseDraft, type Draft } from '../draftroom/draft';
+import { withDraftPlayer } from './DraftScoutCard';
+import type { NativeHQ } from '../commissioner/hqReading';
 
 const pick = (round: number, slot: number, player: string) => ({ round, slot, original: `f${slot}`,
   owner: `f${slot}`, extra: 0, player, skipped: false, forfeited: false, madeAt: '', contract: null,
@@ -111,5 +113,14 @@ describe('boardPositions', () => {
   it('treats K and PK as the same chip', () => {
     const draft = { available: [{ id: 'k', name: 'Kay', position: 'PK', team: 'NE' }] } as unknown as Draft;
     expect(boardRows(draft, 'K', 'name').map(p => p.id)).toEqual(['k']);
+  });
+});
+
+describe('withDraftPlayer', () => {
+  it('adds a pool player to the card reading so the card shows his name, not his id', () => {
+    const reading = { snapshot: { players: { value: [], provenance: {} } } } as unknown as NativeHQ;
+    const held = withDraftPlayer(reading, { id: '13589', name: 'Allen, Josh', position: 'QB', team: 'BUF' });
+    expect(held.snapshot.players.value[0]?.name).toBe('Allen, Josh');
+    expect(withDraftPlayer(held, { id: '13589', name: 'x', position: 'QB', team: 'BUF' })).toBe(held);
   });
 });
