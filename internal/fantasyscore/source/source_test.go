@@ -292,3 +292,19 @@ func TestBlockedAndMissedKickTouchdownsAreClassified(t *testing.T) {
 		})
 	}
 }
+
+func TestWeeklyPreservesPassVolumeAndTargets(t *testing.T) {
+	raw := rawFixture(t)
+	raw.Fields["completions"], raw.Fields["attempts"], raw.Fields["targets"] = "22", "30", "9"
+	week, err := raw.Convert()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if week.Completions != 22 || week.PassAttempts != 30 || week.Targets != 9 {
+		t.Fatalf("got (%d, %d, %d), want (22, 30, 9)", week.Completions, week.PassAttempts, week.Targets)
+	}
+	raw.Fields["targets"] = "-1"
+	if _, err := raw.Convert(); err == nil {
+		t.Fatal("negative targets accepted")
+	}
+}

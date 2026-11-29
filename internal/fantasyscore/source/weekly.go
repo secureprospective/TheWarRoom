@@ -29,6 +29,9 @@ type PlayerWeek struct {
 	GameID       string
 	SeasonType   string
 	RecoveryTDs  leaguerules.Decimal
+	Completions  int `json:",omitempty"`
+	PassAttempts int `json:",omitempty"`
+	Targets      int `json:",omitempty"`
 	Line         fantasyscore.StatLine
 }
 
@@ -100,6 +103,17 @@ func (r RawWeek) Validate() error {
 	for _, field := range []string{"pat_made", "pat_missed", "pat_blocked", "fg_blocked", "fumbles_total", "fumble_recovery_tds", "def_tds"} {
 		if _, err := decimal(r.Fields[field]); err != nil {
 			return fmt.Errorf("%s: %w", field, err)
+		}
+	}
+	for _, field := range []string{"completions", "attempts", "targets"} {
+		if raw := r.Fields[field]; raw != "" {
+			v, err := decimal(raw)
+			if err != nil {
+				return fmt.Errorf("%s: %w", field, err)
+			}
+			if v < 0 {
+				return fmt.Errorf("%s cannot be negative", field)
+			}
 		}
 	}
 	return r.validateDistances()
@@ -207,7 +221,17 @@ func (r RawWeek) Convert() (PlayerWeek, error) {
 		line.Quantities[id] += 10000
 	}
 	return PlayerWeek{GSIS: r.Fields["player_id"], Position: r.Fields["position"], Season: season, Week: week,
-		GameID: r.Fields["game_id"], SeasonType: r.Fields["season_type"], RecoveryTDs: line.Quantities["fumble_recovery_tds"], Line: line}, nil
+		GameID: r.Fields["game_id"], SeasonType: r.Fields["season_type"], RecoveryTDs: line.Quantities["fumble_recovery_tds"],
+		Completions: wholeStat(r.Fields["completions"]), PassAttempts: wholeStat(r.Fields["attempts"]),
+		Targets: wholeStat(r.Fields["targets"]), Line: line}, nil
+}
+
+func wholeStat(raw string) int {
+	if raw == "" {
+		return 0
+	}
+	v, _ := decimal(raw)
+	return int(v / 10000)
 }
 
 func ReadWeeks(input io.Reader) ([]PlayerWeek, error) {

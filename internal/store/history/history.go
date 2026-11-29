@@ -78,6 +78,9 @@ type Store struct {
 	projMu   sync.Mutex
 	projKey  string
 	projBook projectionBook
+	// depthMu guards the newest parsed NFL depth chart snapshot per season.
+	depthMu    sync.Mutex
+	depthCache map[int]cachedDepth
 	// liveMu guards the live stat lines held for the NFL week being played.
 	overlay       *LiveOverlay
 	liveMu        sync.Mutex

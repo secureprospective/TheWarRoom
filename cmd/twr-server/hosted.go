@@ -504,16 +504,19 @@ func recoverPlayers(ctx context.Context, files stateFiles, output io.Writer) err
 	return nil
 }
 
-// startHostedBackground starts the hosted timers (NFL injury refresh, ESPN news refresh, due-job worker,
-// archive purge) and returns one stop that ends them in reverse start order.
+// startHostedBackground starts the hosted timers (NFL injury refresh, nflverse reference refresh,
+// ESPN news refresh, due-job worker, archive purge) and returns one stop that ends them in reverse
+// start order.
 func startHostedBackground(
 	ctx context.Context, files stateFiles, worker *leagueservice.DueWorker, news *leagueservice.NewsService,
 	pins *leaguePins, refreshSchedule bool,
 ) func() {
-	stopInjuries := startHostedInjuryRefresh(ctx, files.leagues.family.Over(files.reference))
+	refStore := files.leagues.family.Over(files.reference)
+	stopInjuries := startHostedInjuryRefresh(ctx, refStore)
+	stopReference := startHostedReferenceRefresh(ctx, refStore)
 	stopSchedule := func() {}
 	if refreshSchedule && pins != nil {
-		stopSchedule = startHostedNFLScheduleRefresh(ctx, pins, signInStore(files), files.leagues.family.Over(files.reference))
+		stopSchedule = startHostedNFLScheduleRefresh(ctx, pins, signInStore(files), refStore)
 	}
 	stopNews := news.StartLeagueRefresh(ctx)
 	stopDue := startHostedDueWorker(ctx, worker)
@@ -524,6 +527,7 @@ func startHostedBackground(
 		stopNews()
 		news.Close()
 		stopSchedule()
+		stopReference()
 		stopInjuries()
 	}
 }

@@ -1,7 +1,10 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { boardRows, madePicks, myPicks, playerOf, queueDrop, stagedPick, boardPositions } from './WarDraftV3';
 import { parseDraft, type Draft } from '../draftroom/draft';
-import { sortBoard, type BoardOrder } from './DraftBoardTable';
+import { DraftBoardTable, orderForPosition, sortBoard, statColsFor,
+  type BoardOrder } from './DraftBoardTable';
 import { withDraftPlayer } from './DraftScoutCard';
 import type { NativeHQ } from '../commissioner/hqReading';
 
@@ -153,5 +156,92 @@ describe('sortBoard', () => {
       nextOwnedPick: null, closed: null, players: {}, available: [], checkpoints: [],
       values: { a: { season: 9.1, dynasty: 30, scouting: 87, games: 34 } } };
     expect(parseDraft(wire).values).toEqual({ a: { season: 9.1, dynasty: 30, scouting: 87, games: 34 } });
+  });
+});
+
+describe('draft depth and prior-season stats', () => {
+  const baseWire = { league: 'native.x', season: 2026, revision: 1, rules: [], owners: [], order: [],
+    words: '', draft: { start: '0001-01-01T00:00:00Z', started: true, exhausted: false, picks: [],
+      onClock: null }, nextOwnedPick: null, closed: null, players: {}, available: [], checkpoints: [] };
+
+  it('strictly parses depth, statsSeason and stats including negative yards', () => {
+    const parsed = parseDraft({
+      ...baseWire,
+      depth: { a: { pos: 'QB', rank: 1 }, b: { pos: 'RB', rank: 2 } },
+      statsSeason: 2025,
+      stats: {
+        a: { games: 17, cmpPct: 64.2, passYds: 3920, passTD: 29, intThrown: 9, rushYds: -2, rushTD: 0,
+          ptsPerGame: 24.1 },
+        k: { games: 17, fgMade: 29, fgAtt: 33, fgLong: 56, xpMade: 41, xpAtt: 41, ptsPerGame: 9.1 },
+      },
+    });
+    expect(parsed.depth).toEqual({ a: { pos: 'QB', rank: 1 }, b: { pos: 'RB', rank: 2 } });
+    expect(parsed.statsSeason).toBe(2025);
+    expect(parsed.stats?.a).toEqual({ games: 17, cmpPct: 64.2, passYds: 3920, passTD: 29, intThrown: 9,
+      rushYds: -2, rushTD: 0, ptsPerGame: 24.1 });
+    expect(parsed.stats?.a?.targets).toBeUndefined();
+    expect(() => parseDraft({ ...baseWire, depth: { a: { pos: 'QB', rank: 0 } } })).toThrow();
+    expect(() => parseDraft({ ...baseWire, stats: { a: { games: 1, bogus: 5 } } })).toThrow();
+  });
+
+  it('sorts by depth and stat columns with missing players always last both ways', () => {
+    const draft = {
+      depth: { a: { pos: 'QB', rank: 2 }, b: { pos: 'RB', rank: 1 }, c: { pos: 'LB', rank: 3 } },
+      stats: {
+        a: { games: 17, passYds: 3920, ptsPerGame: 24.1 },
+        b: { games: 15, rushYds: 1456, ptsPerGame: 21.6 },
+        c: { games: 16, tackles: 101, sacks: 14.0, ptsPerGame: 18.2 },
+      },
+    } as unknown as Draft;
+    const ids = (key: BoardOrder['key'], asc: boolean) => sortBoard(pool, draft, { key, asc }).map(p => p.id);
+    expect(ids('depth', true)).toEqual(['b', 'a', 'c', 'd']);
+    expect(ids('depth', false)).toEqual(['c', 'a', 'b', 'd']);
+    expect(ids('ptsPerGame', false)).toEqual(['a', 'b', 'c', 'd']);
+    expect(ids('ptsPerGame', true)).toEqual(['c', 'b', 'a', 'd']);
+    expect(ids('statGames', false)).toEqual(['a', 'c', 'b', 'd']);
+    expect(ids('statGames', true)).toEqual(['b', 'c', 'a', 'd']);
+  });
+
+  it('picks position-specific columns and resets hidden stat sorts on chip change', () => {
+    expect(statColsFor('All').map(c => c.label)).toEqual(['G', 'Pts/G']);
+    expect(statColsFor('QB').map(c => c.label))
+      .toEqual(['G', 'Cmp%', 'Pass yds', 'Pass TD', 'INT', 'Rush yds', 'Rush TD', 'Pts/G']);
+    expect(statColsFor('RB').map(c => c.label))
+      .toEqual(['G', 'Att', 'Rush yds', 'Y/C', 'Rec', 'Rec yds', 'TD', 'Pts/G']);
+    expect(statColsFor('WR').map(c => c.label)).toEqual(['G', 'Tgt', 'Rec', 'Yds', 'Y/R', 'TD', 'Pts/G']);
+    expect(statColsFor('TE').map(c => c.label)).toEqual(statColsFor('WR').map(c => c.label));
+    expect(statColsFor('LB').map(c => c.label)).toEqual(['G', 'Tkl', 'Sacks', 'INT', 'FF', 'PD', 'Pts/G']);
+    expect(statColsFor('K').map(c => c.label)).toEqual(['G', 'FG', 'Long', 'XP', 'Pts/G']);
+    expect(orderForPosition({ key: 'passYds', asc: false }, 'RB')).toEqual({ key: 'dynasty', asc: false });
+    expect(orderForPosition({ key: 'recYds', asc: false }, 'TE')).toEqual({ key: 'recYds', asc: false });
+    expect(orderForPosition({ key: 'depth', asc: true }, 'K')).toEqual({ key: 'depth', asc: true });
+  });
+
+  it('renders one aligned table with depth badges, formatted stats and missing dashes', () => {
+    const rows = [
+      { id: 'q1', name: 'Allen, Josh', position: 'QB', team: 'BUF' },
+      { id: 'q2', name: 'Rookie, QB', position: 'QB', team: 'NYJ' },
+    ];
+    const draft = {
+      available: rows,
+      depth: { q1: { pos: 'QB', rank: 1 } },
+      statsSeason: 2025,
+      stats: {
+        q1: { games: 17, cmpPct: 64.2, passYds: 3920, passTD: 29, intThrown: 9, rushYds: 531, rushTD: 12,
+          ptsPerGame: 24.1 },
+      },
+      values: { q1: { season: 25.8, dynasty: 23.9, scouting: 88, games: 34 } },
+    } as unknown as Draft;
+    const html = renderToStaticMarkup(createElement(DraftBoardTable, {
+      rows, draft, pos: 'QB', order: { key: 'passYds', asc: false }, setOrder: () => {},
+      owner: false, queueOne: () => {}, stage: () => {}, card: () => {}, drag: () => {},
+    }));
+    expect(html.match(/<table\b/g)?.length).toBe(1);
+    expect(html).toContain('2025 stats · QB');
+    expect(html).toContain('QB1');
+    expect(html).toContain('64.2');
+    expect(html).toContain('3,920');
+    expect(html).toContain('24.1');
+    expect(html).toContain('—');
   });
 });

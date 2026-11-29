@@ -137,15 +137,23 @@ func startHostedInjuryRefresh(ctx context.Context, store *history.Store) func() 
 	return func() { stop(); <-done }
 }
 
-func runRefreshNFLInjuries(ctx context.Context, args []string, output io.Writer) (retErr error) {
-	flags := flag.NewFlagSet("twr-server refresh-nfl-injuries", flag.ContinueOnError)
+func runRefreshNFLInjuries(ctx context.Context, args []string, output io.Writer) error {
+	return runStoppedSeasonRefresh(ctx, "refresh-nfl-injuries", 1920, nflInjuryRefreshTimeout, args,
+		func(ctx context.Context, store *history.Store, season int) error {
+			return newNFLInjuryFeed(store).Refresh(ctx, season, nil, output)
+		})
+}
+
+func runStoppedSeasonRefresh(ctx context.Context, name string, minSeason int, timeout time.Duration,
+	args []string, run func(context.Context, *history.Store, int) error) (retErr error) {
+	flags := flag.NewFlagSet("twr-server "+name, flag.ContinueOnError)
 	path := flags.String("db", "", "existing server database (server stopped)")
 	season := flags.Int("season", 0, "NFL season to refresh")
 	if err := flags.Parse(args); err != nil {
-		return fmt.Errorf("parse refresh-nfl-injuries flags: %w", err)
+		return fmt.Errorf("parse %s flags: %w", name, err)
 	}
-	if flags.NArg() != 0 || *path == "" || *season < 1920 || *season > 9999 {
-		return fmt.Errorf("refresh-nfl-injuries needs -db and a valid -season; stop the server first")
+	if flags.NArg() != 0 || *path == "" || *season < minSeason || *season > 9999 {
+		return fmt.Errorf("%s needs -db and a valid -season; stop the server first", name)
 	}
 	lock, err := lockStoppedServer(*path)
 	if err != nil {
@@ -155,7 +163,7 @@ func runRefreshNFLInjuries(ctx context.Context, args []string, output io.Writer)
 	if err := checkHostedDatabase(*path, 0); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, nflInjuryRefreshTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	files, err := openStateFiles(ctx, *path)
 	if err != nil {
@@ -166,7 +174,7 @@ func runRefreshNFLInjuries(ctx context.Context, args []string, output io.Writer)
 			retErr = errors.Join(retErr, fmt.Errorf("close server state: %w", err))
 		}
 	}()
-	return newNFLInjuryFeed(files.leagues.family.Over(files.reference)).Refresh(ctx, *season, nil, output)
+	return run(ctx, files.leagues.family.Over(files.reference), *season)
 }
 
 // ResolveNFLReturnWeeks maps expected return dates onto the league's pinned NFL weeks.

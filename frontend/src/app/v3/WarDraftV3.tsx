@@ -15,7 +15,7 @@ import { HoldToFire } from '../commissioner/HoldToFire';
 import { newKey } from '../commissioner/forms';
 import { parseReceipt, refusalText } from '../commissioner/proxy';
 import { DraftScoutCard } from './DraftScoutCard';
-import { DraftBoardTable, sortBoard, type BoardOrder } from './DraftBoardTable';
+import { DraftBoardTable, orderForPosition, sortBoard, type BoardOrder } from './DraftBoardTable';
 import { homeCardReading } from './model';
 
 const DraftRoom = lazy(() => import('../draftroom/DraftRoom'));
@@ -289,14 +289,14 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
       tag={<span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap',
         flex: 1, justifyContent: 'flex-end' }}>
         {positions.map(c => <HQAct key={c} className="chip" active={pos === c}
-          onAction={() => setPos(c)}>{c}</HQAct>)}
+          onAction={() => { setPos(c); setOrder(o => orderForPosition(o, c)); }}>{c}</HQAct>)}
         <input className="srch" aria-label="Search players or team" placeholder="Search player or team"
           value={search} onChange={e => setSearch(e.target.value)} style={{ width: 170 }} />
         </span>}>
       {!draft ? <St>Reading the board…</St> : !rows.length ? <St>{search ? `No available player matches "${
         search}".` : 'No players are available.'}</St>
-        : <DraftBoardTable rows={rows} draft={draft} order={order} setOrder={setOrder} queue={queue}
-          owner={owner} staged={stage?.id} stage={setStaged} card={setCardId}
+        : <DraftBoardTable rows={rows} draft={draft} pos={pos} order={order} setOrder={setOrder}
+          queue={queue} owner={owner} staged={stage?.id} stage={setStaged} card={setCardId}
           queueOne={id => { if (queue) save([...queue, id]); }}
           drag={(e, id) => { e.dataTransfer.setData(DRAG, id); e.dataTransfer.effectAllowed = 'move'; }} />}
     </Panel>

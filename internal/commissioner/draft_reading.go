@@ -56,7 +56,13 @@ type NativeDraft struct {
 	// value. Nil when the host cannot rank (no model run and no projections).
 	Ranks *DraftRanks `json:"ranks,omitempty"`
 	// Values is the engine's reading of each available player the latest model run scored, by id.
-	Values      map[string]DraftValue `json:"values,omitempty"`
+	Values map[string]DraftValue `json:"values,omitempty"`
+	// Depth is each available player's latest NFL depth chart spot, by id.
+	Depth map[string]DraftDepth `json:"depth,omitempty"`
+	// StatsSeason names the completed regular season behind Stats (for example, 2025).
+	StatsSeason int `json:"statsSeason,omitempty"`
+	// Stats is each available player's regular-season stat line for StatsSeason, by id.
+	Stats       map[string]DraftStats `json:"stats,omitempty"`
 	Checkpoints []DraftCheckpoint     `json:"checkpoints"`
 }
 
@@ -373,4 +379,40 @@ type DraftValue struct {
 type DraftRanks struct {
 	Season  []string `json:"season"`
 	Dynasty []string `json:"dynasty"`
+}
+
+// DraftDepth is where a player sits on his NFL team's latest depth chart (e.g. QB1 = starter).
+type DraftDepth struct {
+	Pos  string `json:"pos"`
+	Rank int    `json:"rank"`
+}
+
+// DraftStats is one player's completed regular-season stat line. Only fields that belong to his
+// position group and have a valid value are set; missing data stays absent, never zero-filled.
+type DraftStats struct {
+	Games          int      `json:"games"`
+	CmpPct         *float64 `json:"cmpPct,omitempty"`
+	PassYds        *int     `json:"passYds,omitempty"`
+	PassTD         *int     `json:"passTD,omitempty"`
+	IntThrown      *int     `json:"intThrown,omitempty"`
+	RushAtt        *int     `json:"rushAtt,omitempty"`
+	RushYds        *int     `json:"rushYds,omitempty"`
+	YdsPerCarry    *float64 `json:"ydsPerCarry,omitempty"`
+	RushTD         *int     `json:"rushTD,omitempty"`
+	Targets        *int     `json:"targets,omitempty"`
+	Rec            *int     `json:"rec,omitempty"`
+	RecYds         *int     `json:"recYds,omitempty"`
+	YdsPerRec      *float64 `json:"ydsPerRec,omitempty"`
+	TotalTD        *int     `json:"totalTD,omitempty"`
+	Tackles        *int     `json:"tackles,omitempty"`
+	Sacks          *float64 `json:"sacks,omitempty"`
+	DefInt         *int     `json:"defInt,omitempty"`
+	ForcedFumbles  *int     `json:"forcedFumbles,omitempty"`
+	PassesDefended *int     `json:"passesDefended,omitempty"`
+	FGMade         *int     `json:"fgMade,omitempty"`
+	FGAtt          *int     `json:"fgAtt,omitempty"`
+	FGLong         *int     `json:"fgLong,omitempty"`
+	XPMade         *int     `json:"xpMade,omitempty"`
+	XPAtt          *int     `json:"xpAtt,omitempty"`
+	PtsPerGame     *float64 `json:"ptsPerGame,omitempty"`
 }

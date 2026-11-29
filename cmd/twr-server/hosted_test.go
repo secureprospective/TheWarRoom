@@ -99,6 +99,7 @@ func TestStoppedServerCommandsRefuseWhileServerRuns(t *testing.T) {
 		{"restore-league", "-db", db, "-league", league, "-stage", stage},
 		{"import-model-scores", "-db", db, "-file", file},
 		{"refresh-nfl-injuries", "-db", db, "-season", "2026"},
+		{"refresh-nfl-reference", "-db", db, "-season", "2026"},
 		{"refresh-nfl-schedule", "-db", db, "-league", league, "-season", "2026"},
 		{"pin-football", "-db", db, "-league", league, "-football", strings.Repeat("e", 64)},
 	} {

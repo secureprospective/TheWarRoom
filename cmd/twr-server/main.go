@@ -47,7 +47,7 @@ func subcommand(ctx context.Context, name string, args []string, output io.Write
 		return true, runBackupCheck(args, output)
 	case "hosted":
 		return true, runHosted(ctx, args, output)
-	case "checkpoint", "pin-football", "mirror-fetch", "export-model-run", "import-model-scores":
+	case "checkpoint", "pin-football", "mirror-fetch", "export-model-run", "import-model-scores", "refresh-nfl-reference":
 		return true, outputCommand(name)(ctx, args, output)
 	case "refresh-nfl-schedule":
 		return true, runRefreshNFLSchedule(ctx, args, output)
@@ -241,6 +241,8 @@ func outputCommand(name string) func(context.Context, []string, io.Writer) error
 		return runExportModelRun
 	case "import-model-scores":
 		return runImportModelScores
+	case "refresh-nfl-reference":
+		return runRefreshNFLReference
 	default:
 		return runCheckpoint
 	}
