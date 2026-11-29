@@ -40,15 +40,18 @@ export function madePicks(draft: Draft) {
 const POS = ['All', 'QB', 'RB', 'WR', 'TE', 'IDP'];
 export type BoardSort = 'season' | 'dynasty' | 'name';
 
-/** The available players for one position chip, in the order chosen: the computer's own Season or
- * Dynasty ranking (unranked players last, by name), or by name. */
-export function boardRows(draft: Draft, pos: string, sort: BoardSort): Player[] {
-  const rows = draft.available.filter(p => posMatch(pos, p.position));
+/** The available players for one position chip whose name or team holds the search, in the order
+ * chosen: the computer's own Season or Dynasty ranking (unranked last, by name), or by name. With no
+ * ranking from the server every order falls back to name. Each row carries its rank in that ranking. */
+export function boardRows(draft: Draft, pos: string, sort: BoardSort, search = ''):
+  (Player & { rank?: number })[] {
+  const q = search.trim().toLowerCase();
+  const rows = draft.available.filter(p => posMatch(pos, p.position)
+    && (!q || p.name.toLowerCase().includes(q) || p.team.toLowerCase() === q));
   const order = sort === 'name' ? undefined : draft.ranks?.[sort];
-  if (!order) return rows;
-  const at = new Map(order.map((id, i) => [id, i]));
-  return [...rows].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity)
-    || a.name.localeCompare(b.name));
+  const at = new Map(order?.map((id, i) => [id, i + 1]));
+  return rows.map(p => ({ ...p, rank: at.get(p.id) }))
+    .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.name.localeCompare(b.name));
 }
 
 /** Every pick this franchise holds, in draft order, with the player once it is made. */
@@ -117,6 +120,7 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
   const [view, setView] = useState<'all' | 'mine'>('all');
   const [pos, setPos] = useState('All');
   const [sort, setSort] = useState<BoardSort>('season');
+  const [search, setSearch] = useState('');
   const [collapsed, setCollapsed] = useState(false);
   const [widths, setWidths] = useState(startWidths);
   const lay = useRef<HTMLDivElement>(null);
@@ -128,7 +132,7 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     next[left] = Math.max(min, w[left] + delta); next[left + 1] = Math.max(min, w[left + 1] - delta);
     return next[left] + next[left + 1] === w[left] + w[left + 1] ? next : w;
   });
-  const rows = draft ? boardRows(draft, pos, sort) : [];
+  const rows = draft ? boardRows(draft, pos, sort, search) : [];
   const picksMine = draft ? myPicks(draft, context.mine) : [];
   const col = (i: number) => `minmax(0,${widths[i]}fr)`;
   return <div className="wbody scr scr-war"><div className="lay" ref={lay} style={{
@@ -143,7 +147,7 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
       tag={<HQAct className="btn sm" onAction={() => setCollapsed(true)}
         title="Collapse the draft clock and board">◂</HQAct>}>
       <div className="fbar">{([['all', 'All picks'], ['mine', 'My picks']] as const).map(([v, t]) =>
-        <HQAct key={v} className="chip" selected={view === v} onAction={() => setView(v)}>{t}</HQAct>)}</div>
+        <HQAct key={v} className="chip" active={view === v} onAction={() => setView(v)}>{t}</HQAct>)}</div>
       {!draft ? <St>{reading.error ? `The draft could not be read. ${reading.error}`
         : 'Reading the draft…'}</St>
         : <>{clock ? <div className="row" style={{ gridTemplateColumns: 'auto minmax(0,1fr) auto' }}>
@@ -166,16 +170,22 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     <Splitter onDrag={drag(0)} label="Resize the draft clock and the player board" />
     <Panel title="Player board" badge={badge}
       foot={draft ? `${rows.length} shown · ${draft.available.length} available · ${made.length} taken${
-        sort !== 'name' && !draft.ranks ? ' · values are not ready on this server' : ''}` : ''}>
-      <div className="fbar">{POS.map(c => <HQAct key={c} className="chip" selected={pos === c}
-        onAction={() => setPos(c)}>{c}</HQAct>)}<span className="sp" />
+        sort !== 'name' && !draft.ranks ? ' · values are not ready on this server, sorted by name' : ''}`
+        : ''}
+      tag={<span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' }}>
+        {POS.map(c => <HQAct key={c} className="chip" active={pos === c}
+          onAction={() => setPos(c)}>{c}</HQAct>)}
+        <input className="srch" aria-label="Search players or team" placeholder="Search player or team"
+          value={search} onChange={e => setSearch(e.target.value)} style={{ width: 170 }} />
         <label>Sort <select aria-label="Sort the player board" value={sort}
           onChange={e => setSort(e.target.value as BoardSort)}>
           <option value="season">Season value</option><option value="dynasty">Dynasty value</option>
-          <option value="name">Name</option></select></label></div>
-      {!draft ? <St>Reading the board…</St> : !rows.length ? <St>No players are available.</St>
+          <option value="name">Name</option></select></label></span>}>
+      {!draft ? <St>Reading the board…</St> : !rows.length ? <St>{search ? `No available player matches "${
+        search}".` : 'No players are available.'}</St>
         : rows.map(p => <div key={p.id} className="row"
-          style={{ gridTemplateColumns: '30px minmax(0,1fr) 44px auto' }}>
+          style={{ gridTemplateColumns: '34px 30px minmax(0,1fr) 44px auto' }}>
+          <span className="m">{p.rank ?? ''}</span>
           <span className="pos">{p.position}</span><span className="ell">{p.name}</span>
           <span className="m">{p.team}</span><span className="acts">{queue?.includes(p.id)
             ? <span className="tag">QUEUED</span>

@@ -2,8 +2,8 @@
 # Written by scripts/check-line-budget.sh --write from git ls-files + wc -l. Do not edit by hand.
 docs	55637
 frontend-generated	5272
-frontend-src	67212
-frontend-tests	44098
+frontend-src	67222
+frontend-tests	44110
 go-prod	156056
 go-prod/cmd/twr	1139
 go-prod/cmd/twr-canary	673

@@ -31,9 +31,21 @@ describe('boardRows', () => {
     expect(boardRows(draft, 'RB', 'season').map(p => p.id)).toEqual(['b', 'd']);
     expect(boardRows(draft, 'IDP', 'name').map(p => p.id)).toEqual(['c']);
   });
-  it('keeps the server order when the server sent no ranks', () => {
-    const plain = { available: pool } as unknown as Draft;
+  const shuffled = { available: [pool[3], pool[1], pool[0], pool[2]], ranks } as unknown as Draft;
+  it('sorts by name when Name is chosen, whatever order the server sent', () => {
+    expect(boardRows(shuffled, 'All', 'name').map(p => p.id)).toEqual(['a', 'b', 'c', 'd']);
+  });
+  it('falls back to name when the server sent no ranks', () => {
+    const plain = { available: shuffled.available } as unknown as Draft;
     expect(boardRows(plain, 'All', 'season').map(p => p.id)).toEqual(['a', 'b', 'c', 'd']);
+  });
+  it('shows each row its rank in the chosen ranking', () => {
+    expect(boardRows(draft, 'All', 'dynasty').map(p => p.rank)).toEqual([1, 2, 3, undefined]);
+    expect(boardRows(draft, 'All', 'name').every(p => p.rank === undefined)).toBe(true);
+  });
+  it('searches by name or exact team', () => {
+    expect(boardRows(draft, 'All', 'name', 'de').map(p => p.id)).toEqual(['d']);
+    expect(boardRows(draft, 'All', 'name', 'buf').map(p => p.id)).toEqual(['b']);
   });
 });
 
