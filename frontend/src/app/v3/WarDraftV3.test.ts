@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { boardRows, madePicks, myPicks, playerOf, queueDrop, stagedPick, boardPositions,
-  takenBy } from './WarDraftV3';
+  takenBy, upcomingPicks } from './WarDraftV3';
 import { parseDraft, type Draft } from '../draftroom/draft';
 import { DraftBoardTable, orderForPosition, sortBoard, statColsFor,
   type BoardOrder } from './DraftBoardTable';
@@ -254,5 +254,21 @@ describe('takenBy', () => {
     draft.picks[0].owner = 'f32';
     expect(takenBy(draft, 'allen')).toBe('1.03 · Franchise 32');
     expect(takenBy(draft, 'nix')).toBeUndefined();
+  });
+});
+
+describe('upcomingPicks', () => {
+  it('lists the next picks still to make and counts the picks before mine', () => {
+    const slot = (round: number, s: number) => ({ round, slot: s, original: `f${s}`, owner: `f${s}` });
+    const draft = { owners: [{ id: 'f1', name: 'One' }, { id: 'f2', name: 'Two' },
+      { id: 'f3', name: 'Three' }],
+      order: [{ round: 1, words: '', picks: [slot(1, 1), slot(1, 2), slot(1, 3)] },
+        { round: 2, words: '', picks: [slot(2, 1), slot(2, 2), slot(2, 3)] }],
+      picks: [pick(1, 1, 'p1'), { ...pick(1, 2, ''), skipped: true }] } as unknown as Draft;
+    const soon = upcomingPicks(draft, 'f2', 3);
+    expect(soon.next.map(p => `${p.no} ${p.team}${p.mine ? ' me' : ''}`))
+      .toEqual(['1.03 Three', '2.01 One', '2.02 Two me']);
+    expect(soon.until).toBe(2);
+    expect(upcomingPicks(draft, 'f9').until).toBe(-1);
   });
 });

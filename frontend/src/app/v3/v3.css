@@ -901,6 +901,28 @@ table.perm{width:100%;table-layout:auto}table.perm td,table.perm th{padding:4px 
 .stagebar{display:grid;grid-template-columns:64px minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:8px 12px;
   margin:6px 6px 0;border:2px solid var(--black);background:linear-gradient(90deg,hsla(38,92%,58%,.14),var(--tile) 70%)}
 .stagebar.wait{background:var(--tile)}
+/* Draft strip (2026-11-29, mock draft-live-feedback-1129): who is on the clock, the next picks, your turn. */
+.dstrip{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px;align-items:center;padding:8px 14px;
+  margin:6px 6px 0;border:1px solid var(--edge);background:var(--tile);transition:background .4s,border-color .4s}
+.dstrip .now{display:flex;align-items:baseline;gap:10px;min-width:0}
+.dstrip .lab{font:700 11px var(--mono);letter-spacing:.12em;color:var(--ink3)}
+.dstrip .no{font:700 22px var(--mono)}.dstrip .who{font:15px var(--sans);max-width:220px}
+.dstrip .next{display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap}
+.dstrip .ds{display:inline-block;width:auto;margin:0;font:600 11px var(--mono);padding:4px 7px;border:1px solid var(--rule);color:var(--ink3);min-width:58px;
+  text-align:center;transition:all .35s}
+.dstrip .ds.cur{border-color:var(--ink2);color:var(--ink)}
+.dstrip .ds.me{border-color:var(--amber);color:var(--amber)}
+.dstrip .ds.me.cur{background:var(--amber);color:#111}
+.dstrip .until{font:600 12px var(--mono);color:var(--ink2);margin-left:8px;white-space:nowrap}
+.dstrip .until.soon{color:var(--amber)}
+.dstrip .clk{font:600 13px var(--mono);color:var(--ink2);text-align:right}
+.dstrip .clk small{display:block;color:var(--ink3);font-size:11px}
+.dstrip.mine{background:linear-gradient(90deg,hsla(38,92%,55%,.22),hsla(38,92%,55%,.06));border-color:var(--amber);
+  animation:dstrip-breathe 1.6s ease-in-out infinite}
+.dstrip.mine .lab,.dstrip.mine .no,.dstrip.mine .clk{color:var(--amber)}
+.dstrip.mine .no{font-size:28px}.dstrip.mine .who{font-weight:700;letter-spacing:.04em}
+@keyframes dstrip-breathe{0%,100%{box-shadow:0 0 0 0 hsla(38,92%,55%,0)}50%{box-shadow:0 0 0 4px hsla(38,92%,55%,.35)}}
+@media (prefers-reduced-motion:reduce){.dstrip,.dstrip .ds{animation:none;transition:none}}
 .stagebar .mini{width:64px;height:46px;background:var(--sunken);border:1px solid var(--edge);overflow:hidden;display:flex;align-items:flex-end;justify-content:center}
 .stagebar .mini img{height:46px}
 .stagebar .nm{font:700 15px var(--sans)}.stagebar .sub{font:11px var(--mono);color:var(--ink2)}

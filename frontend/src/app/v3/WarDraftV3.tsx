@@ -51,6 +51,37 @@ export function takenBy(draft: Draft, id: string): string | undefined {
     draft.owners.find(o => o.id === p.owner)?.name ?? p.owner}`;
 }
 
+/** The next picks still to be made, in draft order, for the top strip; `until` counts the picks before
+ * this franchise's next one (0 = on the clock now, -1 = none in view). */
+export function upcomingPicks(draft: Draft, mine: string, n = 8) {
+  const done = new Set(draft.picks.filter(p => p.player || p.skipped || p.forfeited)
+    .map(p => `${p.round}:${p.original}`));
+  const next = draft.order.flatMap(r => r.picks).filter(p => !done.has(`${p.round}:${p.original}`))
+    .slice(0, n).map(p => ({ key: `${p.round}:${p.original}`, no: pickNo(p.round, p.slot),
+      team: draft.owners.find(o => o.id === p.owner)?.name ?? p.owner, mine: p.owner === mine }));
+  return { next, until: next.findIndex(p => p.mine) };
+}
+
+/** The strip across the top of the room: who is on the clock, the next picks, and loud when it is yours. */
+export function DraftStrip({ draft, mine, myTurn }: { draft: Draft; mine: string; myTurn: boolean }) {
+  const clock = draft.onClock;
+  if (!clock || draft.closed) return null;
+  const soon = upcomingPicks(draft, mine);
+  const who = draft.owners.find(o => o.id === clock.owner)?.name ?? clock.owner;
+  return <div className={`dstrip${myTurn ? ' mine' : ''}`} role="status">
+    <div className="now"><span className="lab">{myTurn ? 'YOUR PICK' : 'ON THE CLOCK'}</span>
+      <span className="no">{pickNo(clock.round, clock.slot)}</span>
+      <span className="who ell">{myTurn ? "YOU'RE ON THE CLOCK" : who}</span></div>
+    <div className="next">{soon.next.map((p, i) => <span key={p.key}
+      className={`ds${i === 0 ? ' cur' : ''}${p.mine ? ' me' : ''}`} title={p.team}>
+      {p.no}{p.mine ? ' YOU' : ''}</span>)}
+      {!myTurn && soon.until > 0 ? <span className={`until${soon.until <= 2 ? ' soon' : ''}`}>
+        {soon.until === 1 ? "YOU'RE UP NEXT" : `${soon.until} picks until you`}</span> : null}</div>
+    <div className="clk">{clock.paused ? 'paused' : when(clock.deadline)}
+      <small>{myTurn ? 'hold a player to draft' : 'pick due'}</small></div>
+  </div>;
+}
+
 const ORDER = ['QB', 'RB', 'WR', 'TE', 'K', 'PK', 'OL', 'DT', 'DE', 'DL', 'LB', 'CB', 'S', 'DB'];
 const same = (a: string, b: string) => a === b || (a === 'K' && b === 'PK') || (a === 'PK' && b === 'K');
 
@@ -249,13 +280,20 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
           : 'Not your pick'}</span>}
     {pickSaid && <div className={`said${pickSaid.bad ? ' bad' : ''}`} role="status">{pickSaid.text}</div>}
   </div> : null;
+  useEffect(() => {
+    if (!myTurn || !slotNow) return undefined;
+    const was = document.title;
+    document.title = `● YOUR PICK ${slotNow} · Draft room`;
+    return () => { document.title = was; };
+  }, [myTurn, slotNow]);
+  const strip = draft && clock ? <DraftStrip draft={draft} mine={actor} myTurn={myTurn} /> : null;
   const cardP = cardId ? playerOf(draft, cardId) : undefined;
   const closeCard = useCallback(() => setCardId(undefined), []);
   const card = native && cardP ? <DraftScoutCard player={cardP} reading={native.reading ?? homeCardReading()}
     league={native.league} mine={context.mine} port={native.port} rank={rankOf(cardP.id)}
     slot={owner ? slotNow : ''} picking={picking} close={closeCard} stage={setStaged}
     draft={id => { setCardId(undefined); void draftNow(id); }} /> : null;
-  return <div className="wbody scr scr-war" style={{ display: 'flex', flexDirection: 'column' }}>{bar}
+  return <div className="wbody scr scr-war" style={{ display: 'flex', flexDirection: 'column' }}>{strip}{bar}
     <div className="lay" ref={lay} style={{ flex: 1, minHeight: 0,
     gridTemplateColumns: `${collapsed ? '44px' : col(0)} 6px ${col(1)} 6px ${col(2)}`, columnGap: 0,
     gridTemplateRows: room ? 'minmax(0,1fr) minmax(0,1.2fr)' : 'minmax(0,1fr)' }}>
