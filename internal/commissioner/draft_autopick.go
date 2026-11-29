@@ -76,7 +76,7 @@ func turnPoolAndHeld(basis draftBasis, records []Record, at time.Time, franchise
 	taken := draftTakenSet(basis, assets)
 	var players []DraftPlayer
 	if basis.key.Startup {
-		players = startupPool(facts, taken)
+		players = startupPool(facts, taken, basis.pool, basis.key.Season)
 	} else {
 		players = classRookies(facts, basis.key.Season, taken)
 	}

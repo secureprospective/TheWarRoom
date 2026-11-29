@@ -94,7 +94,7 @@ func (d *NativeDraft) addRoom(basis draftBasis, records []Record, facts nativech
 			d.Players[p.ID] = p
 		}
 	case d.Startup:
-		d.Available = startupPool(facts, taken)
+		d.Available = startupPool(facts, taken, basis.pool, basis.key.Season)
 	default:
 		d.Available = classRookies(facts, d.Season, taken)
 		for _, p := range d.Available {

@@ -317,12 +317,19 @@ func sideNames(sides map[string]string) []string {
 }
 
 // startupPool is every held player still on no roster and undrafted; an O-Line card is never drafted.
-func startupPool(facts nativecheck.Facts, taken map[string]bool) []DraftPlayer {
-	out := []DraftPlayer{}
+// startupPool is every player the startup draft may still take, judged by the same pool rule a pick is
+// (rookiedraft's admission, e.g. no incoming rookie class in a veterans-only startup), so the board and
+// the automatic picker never offer a player the pick would refuse.
+func startupPool(facts nativecheck.Facts, taken map[string]bool, pool rookiedraft.Pool, season int) []DraftPlayer {
+	candidates := make([]rookiedraft.Candidate, 0, len(facts))
 	for id := range facts {
-		if _, card := nativecheck.LineCardTeam(id); !card && !taken[id] {
-			out = append(out, playerNamed(id, facts))
+		if !taken[id] {
+			candidates = append(candidates, candidateFrom(facts, DraftPickInput{Player: id}))
 		}
+	}
+	out := []DraftPlayer{}
+	for _, id := range rookiedraft.Available(pool, season, candidates, nil, rookiedraft.Draft{}) {
+		out = append(out, playerNamed(id, facts))
 	}
 	slices.SortFunc(out, func(a, b DraftPlayer) int {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))

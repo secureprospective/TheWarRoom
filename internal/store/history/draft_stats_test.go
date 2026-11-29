@@ -277,3 +277,26 @@ func TestDraftReadingReusesWorkedOutBoardLines(t *testing.T) {
 		t.Fatalf("new weekly file kept the old line: pass yds %d", *fresh.Stats["1001"].PassYds)
 	}
 }
+
+// A startup draft that leaves out the incoming rookie class (the default) must not show those rookies
+// on the board: the pick refuses them, so offering them made owners' picks fail and the automatic
+// picker skip them every turn.
+func TestStartupBoardLeavesOutIncomingRookies(t *testing.T) {
+	t.Parallel()
+	facts := nativecheck.Facts{
+		"1001": {Name: "Vet QB", Position: leaguerules.QB, Team: "BUF", DraftYear: 2018, DraftYearHeld: true},
+		"1002": {Name: "Rookie LB", Position: leaguerules.LB, Team: "TBB", DraftYear: 2026, DraftYearHeld: true},
+	}
+	f := newAutoPickFixture(t, "native.startuppool", commissioner.PresetDefault32, 2, 1, "",
+		[]string{"franchise.01", "franchise.02"}, facts)
+	f.seat("franchise.01", "owner.one")
+	f.openStartup()
+	d := f.draftReading("franchise.01")
+	var ids []string
+	for _, p := range d.Available {
+		ids = append(ids, p.ID)
+	}
+	if len(ids) != 1 || ids[0] != "1001" {
+		t.Fatalf("startup board = %v, want only the veteran 1001", ids)
+	}
+}
