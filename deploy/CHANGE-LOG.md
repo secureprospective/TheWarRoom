@@ -23,6 +23,21 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-29 15:44 · lab · hot patch
+
+- **From → to:** v119 34a835fb0 → v120 4cfa30414 (session/draftboard-stats-1129)
+- **Why:** Christopher: picks must come off the board and show in the picks column live for everyone.
+  The draft room never listened to the server's change stream; its post-pick reread changed the read
+  key, blanking every panel. Also v118's draft.read took 3–8 s (every player's stats rescored per read);
+  now held per player and keyed by depth charts, weekly stats file and scoring rules
+- **Approved by:** Christopher ("ping me when its ready to resume the draft", after the go question)
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129`
+- **Took:** 15:44 → done 15:49 (5 min); push with hooks ~10 min before that
+- **Checks after:** status OK except football reference backup catching up (known after restarts)
+- **What broke:** nothing seen
+- **Rollback needed:** no
+- **Next time:** confirm automatic picks raise the league topic (watch the room during a computer run)
+
 ### 2026-11-29 15:23 · lab · hot patch
 
 - **From → to:** v118 9ec70105f → v119 34a835fb0 (session/draftboard-stats-1129)
