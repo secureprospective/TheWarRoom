@@ -23,6 +23,29 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-29 ~17:50 · lab · hot patch
+
+- **From → to:** v124 24a34c32a → v125 8c9c1fe41 (session/draftboard-stats-1129)
+- **Why:** Christopher: picks landed all at once with no warning. New picks now appear one by one 0.7 s
+  apart with a glow and an announcer line (reduced motion: at once). Queued players not in this draft
+  read "Not in this draft" instead of a bare id
+- **Approved by:** Christopher ("go")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129`
+- **Rollback needed:** no
+
+### 2026-11-29 17:36 · lab · hot patch
+
+- **From → to:** v123 58a607a1f → v124 24a34c32a (session/draftboard-stats-1129)
+- **Why:** Christopher: hard to tell when it is his pick. Top strip: who is on the clock, next 8 picks
+  with his in amber, picks until his; amber pulse and tab title "● YOUR PICK" on his turn
+- **Approved by:** Christopher ("go")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129`
+- **Took:** 5 min
+- **Checks after:** Christopher confirmed v123 live picks come off the board on his screen
+- **What broke:** first render clashed with an existing `.slot` class (caught in the render check)
+- **Rollback needed:** no
+- **Next time:** headless Brave on the Beelink hangs; render-check screenshots on Claude-OS chromium
+
 ### 2026-11-29 17:19 · lab · hot patch
 
 - **From → to:** v122 168b115d5 → v123 58a607a1f (session/draftboard-stats-1129)
