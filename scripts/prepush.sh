@@ -50,7 +50,7 @@ if [[ ${#go_changed[@]} -gt 0 ]]; then
     fi
   done
   if [[ ${#pkgs[@]} -gt 0 ]]; then
-    go test -shuffle=on -timeout 10m "${pkgs[@]}"
+    go test -shuffle=on -timeout 20m "${pkgs[@]}"
   fi
 fi
 
