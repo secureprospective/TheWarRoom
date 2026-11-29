@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { boardRows, madePicks, myPicks, playerOf, queueDrop, stagedPick, boardPositions } from './WarDraftV3';
 import { parseDraft, type Draft } from '../draftroom/draft';
+import { sortBoard, type BoardOrder } from './DraftBoardTable';
 import { withDraftPlayer } from './DraftScoutCard';
 import type { NativeHQ } from '../commissioner/hqReading';
 
@@ -122,5 +123,35 @@ describe('withDraftPlayer', () => {
     const held = withDraftPlayer(reading, { id: '13589', name: 'Allen, Josh', position: 'QB', team: 'BUF' });
     expect(held.snapshot.players.value[0]?.name).toBe('Allen, Josh');
     expect(withDraftPlayer(held, { id: '13589', name: 'x', position: 'QB', team: 'BUF' })).toBe(held);
+  });
+});
+
+describe('sortBoard', () => {
+  const values = { a: { season: 9, dynasty: 30, scouting: 80, games: 30 },
+    b: { season: 20, dynasty: 5, scouting: 95, games: 10 },
+    c: { season: 15, dynasty: 12, scouting: 60, games: 0 } };
+  const draft = { values } as unknown as Draft;
+  const ids = (key: BoardOrder['key'], asc: boolean) => sortBoard(pool, draft, { key, asc }).map(p => p.id);
+  it('sorts by any engine column either way, unscored players last both ways', () => {
+    expect(ids('dynasty', false)).toEqual(['a', 'c', 'b', 'd']);
+    expect(ids('dynasty', true)).toEqual(['b', 'c', 'a', 'd']);
+    expect(ids('scouting', false)).toEqual(['b', 'a', 'c', 'd']);
+    expect(ids('season', false)).toEqual(['b', 'c', 'a', 'd']);
+  });
+  it('sorts by name and team', () => {
+    expect(ids('name', true)).toEqual(['a', 'b', 'c', 'd']);
+    expect(ids('team', false)).toEqual(['d', 'c', 'b', 'a']);
+  });
+  it('falls back to the server ranking when no engine values came', () => {
+    const ranked = { ranks: { season: ['c', 'a'], dynasty: ['b'] } } as unknown as Draft;
+    expect(sortBoard(pool, ranked, { key: 'season', asc: false }).map(p => p.id))
+      .toEqual(['c', 'a', 'b', 'd']);
+  });
+  it('parses engine values', () => {
+    const wire = { league: 'native.x', season: 2026, revision: 1, rules: [], owners: [], order: [], words: '',
+      draft: { start: '0001-01-01T00:00:00Z', started: true, exhausted: false, picks: [], onClock: null },
+      nextOwnedPick: null, closed: null, players: {}, available: [], checkpoints: [],
+      values: { a: { season: 9.1, dynasty: 30, scouting: 87, games: 34 } } };
+    expect(parseDraft(wire).values).toEqual({ a: { season: 9.1, dynasty: 30, scouting: 87, games: 34 } });
   });
 });

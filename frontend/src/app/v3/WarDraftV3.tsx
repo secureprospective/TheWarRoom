@@ -15,6 +15,7 @@ import { HoldToFire } from '../commissioner/HoldToFire';
 import { newKey } from '../commissioner/forms';
 import { parseReceipt, refusalText } from '../commissioner/proxy';
 import { DraftScoutCard } from './DraftScoutCard';
+import { DraftBoardTable, sortBoard, type BoardOrder } from './DraftBoardTable';
 import { homeCardReading } from './model';
 
 const DraftRoom = lazy(() => import('../draftroom/DraftRoom'));
@@ -172,7 +173,7 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
   const clock = draft?.onClock;
   const [view, setView] = useState<'all' | 'mine'>('all');
   const [pos, setPos] = useState('All');
-  const [sort, setSort] = useState<BoardSort>('season');
+  const [order, setOrder] = useState<BoardOrder>({ key: 'dynasty', asc: false });
   const [search, setSearch] = useState('');
   const [collapsed, setCollapsed] = useState(false);
   const [widths, setWidths] = useState(startWidths);
@@ -187,7 +188,7 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
   });
   const positions = useMemo(() => boardPositions(native?.reading?.settings.positions, draft?.available ?? []),
     [native?.reading?.settings.positions, draft?.available]);
-  const rows = draft ? boardRows(draft, pos, sort, search) : [];
+  const rows = draft ? sortBoard(boardRows(draft, pos, 'name', search), draft, order) : [];
   const picksMine = draft ? myPicks(draft, context.mine) : [];
   const actor = native?.sessionFranchise ?? context.mine;
   const [staged, setStaged] = useState<string>();
@@ -283,7 +284,7 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     <Splitter onDrag={drag(0)} label="Resize the draft clock and the player board" />
     <Panel title="Player board" badge={badge}
       foot={draft ? `${rows.length} shown · ${draft.available.length} available · ${made.length} taken${
-        sort !== 'name' && !draft.ranks ? ' · values are not ready on this server, sorted by name' : ''}`
+        !draft.values ? ' · engine values are not ready on this server' : ''}`
         : ''}
       tag={<span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap',
         flex: 1, justifyContent: 'flex-end' }}>
@@ -291,28 +292,13 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
           onAction={() => setPos(c)}>{c}</HQAct>)}
         <input className="srch" aria-label="Search players or team" placeholder="Search player or team"
           value={search} onChange={e => setSearch(e.target.value)} style={{ width: 170 }} />
-        <label>Sort <select aria-label="Sort the player board" value={sort}
-          onChange={e => setSort(e.target.value as BoardSort)}>
-          <option value="season">Season value</option><option value="dynasty">Dynasty value</option>
-          <option value="name">Name</option></select></label></span>}>
+        </span>}>
       {!draft ? <St>Reading the board…</St> : !rows.length ? <St>{search ? `No available player matches "${
         search}".` : 'No players are available.'}</St>
-        : rows.map(p => <div key={p.id} className="row" draggable={owner && !!queue}
-          title={owner ? 'Drag into your queue' : undefined}
-          onDragStart={e => { e.dataTransfer.setData(DRAG, p.id); e.dataTransfer.effectAllowed = 'move'; }}
-          style={{ gridTemplateColumns: '34px 30px minmax(0,1fr) 44px auto',
-            cursor: owner ? 'grab' : undefined }}>
-          <span className="m">{p.rank ?? ''}</span>
-          <span className="pos">{p.position}</span><span className="ell"><HQAct className="lk"
-            title="Open the scouting card" onAction={() => setCardId(p.id)}>{p.name}</HQAct></span>
-          <span className="m">{p.team}</span><span className="acts">{queue?.includes(p.id)
-            ? <span className="tag">QUEUED</span>
-            : <HQAct className="btn sm" disabled={!owner || !queue}
-              title={!owner ? 'Only this franchise\'s owner keeps a queue' : undefined}
-              onAction={() => { if (queue) void save([...queue, p.id]); }}>+ Queue</HQAct>}
-            {owner && <HQAct className="btn sm" active={stage?.id === p.id}
-              title="Put this player in the draft bar" onAction={() => setStaged(p.id)}>Stage</HQAct>}
-            </span></div>)}
+        : <DraftBoardTable rows={rows} draft={draft} order={order} setOrder={setOrder} queue={queue}
+          owner={owner} staged={stage?.id} stage={setStaged} card={setCardId}
+          queueOne={id => { if (queue) save([...queue, id]); }}
+          drag={(e, id) => { e.dataTransfer.setData(DRAG, id); e.dataTransfer.effectAllowed = 'move'; }} />}
     </Panel>
     <Splitter onDrag={drag(1)} label="Resize the player board and your queue" />
     <Panel title="My queue" badge={badge}

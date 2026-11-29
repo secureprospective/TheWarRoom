@@ -54,8 +54,10 @@ type NativeDraft struct {
 	Available []DraftPlayer          `json:"available"`
 	// Ranks orders Available the way the computer would pick: by this season's value and by dynasty
 	// value. Nil when the host cannot rank (no model run and no projections).
-	Ranks       *DraftRanks       `json:"ranks,omitempty"`
-	Checkpoints []DraftCheckpoint `json:"checkpoints"`
+	Ranks *DraftRanks `json:"ranks,omitempty"`
+	// Values is the engine's reading of each available player the latest model run scored, by id.
+	Values      map[string]DraftValue `json:"values,omitempty"`
+	Checkpoints []DraftCheckpoint     `json:"checkpoints"`
 }
 
 type DraftOwner struct {
@@ -356,6 +358,15 @@ func checkpointTime(records []Record, entry string) time.Time {
 		}
 	}
 	return time.Time{}
+}
+
+// DraftValue is the engine's reading of one player: league points per game this season and over the
+// dynasty horizon, the scouting prior on a 0-100 scale, and the effective games behind it.
+type DraftValue struct {
+	Season   float64 `json:"season"`
+	Dynasty  float64 `json:"dynasty"`
+	Scouting int     `json:"scouting"`
+	Games    float64 `json:"games"`
 }
 
 // DraftRanks is the available pool's order by this season's value and by dynasty value, best first.

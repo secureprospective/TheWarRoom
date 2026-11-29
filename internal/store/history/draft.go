@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 
@@ -25,6 +26,7 @@ func (s *Store) NativeDraft(ctx context.Context, scope commissioner.RawNativeDra
 	}
 	reading.Revision = commissioner.ViewRevision(ctx, records, reading.Revision)
 	reading.Ranks = s.draftRanks(ctx, scope.League, reading.Season, reading.Available)
+	reading.Values = s.draftValues(ctx, reading.Available)
 	return reading, nil
 }
 
@@ -49,6 +51,35 @@ func (s *Store) draftRanks(ctx context.Context, league string, season int,
 	}
 	return &commissioner.DraftRanks{Season: now, Dynasty: dynasty}
 }
+
+// draftValues is the latest model run's reading of each available player it scored. A failed read
+// leaves the board without values rather than failing the draft read.
+func (s *Store) draftValues(ctx context.Context,
+	available []commissioner.DraftPlayer) map[string]commissioner.DraftValue {
+	run, ok, err := s.latestModelRun(ctx)
+	if err != nil || !ok || len(available) == 0 {
+		return nil
+	}
+	rows, err := s.ModelScores(ctx, run.ID)
+	if err != nil {
+		return nil
+	}
+	open := make(map[string]bool, len(available))
+	for _, p := range available {
+		open[p.ID] = true
+	}
+	out := make(map[string]commissioner.DraftValue)
+	for _, sc := range rows {
+		if !open[sc.MFLID] || sc.Unavailable {
+			continue
+		}
+		out[sc.MFLID] = commissioner.DraftValue{Season: round1(sc.NowPPG), Dynasty: round1(sc.DynastyPPG),
+			Scouting: int(math.Round(sc.Prior * 100)), Games: round1(sc.PastGames + sc.SeasonGames)}
+	}
+	return out
+}
+
+func round1(v float64) float64 { return math.Round(v*10) / 10 }
 
 // RecordDraftPick records one owner's pick. The permit is the calendar's yes for this franchise and the
 // draft's pick; the owner is checked against the franchise's seat, and the draft, the roster and the cap

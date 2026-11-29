@@ -866,7 +866,8 @@ func TestDraftReadingRanksAvailableBySeasonAndDynasty(t *testing.T) {
 		Params: ParamSet{Params: map[string]float64{"a": 1}, Measures: []string{}},
 		Engine: "test", InputsHash: "in-ranks",
 		Scores: []ModelScore{
-			{MFLID: "1001", Position: "QB", Value: model.Value{NowPPG: 9, DynastyPPG: 30}},
+			{MFLID: "1001", Position: "QB", Value: model.Value{NowPPG: 9.04, DynastyPPG: 30, Prior: 0.874,
+				PastGames: 30, SeasonGames: 4}},
 			{MFLID: "1002", Position: "RB", Value: model.Value{NowPPG: 20, DynastyPPG: 5}},
 			{MFLID: "1003", Position: "WR", Value: model.Value{NowPPG: 15, DynastyPPG: 12}},
 		},
@@ -883,6 +884,13 @@ func TestDraftReadingRanksAvailableBySeasonAndDynasty(t *testing.T) {
 	}
 	if want := []string{"1001", "1003", "1002", "1004"}; !slices.Equal(d.Ranks.Dynasty, want) {
 		t.Fatalf("dynasty ranks = %v, want %v", d.Ranks.Dynasty, want)
+	}
+	want := commissioner.DraftValue{Season: 9, Dynasty: 30, Scouting: 87, Games: 34}
+	if got := d.Values["1001"]; got != want {
+		t.Fatalf("values[1001] = %+v, want %+v", got, want)
+	}
+	if _, ok := d.Values["1004"]; ok {
+		t.Fatal("an unscored player has engine values")
 	}
 	// The app asks with season 0 ("the draft that is next"); ranks must use the draft's own season.
 	next, err := f.s.NativeDraft(t.Context(), commissioner.RawNativeDraftScope{

@@ -933,3 +933,22 @@ table.perm{width:100%;table-layout:auto}table.perm td,table.perm th{padding:4px 
   box-shadow:none!important;transform:none!important;color:var(--ink2);padding:4px 9px}
 .scr-war .ph .chip:hover,.scr-war .fbar .chip:hover{border-color:var(--edge-hi)!important;color:var(--ink)}
 .scr-war .ph .chip[aria-pressed=true],.scr-war .fbar .chip[aria-pressed=true]{background:var(--edge-hi)!important;color:#000!important;border-color:var(--edge-hi)!important}
+/* Draft room player board table (2026-11-29): one header row shared by every row, so columns align. */
+.dbt{width:100%;border-collapse:separate;border-spacing:0;font-feature-settings:"tnum" 1}
+.dbt th,.dbt td{padding:5px 8px;border-bottom:1px solid var(--rule);white-space:nowrap;text-align:left;vertical-align:middle}
+.dbt thead th{position:sticky;top:0;z-index:1;background:var(--raised);font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);border-bottom:1px solid var(--edge)}
+.dbt thead tr.grp th{background:var(--tile);color:var(--ink3);text-align:center;border-bottom:1px solid var(--rule);height:24px}
+.dbt thead tr:nth-child(2) th{top:24px}
+.dbt .n{text-align:right}.dbt td.n{font:12px var(--mono)}
+.dbw{overflow:auto;height:100%}
+.dbt .gd{border-left:2px solid var(--black)}
+.dbt td.m{font:12px var(--mono);color:var(--ink2)}
+.dbt td.nm{width:99%;min-width:170px}
+.dbt td.acts{text-align:right}.dbt td.acts>*+*{margin-left:6px}
+.dbt tbody tr:hover td{background:var(--raised)}
+.dbt tbody tr.staged td{background:hsla(38,92%,58%,.08)}
+.dbt tbody tr[draggable=true]{cursor:grab}
+.dbt .sorth{all:unset;cursor:pointer;font:inherit;letter-spacing:inherit;color:inherit}
+.dbt .sorth:hover,.dbt .sorth.on{color:var(--amber)}
+.dbt .sorth:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.dbt .vb{display:inline-block;height:6px;background:var(--amber);opacity:.7;margin-right:6px;vertical-align:middle}
