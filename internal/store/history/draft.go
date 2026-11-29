@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
@@ -23,7 +24,30 @@ func (s *Store) NativeDraft(ctx context.Context, scope commissioner.RawNativeDra
 		return commissioner.NativeDraft{}, fmt.Errorf("read rookie draft: %w", err)
 	}
 	reading.Revision = commissioner.ViewRevision(ctx, records, reading.Revision)
+	reading.Ranks = s.draftRanks(ctx, scope.League, scope.Season, reading.Available)
 	return reading, nil
+}
+
+// draftRanks orders the available pool the way the autopicker would, once by this season's value and
+// once by dynasty value. A ranking failure leaves the reading unranked rather than failing the read.
+func (s *Store) draftRanks(ctx context.Context, league string, season int,
+	available []commissioner.DraftPlayer) *commissioner.DraftRanks {
+	if len(available) == 0 {
+		return nil
+	}
+	ids := make([]string, len(available))
+	for i, p := range available {
+		ids[i] = p.ID
+	}
+	now, err := DynastyDraftRanking{Store: s, Season: true}.Rank(ctx, league, season, slices.Clone(ids))
+	if err != nil {
+		return nil
+	}
+	dynasty, err := DynastyDraftRanking{Store: s}.Rank(ctx, league, season, slices.Clone(ids))
+	if err != nil {
+		return nil
+	}
+	return &commissioner.DraftRanks{Season: now, Dynasty: dynasty}
 }
 
 // RecordDraftPick records one owner's pick. The permit is the calendar's yes for this franchise and the

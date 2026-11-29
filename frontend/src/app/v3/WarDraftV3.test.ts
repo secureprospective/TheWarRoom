@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { madePicks } from './WarDraftV3';
-import type { Draft } from '../draftroom/draft';
+import { boardRows, madePicks, myPicks } from './WarDraftV3';
+import { parseDraft, type Draft } from '../draftroom/draft';
 
 const pick = (round: number, slot: number, player: string) => ({ round, slot, original: `f${slot}`,
   owner: `f${slot}`, extra: 0, player, skipped: false, forfeited: false, madeAt: '', contract: null,
@@ -14,5 +14,50 @@ describe('madePicks', () => {
         p2: { id: 'p2', name: 'Bo', position: 'WR', team: 'BUF' } } } as unknown as Draft;
     expect(madePicks(draft).map(p => `${p.no} ${p.team} ${p.player}`))
       .toEqual(['1.02 Two Bo', '1.01 One Ace']);
+  });
+});
+
+const pool = [
+  { id: 'a', name: 'Ace', position: 'QB', team: 'ARI' }, { id: 'b', name: 'Bo', position: 'RB', team: 'BUF' },
+  { id: 'c', name: 'Cy', position: 'LB', team: 'CHI' }, { id: 'd', name: 'Dee', position: 'RB', team: 'DAL' },
+];
+
+describe('boardRows', () => {
+  const ranks = { season: ['b', 'a', 'c'], dynasty: ['a', 'c', 'b'] };
+  const draft = { available: pool, ranks } as unknown as Draft;
+  it('orders by the computer ranking, unranked last, and filters by position', () => {
+    expect(boardRows(draft, 'All', 'season').map(p => p.id)).toEqual(['b', 'a', 'c', 'd']);
+    expect(boardRows(draft, 'All', 'dynasty').map(p => p.id)).toEqual(['a', 'c', 'b', 'd']);
+    expect(boardRows(draft, 'RB', 'season').map(p => p.id)).toEqual(['b', 'd']);
+    expect(boardRows(draft, 'IDP', 'name').map(p => p.id)).toEqual(['c']);
+  });
+  it('keeps the server order when the server sent no ranks', () => {
+    const plain = { available: pool } as unknown as Draft;
+    expect(boardRows(plain, 'All', 'season').map(p => p.id)).toEqual(['a', 'b', 'c', 'd']);
+  });
+});
+
+describe('myPicks', () => {
+  it('lists only this franchise\'s picks with the player once made', () => {
+    const draft = { owners: [{ id: 'f1', name: 'One' }, { id: 'f2', name: 'Two' }],
+      order: [{ round: 1, words: '', picks: [
+        { round: 1, original: 'f1', owner: 'f1', slot: 1 },
+        { round: 1, original: 'f2', owner: 'f1', slot: 2 }] },
+      { round: 2, words: '', picks: [{ round: 2, original: 'f2', owner: 'f2', slot: 1 }] }],
+      picks: [pick(1, 1, 'p1')], players: { p1: { id: 'p1', name: 'Ace', position: 'RB', team: 'ARI' } },
+    } as unknown as Draft;
+    expect(myPicks(draft, 'f1').map(p => `${p.no} ${p.player || p.from}`))
+      .toEqual(['1.01 Ace · RB', '1.02 from Two']);
+  });
+});
+
+describe('parseDraft ranks', () => {
+  it('reads ranks when sent', () => {
+    const wire = { league: 'native.x', season: 2026, revision: 1, rules: [], owners: [], order: [], words: '',
+      draft: { start: '0001-01-01T00:00:00Z', started: true, exhausted: false, picks: [], onClock: null },
+      nextOwnedPick: null, closed: null, players: {}, available: [], checkpoints: [],
+      ranks: { season: ['a'], dynasty: ['b'] } };
+    expect(parseDraft(wire).ranks).toEqual({ season: ['a'], dynasty: ['b'] });
+    expect(parseDraft({ ...wire, ranks: undefined }).ranks).toBeUndefined();
   });
 });

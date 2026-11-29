@@ -49,10 +49,13 @@ type NativeDraft struct {
 	Next        *rookiedraft.Pick        `json:"nextOwnedPick"`
 	// Closed is set once the draft is sealed. Players names every rookie the reading mentions, Available
 	// lists those still undrafted, and Checkpoints are the points the commissioner may restore the draft to.
-	Closed      *DraftClosed           `json:"closed"`
-	Players     map[string]DraftPlayer `json:"players"`
-	Available   []DraftPlayer          `json:"available"`
-	Checkpoints []DraftCheckpoint      `json:"checkpoints"`
+	Closed    *DraftClosed           `json:"closed"`
+	Players   map[string]DraftPlayer `json:"players"`
+	Available []DraftPlayer          `json:"available"`
+	// Ranks orders Available the way the computer would pick: by this season's value and by dynasty
+	// value. Nil when the host cannot rank (no model run and no projections).
+	Ranks       *DraftRanks       `json:"ranks,omitempty"`
+	Checkpoints []DraftCheckpoint `json:"checkpoints"`
 }
 
 type DraftOwner struct {
@@ -353,4 +356,10 @@ func checkpointTime(records []Record, entry string) time.Time {
 		}
 	}
 	return time.Time{}
+}
+
+// DraftRanks is the available pool's order by this season's value and by dynasty value, best first.
+type DraftRanks struct {
+	Season  []string `json:"season"`
+	Dynasty []string `json:"dynasty"`
 }

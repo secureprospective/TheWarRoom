@@ -852,3 +852,36 @@ func TestAutoPickBatchStopsAtLimitAndSaysMoreAreDue(t *testing.T) {
 		}
 	}
 }
+
+func TestDraftReadingRanksAvailableBySeasonAndDynasty(t *testing.T) {
+	t.Parallel()
+	order := []string{"franchise.01", "franchise.02"}
+	facts := testFacts(4)
+	f := newAutoPickFixture(t, "native.ranks", commissioner.PresetDefault32, 2, 1, "", order, facts)
+	f.seat("franchise.01", "owner.one")
+	f.seat("franchise.02", "owner.two")
+	f.openStartup()
+	run := NewModelRun{
+		Refresh: true, Season: 2026, AsOf: f.c.now,
+		Params: ParamSet{Params: map[string]float64{"a": 1}, Measures: []string{}},
+		Engine: "test", InputsHash: "in-ranks",
+		Scores: []ModelScore{
+			{MFLID: "1001", Position: "QB", Value: model.Value{NowPPG: 9, DynastyPPG: 30}},
+			{MFLID: "1002", Position: "RB", Value: model.Value{NowPPG: 20, DynastyPPG: 5}},
+			{MFLID: "1003", Position: "WR", Value: model.Value{NowPPG: 15, DynastyPPG: 12}},
+		},
+	}
+	if _, _, err := f.s.WriteModelRun(t.Context(), run); err != nil {
+		t.Fatal(err)
+	}
+	d := f.draftReading("franchise.01")
+	if d.Ranks == nil {
+		t.Fatal("draft reading has no ranks")
+	}
+	if want := []string{"1002", "1003", "1001", "1004"}; !slices.Equal(d.Ranks.Season, want) {
+		t.Fatalf("season ranks = %v, want %v", d.Ranks.Season, want)
+	}
+	if want := []string{"1001", "1003", "1002", "1004"}; !slices.Equal(d.Ranks.Dynasty, want) {
+		t.Fatalf("dynasty ranks = %v, want %v", d.Ranks.Dynasty, want)
+	}
+}

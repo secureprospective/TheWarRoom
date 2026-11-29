@@ -28,6 +28,8 @@ export type Draft = {
   words: string; start: string; started: boolean; exhausted: boolean; picks: Pick[]; onClock: Clock | null;
   next: Slot | null; closed: Closed | null; players: Record<string, Player>; available: Player[];
   checkpoints: Checkpoint[];
+  // ranks orders the available pool as the computer would pick, best first; absent when the host cannot rank.
+  ranks?: { season: string[]; dynasty: string[] };
 };
 
 export function oldestOwedPick(draft: Draft, franchise: string): Pick | undefined {
@@ -88,10 +90,16 @@ function parseClosed(value: unknown): Closed | null {
   };
 }
 
+function ranksOf(value: unknown): { season: string[]; dynasty: string[] } {
+  const r = object(value, 'Ranks', ['season', 'dynasty']);
+  return { season: array(r.season, 'Season ranks', (v, p) => text(v, p)),
+    dynasty: array(r.dynasty, 'Dynasty ranks', (v, p) => text(v, p)) };
+}
+
 export function parseDraft(value: unknown): Draft {
   const r = object(value, 'Rookie draft', ['league', 'season', 'startup', 'side', 'revision', 'rules',
     'owners', 'order', 'words', 'draft', 'nextOwnedPick', 'closed', 'players', 'available', 'checkpoints',
-    'corrections']);
+    'corrections', 'ranks']);
   const d = object(r.draft, 'Draft', ['start', 'started', 'exhausted', 'picks', 'onClock']);
   const players = object(r.players, 'Players', Object.keys(Object(r.players) as object));
   return {
@@ -119,6 +127,7 @@ export function parseDraft(value: unknown): Draft {
     closed: parseClosed(r.closed),
     players: Object.fromEntries(Object.entries(players).map(([id, v]) => [id, player(v, `Players.${id}`)])),
     available: array(r.available, 'Available rookies', player),
+    ...(r.ranks === undefined || r.ranks === null ? {} : { ranks: ranksOf(r.ranks) }),
     checkpoints: array(r.checkpoints, 'Checkpoints', (v, p) => {
       const c = object(v, p, ['entry', 'words', 'at']);
       return { entry: text(c.entry, p), words: text(c.words, p), at: timestamp(c.at, p) };

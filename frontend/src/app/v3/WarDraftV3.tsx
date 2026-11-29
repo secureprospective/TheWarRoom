@@ -1,7 +1,7 @@
 // Desktop v3 War Room, Draft room, after TheWarRoom-mock-v3-FINAL.html (screens.js war.draft): the clock
 // and picks made, the board of players still available, my picks and my auto-pick queue. Reads are the
 // War Room's own (draft.read, draft.queue.read); making a pick stays in the league draft room, opened below.
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { hostedWorkflow } from '../commissioner/api';
 import { hostedDraftPort } from '../draftroom/hostedPort';
 import { FailureAlert } from '../data/FailureAlert';
@@ -9,7 +9,8 @@ import { errorCodeFor } from '../data/errorCodes';
 import { HQAct } from '../shell/HQAct';
 import { useWarRoomRead, type WarRoomContext } from '../shell/warroomReads';
 import { readWarRoomDraft, saveWarRoomDraftQueue } from '../shell/warroomDraftReads';
-import type { Draft } from '../draftroom/draft';
+import type { Draft, Player } from '../draftroom/draft';
+import { posMatch } from './WarPoolV3';
 
 const DraftRoom = lazy(() => import('../draftroom/DraftRoom'));
 const St = ({ children }: { children: ReactNode }) =>
@@ -18,10 +19,10 @@ const St = ({ children }: { children: ReactNode }) =>
 const when = (at?: string) => at && Date.parse(at) > 0
   ? new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric',
   hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT' : '';
-function Panel({ title, badge, children, foot, style }: { title: string; badge: ReactNode;
-  children: ReactNode; foot?: ReactNode; style?: React.CSSProperties }) {
+function Panel({ title, badge, children, foot, style, tag }: { title: string; badge: ReactNode;
+  children: ReactNode; foot?: ReactNode; style?: React.CSSProperties; tag?: ReactNode }) {
   return <section className="pc panel sz-L" style={style}>
-    <div className="ph">{badge}<b className="pt">{title}</b><span className="sp" /></div>
+    <div className="ph">{badge}<b className="pt">{title}</b><span className="sp" />{tag}</div>
     <div className="pb">{children}</div>
     {foot && <div className="pf"><span className="ell">{foot}</span></div>}</section>;
 }
@@ -34,6 +35,51 @@ export function madePicks(draft: Draft) {
     .map(p => ({ key: `${p.round}:${p.original}`, no: `${p.round}.${String(p.slot).padStart(2, '0')}`,
       team: owner(p.owner), player: p.skipped ? 'skipped' : p.forfeited ? 'forfeited'
         : draft.players[p.player]?.name ?? p.player, position: draft.players[p.player]?.position }));
+}
+
+const POS = ['All', 'QB', 'RB', 'WR', 'TE', 'IDP'];
+export type BoardSort = 'season' | 'dynasty' | 'name';
+
+/** The available players for one position chip, in the order chosen: the computer's own Season or
+ * Dynasty ranking (unranked players last, by name), or by name. */
+export function boardRows(draft: Draft, pos: string, sort: BoardSort): Player[] {
+  const rows = draft.available.filter(p => posMatch(pos, p.position));
+  const order = sort === 'name' ? undefined : draft.ranks?.[sort];
+  if (!order) return rows;
+  const at = new Map(order.map((id, i) => [id, i]));
+  return [...rows].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity)
+    || a.name.localeCompare(b.name));
+}
+
+/** Every pick this franchise holds, in draft order, with the player once it is made. */
+export function myPicks(draft: Draft, mine: string) {
+  const made = new Map(draft.picks.map(p => [`${p.round}:${p.original}`, p]));
+  const owner = (id: string) => draft.owners.find(o => o.id === id)?.name ?? id;
+  return draft.order.flatMap(r => r.picks).filter(p => p.owner === mine).map(p => {
+    const done = made.get(`${p.round}:${p.original}`);
+    const player = done?.player ? draft.players[done.player] : undefined;
+    return { key: `${p.round}:${p.original}`, no: `${p.round}.${String(p.slot).padStart(2, '0')}`,
+      from: p.original === mine ? 'own' : `from ${owner(p.original)}`,
+      player: done?.skipped ? 'skipped' : done?.forfeited ? 'forfeited'
+        : player ? `${player.name} · ${player.position}` : done?.player ?? '' };
+  });
+}
+
+const WIDTHS = 'twr.draft.widths';
+const startWidths = (): number[] => {
+  try { const w = JSON.parse(localStorage.getItem(WIDTHS) ?? ''); if (Array.isArray(w) && w.length === 3
+    && w.every(n => typeof n === 'number' && n > 0)) return w; } catch { /* default */ }
+  return [1, 1.4, 0.9];
+};
+
+/** A drag handle between two panels: dragging moves width from one to the other. */
+function Splitter({ onDrag, label }: { onDrag(dx: number): void; label: string }) {
+  const last = useRef(0);
+  return <div role="separator" aria-orientation="vertical" aria-label={label}
+    style={{ cursor: 'col-resize', width: 6, alignSelf: 'stretch', touchAction: 'none' }}
+    onPointerDown={e => { last.current = e.clientX; e.currentTarget.setPointerCapture(e.pointerId); }}
+    onPointerMove={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+      onDrag(e.clientX - last.current); last.current = e.clientX; }} />;
 }
 
 export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge: ReactNode }) {
@@ -66,13 +112,38 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     const next = [...queue]; const [p] = next.splice(i, 1); next.splice(i + d, 0, p); void save(next);
   };
   const name = (id: string) => draft?.owners.find(o => o.id === id)?.name ?? id;
-  const mine = draft?.order.flatMap(r => r.picks).filter(p => p.owner === context.mine) ?? [];
   const made = draft ? madePicks(draft) : [];
   const clock = draft?.onClock;
-  return <div className="wbody scr scr-war"><div className="lay" style={{
-    gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,.9fr)',
+  const [view, setView] = useState<'all' | 'mine'>('all');
+  const [pos, setPos] = useState('All');
+  const [sort, setSort] = useState<BoardSort>('season');
+  const [collapsed, setCollapsed] = useState(false);
+  const [widths, setWidths] = useState(startWidths);
+  const lay = useRef<HTMLDivElement>(null);
+  useEffect(() => { localStorage.setItem(WIDTHS, JSON.stringify(widths)); }, [widths]);
+  const drag = (left: number) => (dx: number) => setWidths(w => {
+    const total = w.reduce((a, b) => a + b, 0);
+    const delta = dx / Math.max(lay.current?.clientWidth ?? 1200, 1) * total;
+    const next = [...w]; const min = total * 0.12;
+    next[left] = Math.max(min, w[left] + delta); next[left + 1] = Math.max(min, w[left + 1] - delta);
+    return next[left] + next[left + 1] === w[left] + w[left + 1] ? next : w;
+  });
+  const rows = draft ? boardRows(draft, pos, sort) : [];
+  const picksMine = draft ? myPicks(draft, context.mine) : [];
+  const col = (i: number) => `minmax(0,${widths[i]}fr)`;
+  return <div className="wbody scr scr-war"><div className="lay" ref={lay} style={{
+    gridTemplateColumns: `${collapsed ? '44px' : col(0)} 6px ${col(1)} 6px ${col(2)}`, columnGap: 0,
     gridTemplateRows: room ? 'minmax(0,1fr) minmax(0,1.2fr)' : 'minmax(0,1fr)' }}>
-    <Panel title="Draft clock and board" badge={badge} foot={draft?.words || 'newest pick first'}>
+    {collapsed ? <section className="pc panel sz-L"><div className="ph">
+      <HQAct className="btn sm" onAction={() => setCollapsed(false)} title="Show the draft clock and board">
+        ▸</HQAct></div>
+      <div className="pb"><St>{clock ? `${clock.round}.${clock.slot}` : ''}</St></div></section>
+    : <Panel title="Draft clock and board" badge={badge}
+      foot={view === 'mine' ? 'your picks in draft order' : draft?.words || 'newest pick first'}
+      tag={<HQAct className="btn sm" onAction={() => setCollapsed(true)}
+        title="Collapse the draft clock and board">◂</HQAct>}>
+      <div className="fbar">{([['all', 'All picks'], ['mine', 'My picks']] as const).map(([v, t]) =>
+        <HQAct key={v} className="chip" selected={view === v} onAction={() => setView(v)}>{t}</HQAct>)}</div>
       {!draft ? <St>{reading.error ? `The draft could not be read. ${reading.error}`
         : 'Reading the draft…'}</St>
         : <>{clock ? <div className="row" style={{ gridTemplateColumns: 'auto minmax(0,1fr) auto' }}>
@@ -82,15 +153,28 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
           : <St>{draft.started ? draft.exhausted ? 'The draft is complete.' : 'No pick is on the clock.'
             : `The draft has not started.${when(draft.start)
               ? ` It opens ${when(draft.start)}.` : ''}`}</St>}
-          {made.map(p => <div key={p.key} className="row"
+          {view === 'all' ? made.map(p => <div key={p.key} className="row"
             style={{ gridTemplateColumns: '38px minmax(0,1fr) minmax(0,1fr)' }}>
             <span className="m">{p.no}</span><span className="ell">{p.team}</span>
-            <span className="ell">{p.player}{p.position ? ` · ${p.position}` : ''}</span></div>)}</>}
-    </Panel>
+            <span className="ell">{p.player}{p.position ? ` · ${p.position}` : ''}</span></div>)
+          : !picksMine.length ? <St>This franchise holds no picks in this draft.</St>
+          : picksMine.map(p => <div key={p.key} className="row"
+            style={{ gridTemplateColumns: '44px minmax(0,1fr) minmax(0,1fr)' }}>
+            <span className="m">{p.no}</span><span className="ell">{p.player || p.from}</span>
+            <span className="ell">{p.player ? p.from : ''}</span></div>)}</>}
+    </Panel>}
+    <Splitter onDrag={drag(0)} label="Resize the draft clock and the player board" />
     <Panel title="Player board" badge={badge}
-      foot={draft ? `${draft.available.length} available · ${made.length} taken` : ''}>
-      {!draft ? <St>Reading the board…</St> : !draft.available.length ? <St>No players are available.</St>
-        : draft.available.map(p => <div key={p.id} className="row"
+      foot={draft ? `${rows.length} shown · ${draft.available.length} available · ${made.length} taken${
+        sort !== 'name' && !draft.ranks ? ' · values are not ready on this server' : ''}` : ''}>
+      <div className="fbar">{POS.map(c => <HQAct key={c} className="chip" selected={pos === c}
+        onAction={() => setPos(c)}>{c}</HQAct>)}<span className="sp" />
+        <label>Sort <select aria-label="Sort the player board" value={sort}
+          onChange={e => setSort(e.target.value as BoardSort)}>
+          <option value="season">Season value</option><option value="dynasty">Dynasty value</option>
+          <option value="name">Name</option></select></label></div>
+      {!draft ? <St>Reading the board…</St> : !rows.length ? <St>No players are available.</St>
+        : rows.map(p => <div key={p.id} className="row"
           style={{ gridTemplateColumns: '30px minmax(0,1fr) 44px auto' }}>
           <span className="pos">{p.position}</span><span className="ell">{p.name}</span>
           <span className="m">{p.team}</span><span className="acts">{queue?.includes(p.id)
@@ -99,16 +183,7 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
               title={!owner ? 'Only this franchise\'s owner keeps a queue' : undefined}
               onAction={() => { if (queue) void save([...queue, p.id]); }}>+ Queue</HQAct>}</span></div>)}
     </Panel>
-    <Panel title="My picks" badge={badge} foot="from the league's draft order">
-      {!draft ? <St>Reading…</St> : !draft.order.some(r => r.picks.length)
-        ? <St>The draft order is not set yet.</St>
-        : !mine.length ? <St>This franchise holds no picks in this draft.</St>
-        : mine.map(p => <div key={`${p.round}:${p.original}`} className="row"
-          style={{ gridTemplateColumns: '44px minmax(0,1fr)' }}>
-          <span className="m">{p.round}.{String(p.slot).padStart(2, '0')}</span>
-          <span className="ell">{p.original === context.mine ? 'own'
-            : `from ${name(p.original)}`}</span></div>)}
-    </Panel>
+    <Splitter onDrag={drag(1)} label="Resize the player board and your queue" />
     <Panel title="My queue" badge={badge} foot="top of the queue is auto-picked when your clock runs out">
       {!owner ? <St>The queue is visible only to this franchise's owner.</St>
         : !queue ? <St>{reading.reading?.queueError ?? 'Reading your queue…'}</St>
