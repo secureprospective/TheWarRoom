@@ -23,6 +23,22 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-29 15:23 · lab · hot patch
+
+- **From → to:** v118 9ec70105f → v119 34a835fb0 (session/draftboard-stats-1129)
+- **Why:** every draft-room pick refused (409 "reread the pinned football evidence"): the room sends
+  draft.pick through /v1/native/workflow with no football digest. A pick is now judged by the league's
+  pin, as the rookie-pick door already was. Broken since before today; first real pick attempt found it
+- **Approved by:** Christopher ("patch the fix when it passes, we need to get this draft moving")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129`
+- **Took:** found 14:30; push refused twice by prepush's 10 min timeout (serverhttp needs 12.6 min on a
+  Beelink loaded by the stream); timeout raised to 20m; patch 15:23 → done 15:29
+- **Checks after:** status OK except football reference backup catching up (known after restarts)
+- **What broke:** nothing new. Known: v118 made draft.read 3–8 s (stats recomputed on every read)
+- **Rollback needed:** no
+- **Next time:** "Hold to draft" was never proven making a real pick before the draft; prove the write
+  path on the Lab before draft day, not just the reads
+
 ### 2026-11-29 14:21 · lab · hot patch
 
 - **From → to:** v117 8b765b13b → v118 9ec70105f (session/draftboard-stats-1129, stacked on v117)
