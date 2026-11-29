@@ -23,6 +23,32 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-29 17:19 · lab · hot patch
+
+- **From → to:** v122 168b115d5 → v123 58a607a1f (session/draftboard-stats-1129)
+- **Why:** Christopher saw no picks appear without refreshing. The browser dropped every live update:
+  the server sends {protocol, serverEpoch, league, topics}, the client parser required
+  {authGeneration, seq, state}. Fixed in nativeApi.fromServerFrame and hostedReads.consume
+- **Approved by:** Christopher ("go")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129`
+- **Took:** 17:19 → done about 17:24 (5 min)
+- **Checks after:** server, tunnel, history, clock OK; the three backup lines caught up after the restart
+- **What broke:** nothing seen
+- **Rollback needed:** no
+- **Next time:** v120 was shipped with a client test that fed the client's own frame shape, so it passed
+  against a frame the server never sends; test against a captured server frame
+
+### 2026-11-29 17:03 · lab · hot patch
+
+- **From → to:** v121 0a89c8684 → v122 168b115d5 (session/draftboard-stats-1129)
+- **Why:** a pick of an incoming 2026 rookie was refused (the startup board offered players the pick rules
+  reject) and the autopicker skipped them; board and autopicker now use the rookie draft admission rules
+- **Approved by:** Christopher ("go")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129`
+- **Took:** 5 min
+- **What broke:** nothing
+- **Rollback needed:** no
+
 ### 2026-11-29 16:29 · lab · hot patch
 
 - **From → to:** v120 4cfa30414 → v121 0a89c8684 (session/draftboard-stats-1129)
