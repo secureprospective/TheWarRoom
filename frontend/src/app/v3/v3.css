@@ -943,8 +943,8 @@ table.perm{width:100%;table-layout:auto}table.perm td,table.perm th{padding:4px 
 .dbw{overflow:auto;height:100%}
 .dbt .gd{border-left:2px solid var(--black)}
 .dbt td.m{font:12px var(--mono);color:var(--ink2)}
-.dbt td.nm{width:99%;min-width:170px}
-.dbt td.acts{text-align:right}.dbt td.acts>*+*{margin-left:6px}
+.dbt td.nm{min-width:170px}
+.dbt td.acts{width:99%}.dbt td.acts>*+*{margin-left:6px}
 .dbt tbody tr:hover td{background:var(--raised)}
 .dbt tbody tr.staged td{background:hsla(38,92%,58%,.08)}
 .dbt tbody tr[draggable=true]{cursor:grab}
