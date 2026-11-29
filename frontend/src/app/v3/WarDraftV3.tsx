@@ -44,6 +44,13 @@ export function madePicks(draft: Draft) {
         : draft.players[p.player]?.name ?? p.player, position: draft.players[p.player]?.position }));
 }
 
+/** Who took a queued player, as "1.03 · Franchise 32"; undefined while he is still on the board. */
+export function takenBy(draft: Draft, id: string): string | undefined {
+  const p = draft.picks.find(x => x.player === id);
+  return p && `${p.round}.${String(p.slot).padStart(2, '0')} · ${
+    draft.owners.find(o => o.id === p.owner)?.name ?? p.owner}`;
+}
+
 const ORDER = ['QB', 'RB', 'WR', 'TE', 'K', 'PK', 'OL', 'DT', 'DE', 'DL', 'LB', 'CB', 'S', 'DB'];
 const same = (a: string, b: string) => a === b || (a === 'K' && b === 'PK') || (a === 'PK' && b === 'K');
 
@@ -309,8 +316,10 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
           : <div style={{ minHeight: '100%' }} onDragOver={e => { e.preventDefault(); }}
             onDrop={e => dropAt(e, queue.length)}>
             {!queue.length ? <St>Drag players here, or press + Queue on the board.</St>
-            : queue.map((id, i) => { const p = playerOf(draft, id); const r = rankOf(id); return <div key={id}
-              className="row" draggable onDragStart={e => e.dataTransfer.setData(DRAG, id)}
+            : queue.map((id, i) => { const p = playerOf(draft, id); const r = rankOf(id);
+              const gone = draft && takenBy(draft, id); return <div key={id}
+              className={gone ? 'row gone' : 'row'} title={gone ? `Drafted ${gone}` : undefined}
+              draggable onDragStart={e => e.dataTransfer.setData(DRAG, id)}
               onDragOver={e => e.preventDefault()} onDrop={e => dropAt(e, i)}
               style={{ gridTemplateColumns: '18px 30px minmax(0,1fr) auto', cursor: 'grab' }}>
               <span className="m">{i + 1}</span>
@@ -318,7 +327,7 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
               <span style={{ minWidth: 0 }}><span className="ell" style={{ display: 'block' }}>
                 {p?.name ?? `Player ${id}`}</span>
                 <span className="m ell" style={{ display: 'block', fontSize: 10, color: 'var(--ink3)' }}>
-                  {[p?.team, r].filter(Boolean).join(' · ')}</span></span>
+                  {gone ? `Drafted ${gone}` : [p?.team, r].filter(Boolean).join(' · ')}</span></span>
               <span className="acts">
                 <HQAct className="btn sm" disabled={i === 0} onAction={() => move(i, -1)}>▲</HQAct>
                 <HQAct className="btn sm" disabled={i === queue.length - 1}

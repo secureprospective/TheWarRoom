@@ -1,7 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { boardRows, madePicks, myPicks, playerOf, queueDrop, stagedPick, boardPositions } from './WarDraftV3';
+import { boardRows, madePicks, myPicks, playerOf, queueDrop, stagedPick, boardPositions,
+  takenBy } from './WarDraftV3';
 import { parseDraft, type Draft } from '../draftroom/draft';
 import { DraftBoardTable, orderForPosition, sortBoard, statColsFor,
   type BoardOrder } from './DraftBoardTable';
@@ -243,5 +244,15 @@ describe('draft depth and prior-season stats', () => {
     expect(html).toContain('3,920');
     expect(html).toContain('24.1');
     expect(html).toContain('—');
+  });
+});
+
+describe('takenBy', () => {
+  it('names the pick and franchise that took a queued player, and nothing while he is available', () => {
+    const draft = ({ owners: [{ id: 'f32', name: 'Franchise 32' }],
+      picks: [pick(1, 3, 'allen')] }) as unknown as Draft;
+    draft.picks[0].owner = 'f32';
+    expect(takenBy(draft, 'allen')).toBe('1.03 · Franchise 32');
+    expect(takenBy(draft, 'nix')).toBeUndefined();
   });
 });

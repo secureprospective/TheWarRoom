@@ -954,3 +954,4 @@ table.perm{width:100%;table-layout:auto}table.perm td,table.perm th{padding:4px 
 .dbt .vb{display:inline-block;height:6px;background:var(--amber);opacity:.7;margin-right:6px;vertical-align:middle}
 .dbt .dep{display:inline-block;font:700 11px var(--mono);padding:1px 5px;border:1px solid var(--edge)}
 .dbt .dep.s1{border-color:var(--green);color:var(--green)}.dbt .dep.s2{color:var(--ink2)}.dbt .dep.s3{color:var(--ink3)}
+.row.gone>:not(.acts){opacity:.38}.row.gone .pos{filter:grayscale(1)}
