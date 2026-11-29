@@ -23,6 +23,21 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-29 13:02 · lab · hot patch
+
+- **From → to:** v115 4c6d5f877 → v116 c1d5de367 (session/draftroom-header-1129)
+- **Why:** scouting card opened as the bottom drawer titled with the player id; Christopher wanted the
+  centred popup with the drawer's tabs and Hold to draft; flatter, clearer position chips
+- **Approved by:** Christopher ("go, hot patch it")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftroom-header-1129`
+- **Took:** 13:02 → done 13:07 (5 min)
+- **Checks after:** status OK; after the upgrade only backup-pause 503s and /other 404s.
+  Noted: the player card's reads log `value.read` 409 and 400 "league action is not available here"
+  on the Lab (seen before this patch with the drawer too); the card shows "Not available" for those
+- **What broke:** nothing
+- **Rollback needed:** no
+- **Next time:** a sed matched three CSS lines instead of one; check `git diff` of shared CSS before commit
+
 ### 2026-11-29 12:29 · lab · hot patch
 
 - **From → to:** v114 6cb01e59a → v115 4c6d5f877 (session/draftroom-header-1129)
