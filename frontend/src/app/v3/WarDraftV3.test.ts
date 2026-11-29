@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardRows, madePicks, myPicks, playerOf, queueDrop } from './WarDraftV3';
+import { boardRows, madePicks, myPicks, playerOf, queueDrop, stagedPick, boardPositions } from './WarDraftV3';
 import { parseDraft, type Draft } from '../draftroom/draft';
 
 const pick = (round: number, slot: number, player: string) => ({ round, slot, original: `f${slot}`,
@@ -29,7 +29,7 @@ describe('boardRows', () => {
     expect(boardRows(draft, 'All', 'season').map(p => p.id)).toEqual(['b', 'a', 'c', 'd']);
     expect(boardRows(draft, 'All', 'dynasty').map(p => p.id)).toEqual(['a', 'c', 'b', 'd']);
     expect(boardRows(draft, 'RB', 'season').map(p => p.id)).toEqual(['b', 'd']);
-    expect(boardRows(draft, 'IDP', 'name').map(p => p.id)).toEqual(['c']);
+    expect(boardRows(draft, 'LB', 'name').map(p => p.id)).toEqual(['c']);
   });
   const shuffled = { available: [pool[3], pool[1], pool[0], pool[2]], ranks } as unknown as Draft;
   it('sorts by name when Name is chosen, whatever order the server sent', () => {
@@ -86,5 +86,30 @@ describe('queue helpers', () => {
     expect(queueDrop(['a', 'b', 'c'], 'a', 3)).toEqual(['b', 'c', 'a']);
     expect(queueDrop(['a', 'b', 'c'], 'c', 0)).toEqual(['c', 'a', 'b']);
     expect(queueDrop(['a', 'b', 'c'], 'a', 2)).toEqual(['b', 'a', 'c']);
+  });
+});
+
+describe('stagedPick', () => {
+  const draft = { available: pool } as unknown as Draft;
+  it('stages the board choice while it is available, else the first available queued player', () => {
+    expect(stagedPick(draft, ['zz', 'c', 'a'], 'b')).toEqual({ id: 'b', from: 'board' });
+    expect(stagedPick(draft, ['zz', 'c', 'a'], 'gone')).toEqual({ id: 'c', from: 'queue' });
+    expect(stagedPick(draft, ['zz'], undefined)).toBeUndefined();
+    expect(stagedPick(draft, undefined, undefined)).toBeUndefined();
+  });
+});
+
+describe('boardPositions', () => {
+  it('uses the league lineup positions in football order, leaving out positions set to zero', () => {
+    const league = [{ code: 'LB', max: 3 }, { code: 'QB', max: 2 }, { code: 'K', max: 1 },
+      { code: 'OL', max: 0 }, { code: 'CB', max: 3 }, { code: 'WR', max: 3 }];
+    expect(boardPositions(league, pool)).toEqual(['All', 'QB', 'WR', 'K', 'LB', 'CB']);
+  });
+  it('falls back to the positions in the draft pool when the league setting is not read', () => {
+    expect(boardPositions(undefined, pool)).toEqual(['All', 'QB', 'RB', 'LB']);
+  });
+  it('treats K and PK as the same chip', () => {
+    const draft = { available: [{ id: 'k', name: 'Kay', position: 'PK', team: 'NE' }] } as unknown as Draft;
+    expect(boardRows(draft, 'K', 'name').map(p => p.id)).toEqual(['k']);
   });
 });

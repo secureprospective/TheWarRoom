@@ -884,4 +884,13 @@ func TestDraftReadingRanksAvailableBySeasonAndDynasty(t *testing.T) {
 	if want := []string{"1001", "1003", "1002", "1004"}; !slices.Equal(d.Ranks.Dynasty, want) {
 		t.Fatalf("dynasty ranks = %v, want %v", d.Ranks.Dynasty, want)
 	}
+	// The app asks with season 0 ("the draft that is next"); ranks must use the draft's own season.
+	next, err := f.s.NativeDraft(t.Context(), commissioner.RawNativeDraftScope{
+		League: f.league, Season: 0, Franchise: "franchise.01", At: f.c.now, Startup: true}, time.UTC, f.facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.Ranks == nil || !slices.Equal(next.Ranks.Season, d.Ranks.Season) {
+		t.Fatalf("season-0 read ranks = %+v, want %v", next.Ranks, d.Ranks.Season)
+	}
 }

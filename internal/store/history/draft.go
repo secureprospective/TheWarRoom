@@ -24,7 +24,7 @@ func (s *Store) NativeDraft(ctx context.Context, scope commissioner.RawNativeDra
 		return commissioner.NativeDraft{}, fmt.Errorf("read rookie draft: %w", err)
 	}
 	reading.Revision = commissioner.ViewRevision(ctx, records, reading.Revision)
-	reading.Ranks = s.draftRanks(ctx, scope.League, scope.Season, reading.Available)
+	reading.Ranks = s.draftRanks(ctx, scope.League, reading.Season, reading.Available)
 	return reading, nil
 }
 

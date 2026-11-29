@@ -9,8 +9,12 @@ import { errorCodeFor } from '../data/errorCodes';
 import { HQAct } from '../shell/HQAct';
 import { useWarRoomRead, type WarRoomContext } from '../shell/warroomReads';
 import { readWarRoomDraft, saveWarRoomDraftQueue } from '../shell/warroomDraftReads';
-import type { Draft, Player } from '../draftroom/draft';
-import { posMatch } from './WarPoolV3';
+import { oldestOwedPick, type Draft, type Player } from '../draftroom/draft';
+import { HoldToFire } from '../commissioner/HoldToFire';
+import { newKey } from '../commissioner/forms';
+import { parseReceipt, refusalText } from '../commissioner/proxy';
+import { PlayerCardDrawer } from './PlayerCardDrawer';
+import { homeCardReading } from './model';
 
 const DraftRoom = lazy(() => import('../draftroom/DraftRoom'));
 const St = ({ children }: { children: ReactNode }) =>
@@ -37,7 +41,29 @@ export function madePicks(draft: Draft) {
         : draft.players[p.player]?.name ?? p.player, position: draft.players[p.player]?.position }));
 }
 
-const POS = ['All', 'QB', 'RB', 'WR', 'TE', 'IDP'];
+const ORDER = ['QB', 'RB', 'WR', 'TE', 'K', 'PK', 'OL', 'DT', 'DE', 'DL', 'LB', 'CB', 'S', 'DB'];
+const same = (a: string, b: string) => a === b || (a === 'K' && b === 'PK') || (a === 'PK' && b === 'K');
+
+/** The position chips: every position the league's lineup uses (its lineup.positions setting), else every
+ * position in the draft pool, in football order. */
+export function boardPositions(league: { code: string; max?: number }[] | undefined,
+  pool: Player[]): string[] {
+  const used = league?.length ? league.filter(p => p.max !== 0).map(p => p.code)
+    : [...new Set(pool.map(p => p.position))];
+  const rank = (c: string) => { const i = ORDER.indexOf(c); return i < 0 ? ORDER.length : i; };
+  return ['All', ...[...new Set(used)].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))];
+}
+
+/** The player the hold-to-draft bar would draft: the one staged from the board while still available,
+ * else the first queued player still available. */
+export function stagedPick(draft: Draft, queue: string[] | undefined, staged?: string):
+  { id: string; from: 'board' | 'queue' } | undefined {
+  const open = new Set(draft.available.map(p => p.id));
+  if (staged && open.has(staged)) return { id: staged, from: 'board' };
+  const top = queue?.find(id => open.has(id));
+  return top ? { id: top, from: 'queue' } : undefined;
+}
+const pickNo = (round: number, slot: number) => `${round}.${String(slot).padStart(2, '0')}`;
 export type BoardSort = 'season' | 'dynasty' | 'name';
 
 /** The available players for one position chip whose name or team holds the search, in the order
@@ -46,7 +72,7 @@ export type BoardSort = 'season' | 'dynasty' | 'name';
 export function boardRows(draft: Draft, pos: string, sort: BoardSort, search = ''):
   (Player & { rank?: number })[] {
   const q = search.trim().toLowerCase();
-  const rows = draft.available.filter(p => posMatch(pos, p.position)
+  const rows = draft.available.filter(p => (pos === 'All' || same(pos, p.position))
     && (!q || p.name.toLowerCase().includes(q) || p.team.toLowerCase() === q));
   const order = sort === 'name' ? undefined : draft.ranks?.[sort];
   const at = new Map(order?.map((id, i) => [id, i + 1]));
@@ -104,7 +130,8 @@ function Splitter({ onDrag, label }: { onDrag(dx: number): void; label: string }
 export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge: ReactNode }) {
   const native = context.native;
   const draftPort = useMemo(() => hostedDraftPort(native?.port ?? hostedWorkflow), [native?.port]);
-  const reading = useWarRoomRead(JSON.stringify([native?.league, context.mine]), () =>
+  const [reread, setReread] = useState(0);
+  const reading = useWarRoomRead(JSON.stringify([native?.league, context.mine, reread]), () =>
     readWarRoomDraft(context));
   const draft = reading.reading?.draft;
   const owner = native?.owner !== false;
@@ -114,17 +141,26 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
   const [problem, setProblem] = useState('');
   const [problemCode, setProblemCode] = useState<string>();
   const [room, setRoom] = useState(false);
-  useEffect(() => { setHeld(undefined); setProblem(''); setProblemCode(undefined); }, [queueKey]);
+  useEffect(() => {
+    setHeld(undefined); confirmed.current = undefined; setProblem(''); setProblemCode(undefined);
+  }, [queueKey]);
   const queue = held?.key === queueKey ? held.players : reading.reading?.queue;
-  const save = async (players: string[]) => {
-    if (!native || !queue || saving) return;
-    setSaving(true); setProblem(''); setProblemCode(undefined);
-    try { setHeld({ key: queueKey, players: await saveWarRoomDraftQueue(native, players) }); }
-    catch (cause) {
-      setProblem('The queue was not saved. Try again.');
-      setProblemCode(errorCodeFor(cause));
-    }
-    finally { setSaving(false); }
+  // The queue changes on screen at once; saves run one after another behind it. A refused save puts
+  // the queue back to what the server last confirmed.
+  const confirmed = useRef<string[]>();
+  const chain = useRef(Promise.resolve());
+  const save = (players: string[]) => {
+    if (!native || !queue) return;
+    confirmed.current ??= queue;
+    setHeld({ key: queueKey, players }); setProblem(''); setProblemCode(undefined); setSaving(true);
+    chain.current = chain.current.then(async () => {
+      try { confirmed.current = await saveWarRoomDraftQueue(native, players); }
+      catch (cause) {
+        setHeld({ key: queueKey, players: confirmed.current ?? [] });
+        setProblem('The queue was not saved. Try again.');
+        setProblemCode(errorCodeFor(cause));
+      }
+    }).finally(() => setSaving(false));
   };
   const move = (i: number, d: number) => {
     if (!queue) return;
@@ -148,20 +184,66 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     next[left] = Math.max(min, w[left] + delta); next[left + 1] = Math.max(min, w[left + 1] - delta);
     return next[left] + next[left + 1] === w[left] + w[left + 1] ? next : w;
   });
+  const positions = useMemo(() => boardPositions(native?.reading?.settings.positions, draft?.available ?? []),
+    [native?.reading?.settings.positions, draft?.available]);
   const rows = draft ? boardRows(draft, pos, sort, search) : [];
   const picksMine = draft ? myPicks(draft, context.mine) : [];
+  const actor = native?.sessionFranchise ?? context.mine;
+  const [staged, setStaged] = useState<string>();
+  const [cardId, setCardId] = useState<string>();
+  const [picking, setPicking] = useState(false);
+  const [pickSaid, setPickSaid] = useState<{ bad: boolean; text: string }>();
+  const request = useRef({ sig: '', key: '' });
+  const owed = draft && owner ? oldestOwedPick(draft, actor) : undefined;
+  const myTurn = !!(clock && !clock.paused && clock.owner === actor && !draft?.closed);
+  const slotNow = owed ? pickNo(owed.round, owed.slot)
+    : myTurn && clock ? pickNo(clock.round, clock.slot) : '';
+  const stage = draft && owner ? stagedPick(draft, queue, staged) : undefined;
+  const stagedP = stage && playerOf(draft, stage.id);
+  const draftNow = async (player: string) => {
+    if (!draft || !slotNow || picking) return;
+    const sig = `${draft.league}/${draft.season}/${actor}/${player}/${draft.revision}`;
+    if (request.current.sig !== sig) request.current = { sig, key: newKey() };
+    setPicking(true); setPickSaid(undefined);
+    try {
+      const receipt = parseReceipt(await draftPort.pick({ league: draft.league, season: draft.season,
+        franchise: actor, player, expected: draft.revision, request: request.current.key,
+        ...(draft.startup ? { startup: true } : {}) }));
+      setPickSaid({ bad: false, text: receipt.message }); setStaged(undefined);
+    } catch (cause) { setPickSaid({ bad: true, text: refusalText(cause) }); }
+    finally { setPicking(false); setReread(n => n + 1); }
+  };
   const ranksAt = useMemo(() => ({
     season: new Map(draft?.ranks?.season.map((id, i) => [id, i + 1])),
     dynasty: new Map(draft?.ranks?.dynasty.map((id, i) => [id, i + 1])) }), [draft?.ranks]);
   const rankOf = (id: string) => draft?.ranks
-    ? `S${ranksAt.season.get(id) ?? '–'} · D${ranksAt.dynasty.get(id) ?? '–'}` : '';
+    ? `Season ${ranksAt.season.get(id) ?? '–'} · Dynasty ${ranksAt.dynasty.get(id) ?? '–'}` : '';
   const dropAt = (e: DragEvent, at: number) => {
     e.preventDefault(); e.stopPropagation();
     const id = e.dataTransfer.getData(DRAG);
-    if (id && queue && owner && !saving) void save(queueDrop(queue, id, at));
+    if (id && queue && owner) void save(queueDrop(queue, id, at));
   };
   const col = (i: number) => `minmax(0,${widths[i]}fr)`;
-  return <div className="wbody scr scr-war"><div className="lay" ref={lay} style={{
+  const bar = stagedP ? <div className={`stagebar${slotNow ? '' : ' wait'}`}>
+    <div className="mini"><img src={`/v1/headshot/350/${stagedP.id}`} alt=""
+      onError={e => { e.currentTarget.style.visibility = 'hidden'; }} /></div>
+    <div style={{ minWidth: 0 }}><div className="nm ell">{stagedP.name}</div>
+      <div className="sub ell">{stagedP.position} · {stagedP.team}
+        {rankOf(stagedP.id) ? ` · ${rankOf(stagedP.id)}`
+        : ''} · staged from {stage?.from === 'board' ? 'the board' : 'the top of your queue'}</div></div>
+    <HQAct className="btn" onAction={() => setCardId(stagedP.id)}>Scouting card</HQAct>
+    {slotNow ? <HoldToFire ms={800} disabled={picking}
+      label={`Hold to draft at ${slotNow}`} body="" onConfirm={() => void draftNow(stagedP.id)} />
+      : <span className="mute m" style={{ font: '11px var(--mono)', color: 'var(--ink3)' }}>
+        {picksMine.find(p => !p.player) ? `Your next pick: ${picksMine.find(p => !p.player)?.no}`
+          : 'Not your pick'}</span>}
+    {pickSaid && <div className={`said${pickSaid.bad ? ' bad' : ''}`} role="status">{pickSaid.text}</div>}
+  </div> : null;
+  const card = native && cardId ? <PlayerCardDrawer id={cardId}
+    reading={native.reading ?? homeCardReading()} league={native.league} mine={context.mine}
+    port={native.port ?? hostedWorkflow} close={() => setCardId(undefined)} /> : null;
+  return <div className="wbody scr scr-war" style={{ display: 'flex', flexDirection: 'column' }}>{bar}
+    <div className="lay" ref={lay} style={{ flex: 1, minHeight: 0,
     gridTemplateColumns: `${collapsed ? '44px' : col(0)} 6px ${col(1)} 6px ${col(2)}`, columnGap: 0,
     gridTemplateRows: room ? 'minmax(0,1fr) minmax(0,1.2fr)' : 'minmax(0,1fr)' }}>
     {collapsed ? <section className="pc panel sz-L"><div className="ph">
@@ -177,7 +259,8 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
       {!draft ? <St>{reading.error ? `The draft could not be read. ${reading.error}`
         : 'Reading the draft…'}</St>
         : <>{clock ? <div className="row" style={{ gridTemplateColumns: 'auto minmax(0,1fr) auto' }}>
-          <span className="tag o">ON THE CLOCK</span><span className="ell">{clock.round}.{clock.slot} {name(
+          <span className="tag o">ON THE CLOCK</span>
+          <span className="ell">{pickNo(clock.round, clock.slot)} {name(
             clock.owner)}</span>
           <span className="m">{clock.paused ? 'paused' : when(clock.deadline)}</span></div>
           : <St>{draft.started ? draft.exhausted ? 'The draft is complete.' : 'No pick is on the clock.'
@@ -198,8 +281,9 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
       foot={draft ? `${rows.length} shown · ${draft.available.length} available · ${made.length} taken${
         sort !== 'name' && !draft.ranks ? ' · values are not ready on this server, sorted by name' : ''}`
         : ''}
-      tag={<span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' }}>
-        {POS.map(c => <HQAct key={c} className="chip" active={pos === c}
+      tag={<span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap',
+        flex: 1, justifyContent: 'flex-end' }}>
+        {positions.map(c => <HQAct key={c} className="chip" active={pos === c}
           onAction={() => setPos(c)}>{c}</HQAct>)}
         <input className="srch" aria-label="Search players or team" placeholder="Search player or team"
           value={search} onChange={e => setSearch(e.target.value)} style={{ width: 170 }} />
@@ -215,15 +299,20 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
           style={{ gridTemplateColumns: '34px 30px minmax(0,1fr) 44px auto',
             cursor: owner ? 'grab' : undefined }}>
           <span className="m">{p.rank ?? ''}</span>
-          <span className="pos">{p.position}</span><span className="ell">{p.name}</span>
+          <span className="pos">{p.position}</span><span className="ell"><HQAct className="lk"
+            title="Open the scouting card" onAction={() => setCardId(p.id)}>{p.name}</HQAct></span>
           <span className="m">{p.team}</span><span className="acts">{queue?.includes(p.id)
             ? <span className="tag">QUEUED</span>
-            : <HQAct className="btn sm" disabled={!owner || !queue || saving}
+            : <HQAct className="btn sm" disabled={!owner || !queue}
               title={!owner ? 'Only this franchise\'s owner keeps a queue' : undefined}
-              onAction={() => { if (queue) void save([...queue, p.id]); }}>+ Queue</HQAct>}</span></div>)}
+              onAction={() => { if (queue) void save([...queue, p.id]); }}>+ Queue</HQAct>}
+            {owner && <HQAct className="btn sm" active={stage?.id === p.id}
+              title="Put this player in the draft bar" onAction={() => setStaged(p.id)}>Stage</HQAct>}
+            </span></div>)}
     </Panel>
     <Splitter onDrag={drag(1)} label="Resize the player board and your queue" />
-    <Panel title="My queue" badge={badge} foot="top of the queue is auto-picked when your clock runs out">
+    <Panel title="My queue" badge={badge}
+      foot={saving ? 'Saving your queue…' : 'top of the queue is auto-picked when your clock runs out'}>
       {!owner ? <St>The queue is visible only to this franchise's owner.</St>
         : !queue ? <St>{reading.reading?.queueError ?? 'Reading your queue…'}</St>
           : <div style={{ minHeight: '100%' }} onDragOver={e => { e.preventDefault(); }}
@@ -232,17 +321,18 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
             : queue.map((id, i) => { const p = playerOf(draft, id); const r = rankOf(id); return <div key={id}
               className="row" draggable onDragStart={e => e.dataTransfer.setData(DRAG, id)}
               onDragOver={e => e.preventDefault()} onDrop={e => dropAt(e, i)}
-              style={{ gridTemplateColumns: '18px 30px minmax(0,1fr) 36px 70px auto', cursor: 'grab' }}>
+              style={{ gridTemplateColumns: '18px 30px minmax(0,1fr) auto', cursor: 'grab' }}>
               <span className="m">{i + 1}</span>
               <span className="pos">{p?.position ?? '—'}</span>
-              <span className="ell">{p?.name ?? `Player ${id}`}</span>
-              <span className="m">{p?.team ?? ''}</span>
-              <span className="m" title="Season value rank · Dynasty value rank">{r}</span>
+              <span style={{ minWidth: 0 }}><span className="ell" style={{ display: 'block' }}>
+                {p?.name ?? `Player ${id}`}</span>
+                <span className="m ell" style={{ display: 'block', fontSize: 10, color: 'var(--ink3)' }}>
+                  {[p?.team, r].filter(Boolean).join(' · ')}</span></span>
               <span className="acts">
-                <HQAct className="btn sm" disabled={saving || i === 0} onAction={() => move(i, -1)}>▲</HQAct>
-                <HQAct className="btn sm" disabled={saving || i === queue.length - 1}
+                <HQAct className="btn sm" disabled={i === 0} onAction={() => move(i, -1)}>▲</HQAct>
+                <HQAct className="btn sm" disabled={i === queue.length - 1}
                   onAction={() => move(i, 1)}>▼</HQAct>
-                <HQAct className="btn sm" disabled={saving}
+                <HQAct className="btn sm"
                   onAction={() => void save(queue.filter(x => x !== id))}>✕</HQAct></span></div>; })}
           </div>}
       {problem && <St><FailureAlert message={problem} code={problemCode}
@@ -257,5 +347,5 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
         <DraftRoom league={native.league} franchise={context.mine}
           sessionFranchise={native.sessionFranchise ?? context.mine} port={draftPort} />
       </Suspense></div></section>}
-  </div></div>;
+  </div>{card}</div>;
 }
