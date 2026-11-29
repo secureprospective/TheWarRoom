@@ -23,6 +23,20 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-29 13:44 · lab · hot patch
+
+- **From → to:** v116 c1d5de367 → v117 8b765b13b (session/draftroom-header-1129)
+- **Why:** Christopher: player board needs an information row and click-sortable columns that stay
+  aligned. Board is one table; draft.read sends the engine's Season, Dynasty, Scouting, Games
+- **Approved by:** Christopher ("go on both, hot patch and start Neon")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftroom-header-1129`
+- **Took:** 13:44 → done 13:49 (5 min)
+- **Checks after:** status OK; no ERRORs after the upgrade other than backup-pause 503s and /other 404s
+- **What broke:** nothing (a render check before shipping caught a class-name clash that coloured the
+  Season column green, fixed before commit)
+- **Rollback needed:** no
+- **Next time:** last season's stats and depth chart are with Neon on session/draftboard-stats-1129
+
 ### 2026-11-29 13:02 · lab · hot patch
 
 - **From → to:** v115 4c6d5f877 → v116 c1d5de367 (session/draftroom-header-1129)
