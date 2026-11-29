@@ -29,12 +29,12 @@ export type WarRoomHeaderReading = { name?: string; record?: string; standing?: 
   valuesPreparing?: boolean;
   runway?: HQCap[]; errors: string[] };
 export function useWarRoomRead<T>(key: string,
-  read: (publish: ReadPublish<T>) => Promise<T>) {
+  read: (publish: ReadPublish<T>) => Promise<T>, events: { onChange: typeof hqEvents.onChange } = hqEvents) {
   return useContractRead<T>(key, async publish => {
     try { return await read(publish); } catch (error) {
       console.warn('War Room read failed:', error); throw error;
     }
-  }, hqEvents);
+  }, events);
 }
 export function nativeWarRoomHeader(r: NativeHQ): WarRoomHeaderReading {
   return { name: r.leagueName, record: r.record, standing: r.standing, standingsNote: r.standingsNote,

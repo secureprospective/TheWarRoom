@@ -234,3 +234,46 @@ func TestDraftReadingSurvivesCorruptDepthArchive(t *testing.T) {
 		t.Fatalf("corrupt depth archive produced depth: %+v", d.Depth)
 	}
 }
+
+// A draft reading after the first serves each player's depth and stat line from what it already worked
+// out (keyed by the held files and scoring), so a reading after every pick does not rescore every week
+// of every player. Changing the held files starts afresh.
+func TestDraftReadingReusesWorkedOutBoardLines(t *testing.T) {
+	t.Parallel()
+	facts := nativecheck.Facts{"1001": {Name: "QB One", Position: leaguerules.QB, Team: "BUF"}}
+	f := newAutoPickFixture(t, "native.boardcache", commissioner.PresetDefault32, 2, 1, "",
+		[]string{"franchise.01", "franchise.02"}, facts)
+	f.seat("franchise.01", "owner.one")
+	f.openStartup()
+	if _, err := f.s.LinkPlayerIDs(t.Context(), "dynastyprocess", []PlayerIDLink{
+		{IDType: "gsis", IDValue: "00-0090001", PlayerID: "1001"}}); err != nil {
+		t.Fatal(err)
+	}
+	putDraftWeeklyFixture(t, f.s, 2025, [][]string{
+		{"player_id", "00-0090001", "position", "QB", "week", "1", "game_id", "2025_01_BUF_NYJ",
+			"completions", "20", "attempts", "30", "passing_yards", "280"},
+	}, f.c.now)
+	first := f.draftReading("franchise.01")
+	if first.Stats["1001"].PassYds == nil || *first.Stats["1001"].PassYds != 280 {
+		t.Fatalf("first reading stats = %+v", first.Stats["1001"])
+	}
+	// Mark the held line so a reread that recomputed it would be visible.
+	f.s.boardCache.mu.Lock()
+	for id, line := range f.s.boardCache.players {
+		marked := *line.stats
+		marked.PassYds = intPtr(9999)
+		line.stats = &marked
+		f.s.boardCache.players[id] = line
+	}
+	f.s.boardCache.mu.Unlock()
+	if again := f.draftReading("franchise.01"); *again.Stats["1001"].PassYds != 9999 {
+		t.Fatalf("second reading recomputed the line: pass yds %d", *again.Stats["1001"].PassYds)
+	}
+	putDraftWeeklyFixture(t, f.s, 2025, [][]string{
+		{"player_id", "00-0090001", "position", "QB", "week", "1", "game_id", "2025_01_BUF_NYJ",
+			"completions", "20", "attempts", "30", "passing_yards", "300"},
+	}, f.c.now.Add(time.Hour))
+	if fresh := f.draftReading("franchise.01"); *fresh.Stats["1001"].PassYds != 300 {
+		t.Fatalf("new weekly file kept the old line: pass yds %d", *fresh.Stats["1001"].PassYds)
+	}
+}

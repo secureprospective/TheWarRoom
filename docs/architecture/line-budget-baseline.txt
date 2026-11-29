@@ -2,9 +2,9 @@
 # Written by scripts/check-line-budget.sh --write from git ls-files + wc -l. Do not edit by hand.
 docs	55994
 frontend-generated	5272
-frontend-src	67720
+frontend-src	67721
 frontend-tests	44282
-go-prod	156824
+go-prod	156835
 go-prod/cmd/twr	1139
 go-prod/cmd/twr-canary	673
 go-prod/cmd/twr-check	508
@@ -55,15 +55,15 @@ go-prod/internal/powerrankings	395
 go-prod/internal/projection	113
 go-prod/internal/releasetrust	549
 go-prod/internal/serverclient	532
-go-prod/internal/serverhttp	4955
+go-prod/internal/serverhttp	4964
 go-prod/internal/serverstatus	510
 go-prod/internal/serverversion	207
 go-prod/internal/snapshot	738
-go-prod/internal/store	23951
+go-prod/internal/store	23953
 go-prod/internal/tradelens	559
 go-prod/internal/transactions	2046
 go-prod/scripts	56
 go-prod/tools	1772
-go-test	106608
+go-test	106671
 go-testdata	40947
-other	19695
+other	19729

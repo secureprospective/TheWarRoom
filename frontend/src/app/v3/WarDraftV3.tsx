@@ -15,6 +15,7 @@ import { HoldToFire } from '../commissioner/HoldToFire';
 import { newKey } from '../commissioner/forms';
 import { parseReceipt, refusalText } from '../commissioner/proxy';
 import { DraftScoutCard } from './DraftScoutCard';
+import { draftLiveEvents } from './draftLive';
 import { DraftBoardTable, orderForPosition, sortBoard, type BoardOrder } from './DraftBoardTable';
 import { homeCardReading } from './model';
 
@@ -132,9 +133,9 @@ function Splitter({ onDrag, label }: { onDrag(dx: number): void; label: string }
 export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge: ReactNode }) {
   const native = context.native;
   const draftPort = useMemo(() => hostedDraftPort(native?.port ?? hostedWorkflow), [native?.port]);
-  const [reread, setReread] = useState(0);
-  const reading = useWarRoomRead(JSON.stringify([native?.league, context.mine, reread]), () =>
-    readWarRoomDraft(context));
+  const live = useMemo(() => draftLiveEvents(native?.league), [native?.league]);
+  const reading = useWarRoomRead(JSON.stringify([native?.league, context.mine]), () =>
+    readWarRoomDraft(context), live);
   const draft = reading.reading?.draft;
   const owner = native?.owner !== false;
   const queueKey = JSON.stringify([native?.league, context.mine]);
@@ -213,7 +214,7 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
         ...(draft.startup ? { startup: true } : {}) }));
       setPickSaid({ bad: false, text: receipt.message }); setStaged(undefined);
     } catch (cause) { setPickSaid({ bad: true, text: refusalText(cause) }); }
-    finally { setPicking(false); setReread(n => n + 1); }
+    finally { setPicking(false); live.reread(); }
   };
   const ranksAt = useMemo(() => ({
     season: new Map(draft?.ranks?.season.map((id, i) => [id, i + 1])),
