@@ -397,10 +397,10 @@ func (h Hosted) authenticateNative(w http.ResponseWriter, r *http.Request) (nati
 // requestContext carries what the rest of the request reads: the football the workflow names, who
 // asks, and the league's pin, fixed once for the whole request.
 func (h Hosted) requestContext(ctx context.Context, raw RawNativeRequest, league, principal string) context.Context {
-	if raw.Workflow != nil {
-		ctx = leagueservice.WithFootballDigest(ctx, raw.Workflow.Football)
-	}
 	ctx = h.withRequestPin(withReplyPrincipal(ctx, principal), league)
+	if raw.Workflow != nil {
+		ctx = leagueservice.WithFootballDigest(ctx, workflowFootball(*raw.Workflow, h.pinFor(ctx, league)))
+	}
 	if raw.Pick != nil {
 		// A pick names no evidence the owner reviewed, so it is judged by the league's own pinned football,
 		// the same evidence its draft reading shows.

@@ -71,7 +71,7 @@ func (h Hosted) workflow(w http.ResponseWriter, r *http.Request, service *league
 		return
 	}
 	ctx := leagueservice.WithFootballDigest(
-		leagueservice.WithProblemReportUserAgent(r.Context(), r.UserAgent()), raw.Football)
+		leagueservice.WithProblemReportUserAgent(r.Context(), r.UserAgent()), workflowFootball(raw, pin))
 	data, err := h.workflowData(ctx, service, raw, league)
 	if err != nil {
 		logWorkflowFailure(raw, err)
@@ -175,6 +175,15 @@ func workflowRefusal(w http.ResponseWriter, r *http.Request, err error) {
 func workflowExemptFromFootballPin(command string) bool {
 	return command == "draft.queue.set" || privateTradeDraftOperation(command) ||
 		privateMflMovesOperation(command)
+}
+
+// workflowFootball is the evidence a workflow change is judged by. A draft pick names no evidence the
+// owner reviewed, so like the rookie-pick door it is judged by the league's own pinned football.
+func workflowFootball(raw RawWorkflow, pin LeaguePin) string {
+	if raw.Command == commissioner.DraftPick {
+		return pin.Digest
+	}
+	return raw.Football
 }
 
 func workflowFootballRefusal(raw RawWorkflow, pin LeaguePin) string {
