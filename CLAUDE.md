@@ -73,9 +73,11 @@ Three places TheWarRoom runs. Use these names everywhere: docs, scripts, tracker
     merged properly after.
 - **Season server** — Acer laptop, Alpine, 192.168.1.162.
   - For: the two rehearsal leagues; behaves like a real league's host.
-  - Who may change it: ONLY Saturday night, ONLY with Christopher's OK each time (hand him the exact
-    command). Frozen from the Saturday swap until the next Saturday, game days included. Never a hot
-    patch. Never test builds.
+  - Who may change it: any day, ONLY with Christopher's go for that exact action (hand him the exact
+    command): installs, patches, undos and swaps alike. He will test some himself. The Saturday
+    18:00-23:59 Chicago window belongs only to the automatic update, which must refuse when a flag says
+    the install or update is not healthy. Never test builds. (Ruling 2026-11-29; hot patches become
+    routine once the cadence is proven.)
 
 Rules that follow from it:
 

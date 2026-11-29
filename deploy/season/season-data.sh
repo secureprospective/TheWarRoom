@@ -51,6 +51,9 @@ else
 fi
 rc-service twr start
 i=0
-until curl -fsS http://127.0.0.1:5199/app/ >/dev/null; do
+# twr-server hosted speaks only TLS. /app/ answers 200 with a public host and 404 when local-only;
+# either answer over the verified origin certificate means the server is up.
+until code=$(curl -sS --cacert /etc/twr/origin.pem --max-time 2 -o /dev/null -w %{http_code} \
+    https://127.0.0.1:5199/app/) && { [ "$code" = 200 ] || [ "$code" = 404 ]; }; do
   i=$((i+1)); [ "$i" -lt 15 ] || exit 1; sleep 2
 done
