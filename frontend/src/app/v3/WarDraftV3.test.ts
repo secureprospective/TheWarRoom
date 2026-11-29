@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardRows, madePicks, myPicks } from './WarDraftV3';
+import { boardRows, madePicks, myPicks, playerOf, queueDrop } from './WarDraftV3';
 import { parseDraft, type Draft } from '../draftroom/draft';
 
 const pick = (round: number, slot: number, player: string) => ({ round, slot, original: `f${slot}`,
@@ -71,5 +71,20 @@ describe('parseDraft ranks', () => {
       ranks: { season: ['a'], dynasty: ['b'] } };
     expect(parseDraft(wire).ranks).toEqual({ season: ['a'], dynasty: ['b'] });
     expect(parseDraft({ ...wire, ranks: undefined }).ranks).toBeUndefined();
+  });
+});
+
+describe('queue helpers', () => {
+  it('finds queued players in the available pool, not only among drafted players', () => {
+    const draft = { players: {}, available: pool } as unknown as Draft;
+    expect(playerOf(draft, 'c')?.name).toBe('Cy');
+    expect(playerOf(draft, 'zz')).toBeUndefined();
+  });
+  it('drops a new player at the place it lands and moves a queued one', () => {
+    expect(queueDrop(['a', 'b'], 'c', 1)).toEqual(['a', 'c', 'b']);
+    expect(queueDrop(['a', 'b'], 'c', 2)).toEqual(['a', 'b', 'c']);
+    expect(queueDrop(['a', 'b', 'c'], 'a', 3)).toEqual(['b', 'c', 'a']);
+    expect(queueDrop(['a', 'b', 'c'], 'c', 0)).toEqual(['c', 'a', 'b']);
+    expect(queueDrop(['a', 'b', 'c'], 'a', 2)).toEqual(['b', 'a', 'c']);
   });
 });

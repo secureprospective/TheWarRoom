@@ -1,7 +1,7 @@
 // Desktop v3 War Room, Draft room, after TheWarRoom-mock-v3-FINAL.html (screens.js war.draft): the clock
 // and picks made, the board of players still available, my picks and my auto-pick queue. Reads are the
 // War Room's own (draft.read, draft.queue.read); making a pick stays in the league draft room, opened below.
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { hostedWorkflow } from '../commissioner/api';
 import { hostedDraftPort } from '../draftroom/hostedPort';
 import { FailureAlert } from '../data/FailureAlert';
@@ -54,6 +54,21 @@ export function boardRows(draft: Draft, pos: string, sort: BoardSort, search = '
     .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.name.localeCompare(b.name));
 }
 
+/** One player by id: the drafted players map only holds picked players, so the available pool is checked
+ * too (the queue holds available players). */
+export function playerOf(draft: Draft | undefined, id: string): Player | undefined {
+  return draft?.players[id] ?? draft?.available.find(p => p.id === id);
+}
+
+/** The queue after dropping a player at a place: moved if already queued, inserted otherwise. */
+export function queueDrop(queue: string[], id: string, at: number): string[] {
+  const from = queue.indexOf(id);
+  const next = queue.filter(x => x !== id);
+  const to = Math.max(0, Math.min(from >= 0 && from < at ? at - 1 : at, next.length));
+  next.splice(to, 0, id);
+  return next;
+}
+
 /** Every pick this franchise holds, in draft order, with the player once it is made. */
 export function myPicks(draft: Draft, mine: string) {
   const made = new Map(draft.picks.map(p => [`${p.round}:${p.original}`, p]));
@@ -69,6 +84,7 @@ export function myPicks(draft: Draft, mine: string) {
 }
 
 const WIDTHS = 'twr.draft.widths';
+const DRAG = 'application/x-twr-player';
 const startWidths = (): number[] => {
   try { const w = JSON.parse(localStorage.getItem(WIDTHS) ?? ''); if (Array.isArray(w) && w.length === 3
     && w.every(n => typeof n === 'number' && n > 0)) return w; } catch { /* default */ }
@@ -134,6 +150,16 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
   });
   const rows = draft ? boardRows(draft, pos, sort, search) : [];
   const picksMine = draft ? myPicks(draft, context.mine) : [];
+  const ranksAt = useMemo(() => ({
+    season: new Map(draft?.ranks?.season.map((id, i) => [id, i + 1])),
+    dynasty: new Map(draft?.ranks?.dynasty.map((id, i) => [id, i + 1])) }), [draft?.ranks]);
+  const rankOf = (id: string) => draft?.ranks
+    ? `S${ranksAt.season.get(id) ?? '–'} · D${ranksAt.dynasty.get(id) ?? '–'}` : '';
+  const dropAt = (e: DragEvent, at: number) => {
+    e.preventDefault(); e.stopPropagation();
+    const id = e.dataTransfer.getData(DRAG);
+    if (id && queue && owner && !saving) void save(queueDrop(queue, id, at));
+  };
   const col = (i: number) => `minmax(0,${widths[i]}fr)`;
   return <div className="wbody scr scr-war"><div className="lay" ref={lay} style={{
     gridTemplateColumns: `${collapsed ? '44px' : col(0)} 6px ${col(1)} 6px ${col(2)}`, columnGap: 0,
@@ -183,8 +209,11 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
           <option value="name">Name</option></select></label></span>}>
       {!draft ? <St>Reading the board…</St> : !rows.length ? <St>{search ? `No available player matches "${
         search}".` : 'No players are available.'}</St>
-        : rows.map(p => <div key={p.id} className="row"
-          style={{ gridTemplateColumns: '34px 30px minmax(0,1fr) 44px auto' }}>
+        : rows.map(p => <div key={p.id} className="row" draggable={owner && !!queue}
+          title={owner ? 'Drag into your queue' : undefined}
+          onDragStart={e => { e.dataTransfer.setData(DRAG, p.id); e.dataTransfer.effectAllowed = 'move'; }}
+          style={{ gridTemplateColumns: '34px 30px minmax(0,1fr) 44px auto',
+            cursor: owner ? 'grab' : undefined }}>
           <span className="m">{p.rank ?? ''}</span>
           <span className="pos">{p.position}</span><span className="ell">{p.name}</span>
           <span className="m">{p.team}</span><span className="acts">{queue?.includes(p.id)
@@ -197,17 +226,25 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     <Panel title="My queue" badge={badge} foot="top of the queue is auto-picked when your clock runs out">
       {!owner ? <St>The queue is visible only to this franchise's owner.</St>
         : !queue ? <St>{reading.reading?.queueError ?? 'Reading your queue…'}</St>
-          : !queue.length ? <St>Queue players from the board.</St>
-            : queue.map((id, i) => <div key={id} className="row"
-              style={{ gridTemplateColumns: '18px 30px minmax(0,1fr) auto' }}>
+          : <div style={{ minHeight: '100%' }} onDragOver={e => { e.preventDefault(); }}
+            onDrop={e => dropAt(e, queue.length)}>
+            {!queue.length ? <St>Drag players here, or press + Queue on the board.</St>
+            : queue.map((id, i) => { const p = playerOf(draft, id); const r = rankOf(id); return <div key={id}
+              className="row" draggable onDragStart={e => e.dataTransfer.setData(DRAG, id)}
+              onDragOver={e => e.preventDefault()} onDrop={e => dropAt(e, i)}
+              style={{ gridTemplateColumns: '18px 30px minmax(0,1fr) 36px 70px auto', cursor: 'grab' }}>
               <span className="m">{i + 1}</span>
-              <span className="pos">{draft?.players[id]?.position ?? '—'}</span>
-              <span className="ell">{draft?.players[id]?.name ?? id}</span><span className="acts">
+              <span className="pos">{p?.position ?? '—'}</span>
+              <span className="ell">{p?.name ?? `Player ${id}`}</span>
+              <span className="m">{p?.team ?? ''}</span>
+              <span className="m" title="Season value rank · Dynasty value rank">{r}</span>
+              <span className="acts">
                 <HQAct className="btn sm" disabled={saving || i === 0} onAction={() => move(i, -1)}>▲</HQAct>
                 <HQAct className="btn sm" disabled={saving || i === queue.length - 1}
                   onAction={() => move(i, 1)}>▼</HQAct>
                 <HQAct className="btn sm" disabled={saving}
-                  onAction={() => void save(queue.filter(x => x !== id))}>✕</HQAct></span></div>)}
+                  onAction={() => void save(queue.filter(x => x !== id))}>✕</HQAct></span></div>; })}
+          </div>}
       {problem && <St><FailureAlert message={problem} code={problemCode}
         league={native?.league} screen="War Room · Draft room" route="war/draft-room"
         port={native?.port} /></St>}
