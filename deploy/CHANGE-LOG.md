@@ -23,4 +23,32 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
-(none yet; the first is expected Sat Nov 28: the Lab release hold, then the Season server first install)
+### 2026-11-29 11:43 · lab · hot patch
+
+- **From → to:** v112 a6d4a396e → v113 367af2a5c (branch session/draftroom-header-1129, stacked on v112)
+- **Why:** Christopher's live request (screenshot 11:38): move the Player board chips and Sort into the
+  empty panel header; Sort did nothing (Name returned the server order). Also: search box, rank column,
+  chips light up when selected (they passed `selected`, the CSS reads `aria-pressed` from `active`).
+- **Approved by:** Lab, no OK needed; requested by Christopher on stream
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftroom-header-1129`
+- **Took:** 11:43 → installed 11:44, backups current 11:49 (6 min)
+- **Checks after:** status OK except football reference backup catching up (known after restarts);
+  new strings served in WarRoomNative chunk; only ERRORs after upgrade were 503s at 11:46 during the
+  backup pause
+- **What broke:** nothing
+- **Rollback needed:** no
+- **Next time:** hot-patch script ran clean in one try; no core.bare flip this time
+
+### 2026-11-29 11:02 · lab · hot patch
+
+- **From → to:** v111 8760cf245 → v112 a6d4a396e (branch session/draftroom-board-1129)
+- **Why:** Christopher's live draft-room requests (screenshot 10:46): collapse clock and board, My
+  picks filter, position filter, Season/Dynasty sort, resizable panels
+- **Approved by:** Lab, no OK needed; requested by Christopher on stream
+- **Commands:** `REF=origin/session/draftroom-board-1129 twr-lab-release-ref.sh 112 <111.targets.json> <run>`
+  under the autorelease lock; state updated by hand to v112. Run dir `~/fleet/runs/labrel-v112-hotpatch-1129/`
+- **Took:** try 1 failed 11:00 (core.bare); try 2 11:01 → installed 11:02, healthy 11:06
+- **Checks after:** status OK (football reference backup catching up), new strings served, no draft.read errors
+- **What broke:** core.bare=true flipped on the main clone and killed try 1 (nothing reached the Lab)
+- **Rollback needed:** no
+- **Next time:** `twr-lab-hotpatch.sh` now wraps the steps and resets core.bare; find the flip's root cause
