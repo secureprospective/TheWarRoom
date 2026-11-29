@@ -16,6 +16,7 @@ import { newKey } from '../commissioner/forms';
 import { parseReceipt, refusalText } from '../commissioner/proxy';
 import { DraftScoutCard } from './DraftScoutCard';
 import { draftLiveEvents } from './draftLive';
+import { usePickReveal } from './pickReveal';
 import { DraftBoardTable, orderForPosition, sortBoard, type BoardOrder } from './DraftBoardTable';
 import { homeCardReading } from './model';
 
@@ -208,7 +209,9 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     const next = [...queue]; const [p] = next.splice(i, 1); next.splice(i + d, 0, p); void save(next);
   };
   const name = (id: string) => draft?.owners.find(o => o.id === id)?.name ?? id;
-  const made = draft ? madePicks(draft) : [];
+  const made = useMemo(() => draft ? madePicks(draft) : undefined, [draft]);
+  const reveal = usePickReveal(made);
+  const freshPick = reveal.fresh ? reveal.shown.find(p => p.key === reveal.fresh) : undefined;
   const clock = draft?.onClock;
   const [view, setView] = useState<'all' | 'mine'>('all');
   const [pos, setPos] = useState('All');
@@ -317,7 +320,11 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
           : <St>{draft.started ? draft.exhausted ? 'The draft is complete.' : 'No pick is on the clock.'
             : `The draft has not started.${when(draft.start)
               ? ` It opens ${when(draft.start)}.` : ''}`}</St>}
-          {view === 'all' ? made.map(p => <div key={p.key} className="row"
+          {view === 'all' && freshPick ? <div className="dann" key={freshPick.key} aria-live="polite">
+            <span className="p">{freshPick.no}</span> · {freshPick.team}{freshPick.position ? <> took{' '}
+              <b>{freshPick.player}</b> {freshPick.position}</> : ` · ${freshPick.player}`}</div> : null}
+          {view === 'all' ? reveal.shown.map(p => <div key={p.key}
+            className={p.key === reveal.fresh ? 'row dnew' : 'row'}
             style={{ gridTemplateColumns: '38px minmax(0,1fr) minmax(0,1fr)' }}>
             <span className="m">{p.no}</span><span className="ell">{p.team}</span>
             <span className="ell">{p.player}{p.position ? ` · ${p.position}` : ''}</span></div>)
@@ -329,7 +336,7 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     </Panel>}
     <Splitter onDrag={drag(0)} label="Resize the draft clock and the player board" />
     <Panel title="Player board" badge={badge}
-      foot={draft ? `${rows.length} shown · ${draft.available.length} available · ${made.length} taken${
+      foot={draft ? `${rows.length} shown · ${draft.available.length} available · ${made?.length ?? 0} taken${
         !draft.values ? ' · engine values are not ready on this server' : ''}`
         : ''}
       tag={<span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap',
@@ -355,17 +362,18 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
             onDrop={e => dropAt(e, queue.length)}>
             {!queue.length ? <St>Drag players here, or press + Queue on the board.</St>
             : queue.map((id, i) => { const p = playerOf(draft, id); const r = rankOf(id);
-              const gone = draft && takenBy(draft, id); return <div key={id}
-              className={gone ? 'row gone' : 'row'} title={gone ? `Drafted ${gone}` : undefined}
+              const taken = draft && takenBy(draft, id);
+              const gone = taken ? `Drafted ${taken}` : p ? undefined : `Player ${id} · remove with ✕`;
+              return <div key={id} className={gone ? 'row gone' : 'row'} title={gone}
               draggable onDragStart={e => e.dataTransfer.setData(DRAG, id)}
               onDragOver={e => e.preventDefault()} onDrop={e => dropAt(e, i)}
               style={{ gridTemplateColumns: '18px 30px minmax(0,1fr) auto', cursor: 'grab' }}>
               <span className="m">{i + 1}</span>
               <span className="pos">{p?.position ?? '—'}</span>
               <span style={{ minWidth: 0 }}><span className="ell" style={{ display: 'block' }}>
-                {p?.name ?? `Player ${id}`}</span>
+                {p?.name ?? 'Not in this draft'}</span>
                 <span className="m ell" style={{ display: 'block', fontSize: 10, color: 'var(--ink3)' }}>
-                  {gone ? `Drafted ${gone}` : [p?.team, r].filter(Boolean).join(' · ')}</span></span>
+                  {gone ?? [p?.team, r].filter(Boolean).join(' · ')}</span></span>
               <span className="acts">
                 <HQAct className="btn sm" disabled={i === 0} onAction={() => move(i, -1)}>▲</HQAct>
                 <HQAct className="btn sm" disabled={i === queue.length - 1}

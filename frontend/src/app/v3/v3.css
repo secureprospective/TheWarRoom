@@ -977,3 +977,12 @@ table.perm{width:100%;table-layout:auto}table.perm td,table.perm th{padding:4px 
 .dbt .dep{display:inline-block;font:700 11px var(--mono);padding:1px 5px;border:1px solid var(--edge)}
 .dbt .dep.s1{border-color:var(--green);color:var(--green)}.dbt .dep.s2{color:var(--ink2)}.dbt .dep.s3{color:var(--ink3)}
 .row.gone>:not(.acts){opacity:.38}.row.gone .pos{filter:grayscale(1)}
+/* Draft room live picks (2026-11-29): new picks arrive one by one with a glow and an announcer line. */
+.dann{padding:6px 10px;font:600 12px var(--mono);color:var(--ink2);border-bottom:1px solid var(--rule);
+  animation:dann-in .35s ease-out}
+.dann .p{color:var(--amber)}.dann b{color:var(--ink)}
+.row.dnew{animation:dnew-drop .45s cubic-bezier(.2,.8,.2,1),dnew-glow 2.4s ease-out}
+@keyframes dann-in{from{transform:translateY(60%);opacity:0}to{transform:none;opacity:1}}
+@keyframes dnew-drop{from{transform:translateY(-100%);opacity:0}to{transform:none;opacity:1}}
+@keyframes dnew-glow{0%,30%{background:hsla(38,92%,55%,.25)}100%{background:transparent}}
+@media (prefers-reduced-motion:reduce){.dann,.row.dnew{animation:none}}
