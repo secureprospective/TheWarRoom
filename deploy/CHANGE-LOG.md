@@ -23,6 +23,24 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-29 14:21 · lab · hot patch
+
+- **From → to:** v117 8b765b13b → v118 9ec70105f (session/draftboard-stats-1129, stacked on v117)
+- **Why:** Christopher: draft board needs depth chart spot and last season's NFL stats before the engine
+  columns. Built by Neon (High): the hosted server never loaded nflverse weekly stats or depth charts
+  (only the old desktop sources console did); now a reference refresh runs at start and every 6 hours.
+  Tom: wide screens no longer stretch the name column
+- **Approved by:** Christopher ("go")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129`
+- **Took:** 14:21 → done 14:26 (5 min)
+- **Checks after:** status OK (football reference backup catching up, known after restarts); server log
+  20:23:09 UTC "hosted NFL reference: checked season 2026 depth and 2025 stats" (no fetch errors);
+  reference.db grew. One wall `nfl.games.read` 503 at 20:23:02 inside the warned restart pause
+- **What broke:** nothing
+- **Rollback needed:** no
+- **Next time:** the Lab container has no sqlite3 and no journalctl; logs are `/var/lib/twr/server.log`
+  via `pct exec 260`
+
 ### 2026-11-29 13:02 · lab · hot patch
 
 - **From → to:** v115 4c6d5f877 → v116 c1d5de367 (session/draftroom-header-1129)
