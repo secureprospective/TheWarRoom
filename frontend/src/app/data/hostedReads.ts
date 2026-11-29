@@ -94,8 +94,11 @@ async function refreshView() {
   } while (trailing);
   refreshing = false;
 }
-function consume(change: NativeChanges) {
-  if (!current || BigInt(change.authGeneration) < BigInt(current.authGeneration)) return;
+function consume(received: NativeChanges) {
+  if (!current) return;
+  // A server frame (empty generation) belongs to the sign-in whose session cookie opened the stream.
+  const change = received.authGeneration ? received : { ...received, authGeneration: current.authGeneration };
+  if (BigInt(change.authGeneration) < BigInt(current.authGeneration)) return;
   const ended = change.state === 'signed-out' || change.state === 'refused';
   const changed = change.authGeneration !== current.authGeneration
     || (!!change.serverEpoch && !!epoch && change.serverEpoch !== epoch);

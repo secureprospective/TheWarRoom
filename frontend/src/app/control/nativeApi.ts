@@ -309,10 +309,18 @@ export type NativeChanges = {
   state: 'connected' | 'reconnecting' | 'signed-out' | 'refused';
   serverEpoch?: string; league?: string;
 };
-function parseChanges(raw: unknown): NativeChanges {
+/** The hosted server's own frame (protocol 2) carries no auth generation, seq or state: it is sent on
+ *  the signed-in browser session, so it speaks for the current sign-in (empty generation). */
+function fromServerFrame(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || !('protocol' in raw)) return raw;
+  const { protocol: _protocol, ...frame } = raw as Record<string, unknown>;
+  return { authGeneration: '', seq: 0, state: 'connected', ...frame };
+}
+function parseChanges(value: unknown): NativeChanges {
+  const raw = fromServerFrame(value);
   const r = object(raw, 'Desktop changes',
     ['authGeneration', 'seq', 'topics', 'state', 'serverEpoch', 'league']);
-  if (typeof r.authGeneration !== 'string' || !/^\d+$/.test(r.authGeneration)
+  if (typeof r.authGeneration !== 'string' || !/^\d*$/.test(r.authGeneration)
     || !Number.isSafeInteger(r.seq) || Number(r.seq) < 0 || !Array.isArray(r.topics)
     || !['connected', 'reconnecting', 'signed-out', 'refused'].includes(String(r.state)))
     throw new Error('Unreadable desktop changes.');
