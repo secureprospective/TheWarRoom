@@ -1,28 +1,30 @@
-# RESUME — Draft day live UI hot patching (Sun 2026-11-29, Tom head brain)
+# RESUME — Draft day → auction draft build (Sun 2026-11-29, Tom head brain)
 
-Updated 20:10 CT by Tom (Beelink), third compact-safe. Christopher is drafting live in "Rehearsal Test"
-(native.rehtest-default, Franchise 32). Original handoff: `~/fleet/briefs/HANDOFF-tom-draftday-1129.md`.
+Updated 21:40 CT by Tom (Beelink), fourth compact-safe. Snake draft done enough; laptop installed; Lab v129.
+Next workstream: AUCTION draft + HYBRID auction/snake (ruling 12). Original handoff: `~/fleet/briefs/HANDOFF-tom-draftday-1129.md`.
 
 ## 1. What we are doing
-Live draft-room fixes on the Lab (CT 260, https://twr-lab-260.secureprospective.com): branch, test,
-render-check, **ask Christopher's go**, hot patch, CHANGE-LOG. Worktree now
-`~/work/TheWarRoom/.worktrees/draftboard-stats-1129`, branch **`session/draftboard-stats-1129`** (stacked on
-draftroom-header-1129 → draftroom-board-1129). Every new patch stacks on this branch.
+Build auction + auction-then-snake as draft TYPES inside the one existing draft app (engine, commands, room UI),
+driven by real commissioner settings (`draft.*` on the Draft settings board). Step by step like today: branch,
+test, render-check, **ask Christopher's go**, hot patch Lab, CHANGE-LOG. Spec + existing-code map:
+**`docs/specs/auction-draft.md`** (approved: "yes"). Worktree `~/work/TheWarRoom/.worktrees/draftboard-stats-1129`,
+branch `session/draftboard-stats-1129` (decide: new branch `session/auction-draft-1130` off it is cleaner).
 
-## 2. Done looks like
-1. Each request → branch + test → patch → verified → CHANGE-LOG. **Met through v128** (Christopher confirmed live picks,
-   strip, reveal, autodraft on/off on screen).
-2. Practice drafts finish; O-Line close (handoff §4 step 5). **Not met** — Christopher: "draft is in good shape"; not finished.
-3. Laptop install/undo/reinstall on his go (handoff §7). **Not started.**
-4. End of day: PRs to main (his sign-off), tracker cards. **Not met.**
+## 2. Done looks like (auction)
+1. Lab practice league runs full auction-then-snake, his team live + 31 computer teams, rosters legal/under cap. Not met.
+2. Pure auction league same. Not met.
+3. Every bid rule has a failing-without test. Not met.
+4. He drives it on stream and it reads clearly. Not met.
+Earlier done lines: draft-day patches met through v129; laptop install/undo/reinstall met (practice).
 
 ## 4. Gates / status
 | Item | State |
 |---|---|
-| Lab | **v128 = 8b56f93f3, healthy 20:01 CT** |
-| Branch | pushed, even with origin at 3f9313c70 (+ this doc) |
-| prepush timeout | raised 10m → 20m (serverhttp takes 12.6 min on loaded Beelink) |
-| Autorelease hold | still ON until Christopher says drafts done |
+| Lab | **v129 = 049ee2965, healthy 20:56 CT** (lineup mid-week fix T1858 + restart-pause wording) |
+| Draft branch | pushed, head 1e37e2fd1 (spec + map) |
+| Season laptop 192.168.1.162 | v128 installed clean 20:41 CT via installer 13fd59dff (chrony); local-only, write-paused (no R2) |
+| Installer branch session/season-installer-1126 | pushed 3addb4599 (`--keep-data`, T1855), tests 11/11 + mutant; laptop proof not run |
+| Autorelease hold | still ON until Christopher says drafts are done |
 
 ## 5. Live on the Lab (v118 → v128)
 - v118 depth chart + 2025 stats columns (Neon); nflverse reference refresh in twr-server (start + 6 h).
@@ -45,18 +47,17 @@ draftroom-header-1129 → draftroom-board-1129). Every new patch stacks on this 
 - v128 autodraft exempt from league-version check (view_revision.go); button optimistic. Confirmed on/off by him.
 
 ## 6. In-flight
-- Nothing running. Scratch `~/scratch/v124-1129` (render harness render.test.ts + screenshots; KEEP.md) and
-  `~/scratch/stream-1129` (watch.py/read.py; KEEP.md). Render check = copy render.test.ts into src/app/v3 as
-  zz-render.scratch.test.ts, run vitest, delete; screenshot with chromium on Claude-OS (headless Brave hangs here).
+- Nothing running. Scratch `~/scratch/v124-1129` and `~/scratch/stream-1129` (KEEP.md each). Render check = copy
+  `~/scratch/v124-1129/render.test.ts` into src/app/v3 as zz-render.scratch.test.ts, run vitest, delete; screenshot
+  with chromium on Claude-OS.
 
 ## 7. Known issues
-- Board loads 0.3–3.5 s (first after restart slowest).
-- Player card / War Room "Not available": value.read 409 "player records and fitted parameters are not available on
-  this host" — Lab holds no engine model data. The 400 is `tradelens.read` (War Room trade/pool), not in the hosted
-  workflow catalogue AND needs fitted params. Fix = load model data on Lab + catalogue tradelens.read (not started).
-- Due worker logs "record due lineups: read kickoff roster: roster history before the starting observation" every 10 s
-  for both rehearsal leagues (again since ~01:19 UTC). Not investigated.
-- Due worker logged "record due lineups: roster history before the starting observation" every 10 s until 21:24 UTC; not since.
+- T1857 player card value/tradelens on Lab: no fitted params/player records; tradelens.read not in hosted catalogue.
+- T1858 lineup fix: test-proven; live proof = next lineup window (hour before Monday night kickoff, Mon Nov 30 ~23:15 UTC).
+  Log check: `grep -c "starting observation" /var/lib/twr/server.log` was 1912 before patch; must not grow.
+- Lab disk 2.4 GB free of 8.4 GB.
+- Practice kit has no usable commissioner seat for Tom → cannot prove commish.franchise.edit on Lab yet.
+- Board loads 0.3–3.5 s.
 
 ## 8. Refuted — do not retest
 - "Draft stalled at 4.31": false, it was on Christopher at 5.03; his screen was stale (v123 bug).
@@ -70,37 +71,37 @@ draftroom-header-1129 → draftroom-board-1129). Every new patch stacks on this 
 - Card 400s are news reads: false. player.news.read / usage / agearc all answer for the commissioner session; the
   log (v127) named tradelens.read.
 
-## 9. Decisions (today)
-- Option C pick bar; centred scouting card; chips from league settings; one aligned table.
-- Warn + get go before each Lab patch. Render-check UI before shipping.
-- Franchise 1 freed: Christopher granted Commissioner (private), lab commissioner removed from F01 seat
-  (lab acct 13d4c223 still holds Commissioner role). Files `~/fleet/runs/unseat-f01-1129/`.
-- Christopher wants strong live feedback: approved direction = mock `docs/ui/mocks/draft-live-feedback-1129.html`
-  (top strip with next 8 picks, YOUR PICK amber pulse + tab title, picks reveal one by one ~0.7 s with board row
-  "DRAFTED" fold-out and pick-row glow, announcer line, LIVE dot). Built: strip, reveal, glow, announcer (no board-row
-  fold-out, no LIVE dot). Pace 0.7 s accepted ("looks good"); chime not asked again.
-- Autodraft (Tom's defaults, he did not object): queue empty → best available by league ranking; AUTO visible to league.
+## 9. Decisions
+- (earlier today) Option C pick bar; warn + go before each Lab patch; render-check UI; autodraft defaults.
+- **Ruling 12 (repo `docs/reset/REHEARSAL-SEASON-1122.md`)**: NO outside humans Tue Dec 1. Build auction + hybrid before
+  any human. Auction = LIVE, bid clock resets on every bid; money = SALARY-CAP room (bid = salary); hybrid = AUCTION
+  FIRST, THEN SNAKE at min salary; teams TAKE TURNS nominating (computer for auto teams / timeout).
+- One draft app, types plug in; settings via the real commish settings board, no new screens (11-29).
+- Team naming: "better" = owner names team at seat claim; queued after auction. Commish rename `commish.franchise.edit`
+  already exists (commissioner-only).
+- Tom assumptions to confirm: auction applies to the STARTUP draft only (rookie drafts stay picks); auction contracts =
+  `draft.startupYears`. Open question to him: move Stage 7 (T681/T682, was Wed Dec 2) to after Dec 6?
 
 ## 10. Ledger
-All committed and pushed on session/draftboard-stats-1129 at 3f9313c70 plus this doc. CHANGE-LOG complete through v128.
-Untracked: docs/ui/mocks/draft-live-feedback-1129.html (mock; commit with the PR).
+Draft branch: all committed + pushed (1e37e2fd1). CHANGE-LOG on draft branch through v129; Season entries
+(install, chrony, uninstall, purge, reinstall) on installer branch 8fd1704e0. Untracked: docs/ui/mocks/draft-live-feedback-1129.html.
+Memory: `twr-auction-before-humans.md`.
 
-## 11. Next actions
-Christopher (20:10): "draft is in good shape — we have more to do with the laptop and other things; get those started".
-1. Season laptop practice install (handoff `~/fleet/briefs/HANDOFF-tom-draftday-1129.md` §7): PR #559 installer.
-   Ask which build (recommend current Lab v128 bundle `~/fleet/runs/labrel-v128-hotpatch-11291955/release-v128/*.tar.gz`,
-   compute sha256), hand him the exact install command, run ONLY on his go; read-only checks; uninstall on go;
-   reinstall on go; CHANGE-LOG each. R2 backups need his bucket/token/age recipient (stays write-paused till then).
-2. Handoff §9 follow-ups → tracker cards on Hermes (:8790): sign-in pause message, seat-link restart, team names
-   (check Tuesday's league names before Tue Dec 1), core.bare, draft UI list, splitter keyboard, autopick kit
-   (no commissioner seat), tradelens/model data on Lab, due-lineup error spam, hosted-route test for owner changes.
-3. PRs to main (his sign-off each): today's stacked branches draftroom-board → draftroom-header → draftboard-stats
-   (one PR or squash chain), plus merge queue §9.9. Release hold stays until he says drafts are done.
-4. O-Line close (handoff §4 step 5) when the practice draft finishes.
+## 11. Next actions (plan + ETA given to him)
+1. Wait for "go step 1". Step 1 settings (Mon 11-30): add `draft.startupMethod` (picks/auction/auctionThenPicks),
+   `draft.auctionPlayers`, `draft.bidClock`, `draft.nominationClock` to `internal/leaguerules/draft.go` + catalogue +
+   rules_owners.go CM-040 gravity; unset = picks; appears on HostedRules Draft board. Lab patch on go.
+2. Step 2 bidding rules (Tue–Wed): pure auction phase in internal/engine/rookiedraft; `draft.nominate`/`draft.bid` via
+   draft_wire/draft_commands (new-command checklist: deputy perms, gravity, native_mutations, authorizeOwnFranchise,
+   workflowFootball pin, view_revision, nativegen x2); sale on expiry in draft_autopick due path; undo via restore.
+3. Step 3 room UI (Wed–Thu): block + bid buttons, strip nominator/bid clock, SOLD rows, cap room/max bid.
+4. Step 4 computer bidder (Thu). 5. Hybrid (Fri). 6. Full Lab test drafts (Sat 12-5 / Sun 12-6 on stream).
+7. Then: name-at-claim, join links without restart, PRs to main (T1859), laptop R2 (T1856), T1855 laptop proof.
+8. Mon night: check T1858 live (log count stays 1912).
 
 ## 12. Needs Christopher
-Go per patch; merges to main; laptop commands; "drafts are done".
+"go step 1"; Stage 7 date; go per Lab patch; merges to main; laptop commands; R2 bucket/token/age recipient; "drafts are done".
 
 ## 13. Honest status
-Draft room live updates, strip, reveal and autodraft all seen working by Christopher on the Lab. Not proven: an
-autodraft pick made from his queue while browser closed (test-proven only). Laptop, PRs, cards not started.
+Auction: spec + code map only; zero code. ETA auction+hybrid on Lab Sat 12-5/Sun 12-6; step 2 is the risk.
+Unproven: T1858 live; --keep-data on the laptop; commish rename on hosted league.
