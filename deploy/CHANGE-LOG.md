@@ -23,6 +23,37 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-30 16:00–17:45 · lab · hot patches v151–v158 (the commissioner's undo during a live auction)
+
+- **From → to:** v150 c50155b62 → v151 03c45f65c → v152 d2baf3148 → v153 2ec913065 → v154 d49da5486 →
+  v155 92ff2df17 → v156 35e456d84 → v157 428b112a2 → v158 (board rereads after a tray change)
+- **Why:** v151 the tray's preview carries the league's football evidence (preview was refused without
+  it). v152 an undo is accepted while the auction runs (refused as "draft is not ready"). v153 undo only
+  after a pause, with auction wording in the preview. v154 a pause or undo is not refused as a stale
+  league version while the computer's bids move the league. v155 the undo list holds only sales and the
+  opening (the pause had become the newest point, so "undo the last sale" undid nothing). v156 an undo
+  made while paused stays paused (the clocks restarted); the draft room no longer shows "The league
+  ledger requires the desktop app" after a change. v157 the pause an undo keeps is written into the undo
+  when it is recorded, not worked out on replay (v156's replay rule broke Auction Test's read)
+- **Approved by:** Christopher, 11-30 ("we need to get to the end")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129` each (background, run-watch)
+- **Took:** about 5–8 minutes each
+- **Checks after:** status OK apart from the football backup line for a few minutes after each restart.
+  On Claude-OS (v154): the commissioner paused Auction Test at 581 sold; Undo the last sale and End the
+  auction appeared. On v157, freshly signed in: Pause landed ("AUCTION PAUSED" at 626 sold); the undo
+  preview said "1 later sale → back to how it stood after Sold: Jenkins, Kris"; after Undo and Resume a
+  reload showed 625 sold and bidding again. The board kept showing 626/paused until that reload: v158
+- **What broke:** the v154 undo undid nothing and unpaused the auction (both fixed, v155 and v156). v156
+  then refused to read Auction Test ("auction step 1336 (nominate): the auction is paused"): its new replay
+  rule paused an undo recorded under v154, and the bids made after it no longer fit. Proved on a copy of
+  the Lab ledger, fixed in v157. A commissioner whose sign-in code had lapsed got "needs a fresh
+  authenticator code" on confirm
+- **Rollback needed:** no
+- **Next time:** test a commissioner control as the real sequence (pause, then undo, then resume), not each
+  step alone: each v15x fix was found by the step after the one tested. A change to how the ledger replays
+  must be read against a copy of a real Lab ledger before shipping: what happened is written into the
+  record when it happens, never re-decided on replay
+
 ### 2026-11-30 14:35–15:40 · lab · hot patches v148–v150 (undo a sale, end an auction)
 
 - **From → to:** v147 f2cce8f0d → v148 8bcd234a9 → v149 f6760640c → v150 c50155b62

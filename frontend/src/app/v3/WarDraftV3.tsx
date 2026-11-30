@@ -18,6 +18,7 @@ import { draftMoving, liveAuction, oldestOwedPick, type Draft, type Player } fro
 import { HoldToFire } from '../commissioner/HoldToFire';
 import { newKey } from '../commissioner/forms';
 import { parseReceipt, refusalText } from '../commissioner/proxy';
+import { useRereadOnDraftChange } from './draftChangeReread';
 import { DraftScoutCard } from './DraftScoutCard';
 import { draftLiveEvents } from './draftLive';
 import { usePickReveal } from './pickReveal';
@@ -190,6 +191,7 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
   const auction = draft ? liveAuction(draft) : undefined;
   const moving = draft ? draftMoving(draft) : false;
   useEffect(() => (moving ? poll(() => live.reread(), AUCTION_LOOK_MS) : undefined), [moving, live]);
+  useRereadOnDraftChange(live);
   const owner = native?.owner !== false;
   const queueKey = JSON.stringify([native?.league, context.mine]);
   const [held, setHeld] = useState<{ key: string; players: string[] }>();
