@@ -23,6 +23,20 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-29 18:49 · lab · hot patch
+
+- **From → to:** v125 8c9c1fe41 → v126 7f1f5a4de (session/draftboard-stats-1129)
+- **Why:** Christopher: owners need an autodraft on/off switch for their queue. New owner command
+  draft.autodraft (ledger record); while on, the due worker picks the first legal queued player at once.
+  Also: automatic picks on an expired clock never read the queue despite the footer saying so; now they do
+- **Approved by:** Christopher ("go")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129`
+- **Took:** 18:49 → done 18:54 (5 min); push with prepush ~20 min before that
+- **What broke:** commit refused once by gocyclo on DueAutoPick (split out computerTurnDue)
+- **Rollback needed:** no
+- **Next time:** the scouting card's 400s are news.feed.read / player.news.read refused as unknown on the
+  Lab though the branch catalogues them; check the served registry
+
 ### 2026-11-29 ~17:50 · lab · hot patch
 
 - **From → to:** v124 24a34c32a → v125 8c9c1fe41 (session/draftboard-stats-1129)
