@@ -1,0 +1,68 @@
+# Auction draft and hybrid auction/snake draft
+
+Status: DRAFT for Christopher's approval (2026-11-29). Rulings: `docs/reset/REHEARSAL-SEASON-1122.md` ruling 12.
+
+## What the owner sees
+
+**Before the draft.** The commissioner picks the draft style in the league's settings: snake (today),
+auction, or auction-then-snake. For auction-then-snake they also set how many players each team buys
+at auction before the snake starts. Every setting stands alone and can be changed back.
+
+**In the draft room (auction).**
+1. The top bar shows whose turn it is to **nominate** and a nomination clock. On your turn you pick any
+   available player from the board or your queue and put an opening bid on him.
+2. That player goes **on the block**: big card in the middle with his name, the current high bid, who
+   holds it, and a bid clock (default 30 seconds).
+3. Anyone can bid. A bid must beat the high bid by at least the league's minimum raise. **Every bid resets
+   the clock.** Quick buttons: +minimum, +5, +10, and a box for any amount.
+4. When the clock runs out, the high bidder wins him. The pick reveal you already know shows
+   "SOLD: Player to Team for $X", and he drops off the board onto that roster.
+5. Your money is your **salary-cap room**. Next to your name you always see cap room, open roster spots,
+   and the most you can bid right now (cap room minus the minimum salary for every spot you still must
+   fill). A bid above that is refused with that sentence, before it is sent.
+6. The winning bid is the player's salary. Contract length is the league's startup contract length
+   (today one year); a longer-contract choice can come later.
+7. Teams that are automatic, or owners with autodraft on, are bid for by the computer: it bids up to what
+   it thinks the player is worth to that team (dynasty value scaled to cap room), never above the most
+   it may bid, and nominates the best player left when it is its turn. An owner whose nomination clock
+   runs out gets the computer's nomination.
+8. Your queue still works: with autodraft on, the computer nominates from the top of your queue.
+
+**Hybrid (auction first, then snake).** When every team has bought its auction quota (or cannot afford
+another player), the room switches to the snake draft you used today for the rest of the roster, at the
+lowest minimum salary. The bar says "Auction done. Snake rounds begin."
+
+**The commissioner** can pause and resume, undo the last sale (like undo of a pick today), and end the
+auction early (the rest goes to the snake, or for a pure auction, the computer fills at minimum salary).
+
+## What is reused
+
+- Draft room, board, queue, pick reveal, top bar, autodraft switch, one-by-one reveal (v124 to v128).
+- Cap and roster-room checks from free-agent bidding (`internal/commissioner/market`: bid cap, contract
+  room), the minimum raise setting (`bids.minimumIncrement`), the dynasty ranking used by computer picks.
+- The snake draft as-is for the second phase.
+
+## What is new
+
+- Draft settings: style (snake | auction | auction-then-snake), auction players per team, bid clock,
+  nomination clock. Defaults leave existing leagues as snake: nothing changes for them.
+- Commands: `draft.nominate`, `draft.bid` (owners, deputies as member actions); a sale is recorded by the
+  due worker when the bid clock expires, exactly like a timed computer pick. Undo reuses draft undo.
+- The computer bidder (a plain rule, not AI): max bid = value share of the remaining pool times the team's
+  spendable room, capped by the most it may bid. Tested for: never over cap, never leaves a team unable
+  to fill its roster at minimum salary.
+- Live updates: the room already refreshes on draft changes; bids are draft changes.
+
+## Done looks like
+
+1. A 32-team practice league on the Lab runs a full auction-then-snake draft with Christopher's team
+   live and 31 computer teams, and every roster ends legal and under the cap.
+2. A pure auction league does the same.
+3. Every bid rule has a test that fails without it (minimum raise, clock reset, max bid, cap, roster
+   room, nomination turn, timeout nomination, sale on expiry, undo of a sale).
+4. Christopher drives it in the draft room on stream and it reads clearly.
+
+## Open questions for later (not blocking the first build)
+
+- Longer contracts bought at auction (salary x years like free agency).
+- Slow (multi-day) auction as a setting: the free-agent bid engine already runs that way.

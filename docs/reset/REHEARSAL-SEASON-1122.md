@@ -35,6 +35,13 @@ week 1 next season runs with no hitches. You only get one first impression: the 
        wifi) to the Proxmox lab, screen-recording the whole game window. Christopher and Tom fix issues live and
        hot-patch the lab. Lag over the internet is a known issue to chase.
 11. Reuse what exists before building anything new (standing rule from Christopher).
+12. (2026-11-29 evening, Christopher) No other humans join on Tue Dec 1: "we aren't ready". Before any outside
+    owner is brought in, build the AUCTION draft with bidding and the HYBRID auction/snake draft. The snake draft
+    is done enough (v128). "Name your team when you claim a seat" is chosen over commissioner renames ("better")
+    and is queued behind the auction work. Auction shape (same evening): LIVE, the bid clock resets on every bid;
+    owners bid SALARY-CAP room (the winning bid is the contract salary); hybrid = AUCTION FIRST, THEN SNAKE;
+    teams TAKE TURNS nominating (the computer nominates for automatic teams and on a nomination timeout).
+    Spec: `docs/specs/auction-draft.md`.
 
 ## Your order of work (after tonight's v50/v51)
 A. By Thu Nov 26: both native leagues created (default + twin-pool), Christopher's 2 teams, auto best-projected
