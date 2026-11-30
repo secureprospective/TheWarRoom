@@ -50,7 +50,13 @@ func TestAutodraftPicksAtOnceOnlyForTheOwnerWhoTurnedItOn(t *testing.T) {
 		}
 		return nil, nil
 	})
-	f.exec("owner.one", commissioner.DraftAutodraft, autodraftArgs("franchise.01", commissioner.AutodraftOn))
+	stale := commissioner.RawCommand{League: f.league, Command: commissioner.DraftAutodraft,
+		Args: autodraftArgs("franchise.01", commissioner.AutodraftOn), Expected: 1, Request: "req.on",
+		Reason: "Autodraft on", Effective: "now", Visibility: "league"}
+	if _, err := f.s.ExecuteCommissionerWithFacts(t.Context(), stale, "owner.one", nil, facts,
+		time.UTC); err != nil {
+		t.Fatalf("autodraft refused from an older view of the league: %v", err)
+	}
 	process()
 	d := f.draftReading("franchise.01")
 	if d.Draft.Picks[0].Player != "1002" {

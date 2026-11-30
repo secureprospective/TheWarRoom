@@ -291,14 +291,20 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     document.title = `● YOUR PICK ${slotNow} · Draft room`;
     return () => { document.title = was; };
   }, [myTurn, slotNow]);
-  const autoOn = !!draft?.autodraft?.includes(actor);
+  // The switch shows what the owner chose at once; the server's reading takes over once it agrees.
+  const autoServer = !!draft?.autodraft?.includes(actor);
+  const [autoWant, setAutoWant] = useState<boolean>();
+  useEffect(() => { if (autoWant === autoServer) setAutoWant(undefined); }, [autoWant, autoServer]);
+  const autoOn = autoWant ?? autoServer;
   const [autoBusy, setAutoBusy] = useState(false);
   const switchAuto = async () => {
     if (!native || !draft || autoBusy) return;
-    setAutoBusy(true); setProblem(''); setProblemCode(undefined);
-    try { await setWarRoomAutodraft(native, draft, actor, !autoOn); }
+    const next = !autoOn;
+    setAutoWant(next); setAutoBusy(true); setProblem(''); setProblemCode(undefined);
+    try { await setWarRoomAutodraft(native, draft, actor, next); }
     catch (cause) {
-      setProblem(`Autodraft was not switched ${autoOn ? 'off' : 'on'}. Try again.`);
+      setAutoWant(undefined);
+      setProblem(`Autodraft was not switched ${next ? 'on' : 'off'}. Try again.`);
       setProblemCode(errorCodeFor(cause));
     } finally { setAutoBusy(false); live.reread(); }
   };
@@ -374,7 +380,7 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
         disabled={autoBusy} onAction={() => void switchAuto()}
         title={autoOn ? 'Autodraft is on: your pick is made from this queue as soon as you are on the clock'
           : 'Turn autodraft on to have your pick made from this queue as soon as you are on the clock'}>
-        {autoBusy ? 'Autodraft…' : autoOn ? '● Autodraft on' : 'Autodraft off'}</HQAct> : undefined}
+        {autoOn ? '● Autodraft on' : 'Autodraft off'}</HQAct> : undefined}
       foot={saving ? 'Saving your queue…' : autoOn
         ? 'autodraft on: your pick is made from the top of this queue the moment you are on the clock'
         : 'when your clock runs out, the top of this queue is picked for you'}>

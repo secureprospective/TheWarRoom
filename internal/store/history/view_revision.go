@@ -29,6 +29,12 @@ func viewRequestKey(ctx context.Context, principal, request string) string {
 
 func expectedViewRevision(ctx context.Context, raw commissioner.RawCommand, principal string, records []commissioner.Record, now time.Time) int64 {
 	current := commissioner.ViewRevisionAt(ctx, records, int64(len(records)), now)
+	if raw.Command == commissioner.DraftAutodraft {
+		// The switch states on or off outright and reads nothing else in the league, so a view older than
+		// the head cannot make it wrong; in a running draft the head moves every few seconds with the
+		// computer's picks, and asking the owner to catch it would make the switch unusable.
+		return raw.Expected
+	}
 	if commissioner.OwnerBidAction(raw.Command) != "" && !commissioner.HasRecipient(ctx) {
 		// Local adapters may still submit their legacy ledger revision.
 		if raw.Expected == int64(len(records)) {
