@@ -23,6 +23,24 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-30 07:32 · lab · hot patch
+
+- **From → to:** v130 12ffb7acd → v131 3dedf97ea (session/draftboard-stats-1129)
+- **Why:** fixes found in the v130 click-through: settings Change buttons cut names short and were
+  announced as "HQ action"; the change form drew unstyled under the board; a lapsed commissioner
+  authenticator gave a vague "check your connection, seat and authenticator" message
+- **Approved by:** Christopher, overnight run 11-30 07:15 ("Yes, patch freely")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129` (background, run-watch)
+- **Took:** ~07:32 → done 07:37 (5 min)
+- **Checks after:** status all OK. Claude-OS (tomlab, tomtest-default): change form opens as a right-hand
+  panel, Close works, a change saved and was set back through it; names show in full; buttons announce
+  "Change <setting>"; 5 min after sign-in the rules screen says "Your commissioner access needs a fresh
+  authenticator code. Sign out, then sign in again with a new code."
+- **What broke:** nothing
+- **Rollback needed:** no
+- **Next time:** check the clock before a lapsed-authenticator test (two changes went through early and
+  were set back)
+
 ### 2026-11-30 06:46 · lab · hot patch
 
 - **From → to:** v129 049ee2965 → v130 12ffb7acd (session/draftboard-stats-1129)
