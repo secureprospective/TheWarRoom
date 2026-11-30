@@ -3,6 +3,24 @@
 Updated 21:40 CT by Tom (Beelink), fourth compact-safe. Snake draft done enough; laptop installed; Lab v129.
 Next workstream: AUCTION draft + HYBRID auction/snake (ruling 12). Original handoff: `~/fleet/briefs/HANDOFF-tom-draftday-1129.md`.
 
+
+## OVERNIGHT RUN 11-30 (read first)
+Run dir `~/fleet/runs/overnight-auction-1130/` (PLAN.md done lines, REPORT.md log). Christopher 07:15: Lab hot
+patches allowed freely tonight (tests first, CHANGE-LOG each, Claude-OS check). Offload only to Haiku-high subagents.
+Claude-OS driver `~/scratch/auction-1130/` (up.sh signs in tomlab + opens tomtest Rules>Draft; change.sh <row> <js>;
+cdp.py mouse <re> [holdSecs] — Confirm is press-and-hold 3 s). Commissioner proof lasts 5 min after sign-in.
+Done so far: v130 (4 auction settings, Claude-OS proven), v131 3dedf97ea (Change buttons short + aria; change tray
+v3 panel at #app; 403 "needs a fresh authenticator code" wording) — tray proven on Claude-OS 07:38.
+Engine 5774b61f4 `internal/engine/rookiedraft/auction.go` (ReplayAuction, MaxBid; 10 tests, 4 mutants).
+NEXT: (1) verify lapsed-auth wording on v131 after 5 min; CHANGE-LOG v131. (2) commissioner wiring, template =
+draft.autodraft commit 7f1f5a4de (wire, command.go member list, deputy_permissions, governance authorize,
+native_mutations, draft_commands check, reading/room, nativegen x2): commands draft.nominate / draft.bid (owner
+own franchise), draft.sale recorded by due worker at bid-clock expiry, projector signs at salary for startupYears;
+AuctionSetup from startup open (order = first round, quota, spots = startupRounds, min = startup salary, raise =
+bids.minimumIncrement, room from nativecheck.CheckCap). Seam: readStartupDraft draft_startup.go:115.
+(3) room reading + UI (block, bid buttons, cap room/max bid), (4) computer bidder, (5) hybrid (snake for
+Rounds-quota after auction Done), (6) Lab test drafts.
+
 ## 1. What we are doing
 Build auction + auction-then-snake as draft TYPES inside the one existing draft app (engine, commands, room UI),
 driven by real commissioner settings (`draft.*` on the Draft settings board). Step by step like today: branch,
