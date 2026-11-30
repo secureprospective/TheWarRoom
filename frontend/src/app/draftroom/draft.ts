@@ -63,6 +63,17 @@ export function liveAuction(draft: { auction?: Auction; picks: readonly unknown[
   return a && !(a.phase === 'done' && draft.picks.length > 0) ? a : undefined;
 }
 
+// draftMoving is whether the room can change without this person acting: an auction taking bids or
+// nominations, or a pick clock running. The room then looks again every few seconds, so computer picks
+// show even when the live stream does not reach this person (Lab 11-30: the snake froze on screen).
+export function draftMoving(draft: {
+  auction?: Auction; picks: readonly unknown[]; closed: unknown; onClock: { paused: boolean } | null;
+}): boolean {
+  const auction = liveAuction(draft);
+  if (auction) return auction.phase === 'bidding' || auction.phase === 'nominating';
+  return !draft.closed && draft.onClock !== null && !draft.onClock.paused;
+}
+
 export function oldestOwedPick(draft: Draft, franchise: string): Pick | undefined {
   if (!franchise || draft.closed || draft.onClock?.paused) return undefined;
   return draft.picks.find(p => p.owner === franchise && p.skipped && p.how === 'expired' && p.player === '');

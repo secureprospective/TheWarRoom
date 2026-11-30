@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { liveAuction, oldestOwedPick, parseDraft, type Draft } from './draft';
+import { draftMoving, liveAuction, oldestOwedPick, parseDraft, type Draft } from './draft';
 
 // A league with commissioner draft corrections sends them on the draft read. HQ reads the draft in its one
 // refresh, so refusing them left every owner's lineup read-only.
@@ -41,4 +41,18 @@ it('shows the auction until a finished auction hands over to picks', () => {
   expect(liveAuction({ auction: auction('done'), picks: [] })?.phase).toBe('done');
   expect(liveAuction({ auction: auction('done'), picks: [slot] })).toBeUndefined();
   expect(liveAuction({ picks: [slot] })).toBeUndefined();
+});
+
+// The room looks again on its own while the draft moves without this person: a running pick clock (computer
+// teams pick in seconds) or a live auction. Lab 11-30: the snake froze on screen at 2.03.
+it('keeps looking while picks or bids can land without this person', () => {
+  const auction = (phase: 'bidding' | 'done') => ({ phase }) as unknown as NonNullable<Draft['auction']>;
+  const slot = { round: 1 } as unknown as Draft['picks'][number];
+  const running = { paused: false };
+  expect(draftMoving({ picks: [slot], closed: null, onClock: running })).toBe(true);
+  expect(draftMoving({ picks: [slot], closed: null, onClock: { paused: true } })).toBe(false);
+  expect(draftMoving({ picks: [slot], closed: {}, onClock: running })).toBe(false);
+  expect(draftMoving({ picks: [], closed: null, onClock: null, auction: auction('bidding') })).toBe(true);
+  expect(draftMoving({ picks: [], closed: null, onClock: null, auction: auction('done') })).toBe(false);
+  expect(draftMoving({ picks: [slot], closed: null, onClock: running, auction: auction('done') })).toBe(true);
 });

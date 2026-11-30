@@ -267,6 +267,37 @@ func TestHybridAuctionThenPicks(t *testing.T) {
 	}
 }
 
+// After the auction a seated owner makes a snake pick by hand, and the computer teams after him still pick.
+// Lab 11-30 (v145): the snake stopped at the computer turn straight after the owner's pick.
+func TestHybridComputerPicksAfterAnOwnersPick(t *testing.T) {
+	f := newAutoPickFixture(t, "native.auction-hybrid-owner", commissioner.PresetDefault32, 3, 3, "",
+		[]string{"franchise.01", "franchise.02", "franchise.03"}, testFacts(13))
+	f.setRule("draft.startupMethod", `"auction_then_picks"`)
+	f.setRule("draft.auctionPlayers", "1")
+	f.openStartup()
+	ranking := fixedDraftRanking{order: []string{"1001", "1002", "1003", "1004", "1005", "1006", "1007",
+		"1008", "1009", "1010"}}
+	f.runComputerAuction(func() {})
+	f.seat("franchise.01", "owner.one")
+	f.c.now = f.c.now.Add(time.Second)
+	for pass := range 12 {
+		if err := f.s.ProcessDueAutoPicks(t.Context(), f.league, f.c.now, f.facts, ranking); err != nil {
+			t.Fatalf("auto picks: %v", err)
+		}
+		d := f.draftReading("franchise.01")
+		if d.Draft.Exhausted || f.draftClosed() {
+			return
+		}
+		clock := d.Draft.OnClock
+		if clock == nil || clock.Owner != "franchise.01" {
+			t.Fatalf("pass %d: the computer did not pick; on the clock %+v", pass, clock)
+		}
+		f.ownerPicks("franchise.01", "owner.one", f.firstUntaken(d))
+		f.c.now = f.c.now.Add(time.Second)
+	}
+	t.Fatal("the draft never finished")
+}
+
 // The commissioner pauses a running auction with the draft clock control: a bid clock that runs out while
 // paused sells nobody, and resuming gives back the time that was left. Setting a time is refused: the
 // auction's clocks are league settings.

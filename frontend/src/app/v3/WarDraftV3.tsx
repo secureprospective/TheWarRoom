@@ -14,7 +14,7 @@ import { readWarRoomDraft, saveWarRoomDraftQueue, sendWarRoomAuction, setWarRoom
   from '../shell/warroomDraftReads';
 import { AuctionBlock, auctionSaleRows, auctionStatus, type AuctionSend } from './AuctionBlock';
 import { dollars } from '../draftroom/auction';
-import { liveAuction, oldestOwedPick, type Draft, type Player } from '../draftroom/draft';
+import { draftMoving, liveAuction, oldestOwedPick, type Draft, type Player } from '../draftroom/draft';
 import { HoldToFire } from '../commissioner/HoldToFire';
 import { newKey } from '../commissioner/forms';
 import { parseReceipt, refusalText } from '../commissioner/proxy';
@@ -175,7 +175,7 @@ function Splitter({ onDrag, label }: { onDrag(dx: number): void; label: string }
       onDrag(e.clientX - last.current); last.current = e.clientX; }} />;
 }
 
-/** How often an open auction room looks again without the live stream. */
+/** How often a moving draft room looks again without the live stream. */
 export const AUCTION_LOOK_MS = 5000;
 
 export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge: ReactNode }) {
@@ -185,12 +185,11 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
   const reading = useWarRoomRead(JSON.stringify([native?.league, context.mine]), () =>
     readWarRoomDraft(context), live);
   const draft = reading.reading?.draft;
-  // During a live auction the room also looks again every few seconds, so every bid shows even when the live
-  // stream is down: a phone on a weak signal, or a commissioner whose authenticator code has lapsed.
+  // While the draft moves (bids, nominations, a running pick clock) the room also looks again every few
+  // seconds, so every bid and computer pick shows even when the live stream does not reach this person.
   const auction = draft ? liveAuction(draft) : undefined;
-  const auctionOpen = auction?.phase === 'bidding' || auction?.phase === 'nominating';
-  useEffect(() => (auctionOpen ? poll(() => live.reread(), AUCTION_LOOK_MS) : undefined),
-    [auctionOpen, live]);
+  const moving = draft ? draftMoving(draft) : false;
+  useEffect(() => (moving ? poll(() => live.reread(), AUCTION_LOOK_MS) : undefined), [moving, live]);
   const owner = native?.owner !== false;
   const queueKey = JSON.stringify([native?.league, context.mine]);
   const [held, setHeld] = useState<{ key: string; players: string[] }>();

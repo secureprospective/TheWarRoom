@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -98,6 +99,50 @@ func (f *autoPickFixture) seat(franchise, owner string) {
 	f.t.Helper()
 	f.exec("creator", "commish.seat.replace", commissioner.RawArgs{
 		People: &commissioner.RawPeople{Franchise: franchise, Principal: owner}})
+}
+
+// ownerPicks records the seated owner's own startup pick through the same gate the app uses.
+func (f *autoPickFixture) ownerPicks(franchise, owner, player string) {
+	f.t.Helper()
+	recs, err := f.s.nativeRecords(f.t.Context(), f.league)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	gate, err := commissioner.NativeActionGate(f.league, recs, franchise, "draft_pick", f.c.now, time.UTC)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	permit, open := gate.Permit()
+	if !open {
+		f.t.Fatalf("draft_pick gate closed: %s", gate.Sentence)
+	}
+	if _, err := f.s.RecordDraftPick(f.t.Context(), permit, commissioner.DraftPickInput{
+		League: f.league, Season: 2026, Franchise: franchise, Player: player,
+		Request: "human." + player, Expected: int64(len(recs)), Startup: true,
+	}, owner, f.facts, time.UTC); err != nil {
+		f.t.Fatalf("owner pick %s: %v", player, err)
+	}
+}
+
+// firstUntaken is the lowest player ID neither picked nor bought at auction.
+func (f *autoPickFixture) firstUntaken(d commissioner.NativeDraft) string {
+	f.t.Helper()
+	taken := map[string]bool{}
+	for _, p := range d.Draft.Picks {
+		taken[p.Player] = true
+	}
+	if d.Auction != nil {
+		for _, s := range d.Auction.Sales {
+			taken[s.Player] = true
+		}
+	}
+	for i := 1001; i < 1001+len(f.facts); i++ {
+		if id := strconv.Itoa(i); !taken[id] {
+			return id
+		}
+	}
+	f.t.Fatal("no player left")
+	return ""
 }
 
 func (f *autoPickFixture) openStartup() {
