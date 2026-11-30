@@ -432,3 +432,62 @@ func TestNextDraftDeadlineWakesForAComputerTurn(t *testing.T) {
 		t.Fatalf("an owner's turn wakes at %v (%v), want its pick clock", next, err)
 	}
 }
+
+// The commissioner undoes the last sale by restoring the draft to how it stood after the sale before it:
+// the later nomination, bids and sale are set aside, the player leaves the roster and goes back on the
+// board, and the nomination clock starts fresh from the restore instead of running out at once.
+func TestCommissionerRestoresTheAuctionToAnEarlierSale(t *testing.T) {
+	f := newAutoPickFixture(t, "native.auction-undo", commissioner.PresetDefault32, 2, 2, "",
+		[]string{"franchise.02", "franchise.01"}, testFacts(13))
+	f.setRule("draft.startupMethod", `"auction"`)
+	f.openStartup()
+	key := commissioner.DraftKey{Season: 2026, Startup: true}
+	a := f.runComputerAuction(func() {})
+	if len(a.Auction.Sales) != 4 {
+		t.Fatalf("want 4 sales before the undo, got %d", len(a.Auction.Sales))
+	}
+	recs, err := f.s.nativeRecords(t.Context(), f.league)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sales []string
+	for _, r := range recs {
+		if r.Command.Command == commissioner.DraftSale {
+			sales = append(sales, r.Receipt.Entry)
+		}
+	}
+	undone := a.Auction.Sales[3]
+	f.c.now = f.c.now.Add(10 * time.Minute)
+	if err := f.try("creator", commissioner.DraftRevert, commissioner.RawArgs{Draft: &commissioner.RawDraftArgs{
+		Season: 2026, Startup: true, Act: &commissioner.RawDraftAct{To: sales[2]}}}); err != nil {
+		t.Fatalf("restore to the third sale: %v", err)
+	}
+	recs, err = f.s.nativeRecords(t.Context(), f.league)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _, err := commissioner.ReadAuction(recs, key, f.c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Auction.Sales) != 3 || after.Recorded != 3 || after.Auction.Done {
+		t.Fatalf("after the restore: %d sales, %d recorded, done %v", len(after.Auction.Sales), after.Recorded,
+			after.Auction.Done)
+	}
+	if after.Auction.Block != nil || !after.Auction.NominateBy.After(f.c.now) {
+		t.Fatalf("the nomination clock did not start fresh: block %+v, nominate by %v (now %v)",
+			after.Auction.Block, after.Auction.NominateBy, f.c.now)
+	}
+	assets, err := f.s.NativeAssets(t.Context(), f.league)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range assets.Snapshot.Players {
+		if p.ID == undone.Player {
+			t.Fatalf("the undone sale's player %s is still on a roster", p.ID)
+		}
+	}
+	if again := f.runComputerAuction(func() {}); len(again.Auction.Sales) != 4 {
+		t.Fatalf("the auction did not finish again after the undo: %d sales", len(again.Auction.Sales))
+	}
+}

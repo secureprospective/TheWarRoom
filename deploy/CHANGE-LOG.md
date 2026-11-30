@@ -23,6 +23,25 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-30 13:35–14:35 · lab · hot patches v144–v147 (commissioner controls, live snake)
+
+- **From → to:** v143 32b1b4aab → v144 ac854c638 → v145 4dc819077 → v146 e74798806 → v147 f2cce8f0d
+- **Why:** v144 the War Room draft room gives commissioners their draft controls. v145 the worker comes back
+  within seconds while a computer team is on the clock; auction wording on pause/resume. v146 the room
+  looks again every 5 s while a pick clock runs: the server made the computer picks in seconds, but an
+  owner's room stayed on the old slot until reopened (the live stream does not reach the owner view).
+  v147 commissioner changes (draft tray and the other proxy forms) preview and confirm on the hosted server
+  instead of saying they need the desktop app
+- **Approved by:** Christopher, 11-30 ("keep pushing", "we need to get to the end")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129` each (background, run-watch)
+- **Took:** about 5–8 minutes each
+- **Checks after:** v144–v146 status all OK (8 of 8). v145: hybrid auction handed over to the snake on
+  Claude-OS; tomlab drafted at 1.31 without a fresh code. v147: see below the click-through result
+- **What broke:** the "stuck snake at 1.32" (v145) was the screen, not the server: a copy of the league
+  showed 1.32 and 2.1 made at 14:03:06 and the owner on the clock at 2.2
+- **Rollback needed:** no
+- **Next time:** diagnose a "stuck" draft from a copy of the league file before changing the worker
+
 ### 2026-11-30 12:15–13:20 · lab · hot patches v141–v143 (auction then snake)
 
 - **From → to:** v140 b20dbbfd2 → v141 25e5e8bdf → v142 fde3b3035 → v143 32b1b4aab
@@ -34,7 +53,7 @@ So record what went wrong and what to change, not only what was done.
 - **Approved by:** Christopher, 11-30 ("keep pushing", "keep going")
 - **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129` each (background, run-watch)
 - **Took:** about 5 minutes each
-- **Checks after:** PENDING (Hybrid Test rebuilt on v143)
+- **Checks after:** status all OK on each; hybrid handover seen on Claude-OS with v145 (v144–v147 entry)
 - **What broke:** v141's hybrid pricing and computer raise-trading (found on the Lab, fixed v142). The new
   upload prune failed under ssh's argument joining on v142; fixed (remote command passed as one string)
 - **Rollback needed:** no

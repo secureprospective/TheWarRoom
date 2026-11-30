@@ -89,7 +89,7 @@ func (s *Store) computerAuctionStep(ctx context.Context, league string, records 
 		}
 		return auctionCommand(league, commissioner.DraftNominate, turn.Key, turn.Franchise, player,
 			int64(setup.MinimumSalary), fmt.Sprintf("auction-nominate.%s.%d.%s.%d", league, turn.Key.Season,
-				turn.Key.Side, len(a.Sales))), true, nil
+				turn.Key.Side, len(a.Sales))+commissioner.AuctionEpoch(records, turn.Key)), true, nil
 	}
 	rank := slices.Index(ranked, a.Block.Player)
 	if rank < 0 {
@@ -105,7 +105,7 @@ func (s *Store) computerAuctionStep(ctx context.Context, league string, records 
 	}
 	return auctionCommand(league, commissioner.DraftBid, turn.Key, who, a.Block.Player, int64(amount),
 		fmt.Sprintf("auction-bid.%s.%d.%s.%s.%s.%d", league, turn.Key.Season, turn.Key.Side, a.Block.Player, who,
-			amount)), true, nil
+			amount)+commissioner.AuctionEpoch(records, turn.Key)), true, nil
 }
 
 // auctionRanking orders the pool by the given ranking, else the league's computer ranking rule.

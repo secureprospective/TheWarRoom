@@ -427,8 +427,10 @@ func auctionFinished(records []Record, key DraftKey, at time.Time) (time.Time, i
 	}
 	open, _ := startupOpened(records, key)
 	finish := open.Receipt.RecordedAt
-	for _, rec := range RecordsThrough(records, at) {
-		if rec.Command.Command == DraftSale && ofDraft(rec, key) {
+	through := RecordsThrough(records, at)
+	active := Replay(through).Active
+	for _, rec := range through {
+		if rec.Command.Command == DraftSale && ofDraft(rec, key) && active[rec.Receipt.Entry] {
 			finish = rec.Receipt.RecordedAt
 		}
 	}

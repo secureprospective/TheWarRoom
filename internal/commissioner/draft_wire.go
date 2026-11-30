@@ -308,9 +308,11 @@ func trayCommand(command string) bool {
 	return false
 }
 
-// liveDraftEntry is a record that changes a draft once it runs: the picks, the tray, the restore and the close.
+// liveDraftEntry is a record that changes a draft once it runs: the picks, the auction's steps, the tray,
+// the restore and the close. A restore sets aside the ones after its point.
 func liveDraftEntry(command string) bool {
-	return trayCommand(command) || command == DraftPick || command == DraftRevert || command == DraftArchive
+	return trayCommand(command) || auctionCommand(command) || command == DraftPick || command == DraftRevert ||
+		command == DraftArchive
 }
 
 func rookieID(player string) error {

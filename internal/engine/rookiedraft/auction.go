@@ -43,6 +43,9 @@ const (
 	AuctionGo   AuctionActKind = "resume"
 	// EndAuction closes the auction early: no more nominations (commissioner).
 	EndAuction AuctionActKind = "end"
+	// AuctionRestart is a commissioner restore: the auction stands as it did at the restored point, and its
+	// running clock starts fresh now rather than selling a lot whose clock ran out while it was set aside.
+	AuctionRestart AuctionActKind = "restart"
 )
 
 // AuctionAct is a recorded step. Nominate carries the opening bid as Amount.
@@ -52,6 +55,8 @@ type AuctionAct struct {
 	Franchise string
 	Player    string
 	Amount    domain.Money
+	// Since is a restart's restored point: the auction settles to it, not to the restore itself.
+	Since time.Time
 }
 
 // Sale is a player bought at auction: his contract salary is the winning bid.
@@ -157,7 +162,11 @@ func replayAuctionTo(s AuctionSetup, opened, at time.Time, acts []AuctionAct) (*
 		if act.At.After(at) {
 			break
 		}
-		r.settle(act.At)
+		if act.Kind == AuctionRestart {
+			r.settle(act.Since)
+		} else {
+			r.settle(act.At)
+		}
 		// After the auction a pause or resume is the picks' clock (auction then picks), not the auction's.
 		if r.a.Done && (act.Kind == AuctionStop || act.Kind == AuctionGo) {
 			continue
@@ -216,6 +225,9 @@ func (r *auctionRun) apply(act AuctionAct) error {
 		return r.pause(act.At)
 	case AuctionGo:
 		return r.resume(act.At)
+	case AuctionRestart:
+		r.restart(act.At)
+		return nil
 	case EndAuction:
 		r.a.Block, r.a.Nominator, r.a.NominateBy, r.a.Done = nil, "", time.Time{}, true
 		return nil
@@ -303,6 +315,27 @@ func (r *auctionRun) undo(at time.Time) error {
 	// The team that nominated the undone player nominates again.
 	r.nextTurn(at, slices.Index(r.setup.Order, last.NominatedBy)-1)
 	return nil
+}
+
+// restart gives the lot up, or the team to nominate, a full clock from the restore. A paused auction keeps
+// a full clock for when it resumes.
+func (r *auctionRun) restart(at time.Time) {
+	if r.a.Done {
+		return
+	}
+	clock := r.setup.NominateClock
+	if r.a.Block != nil {
+		clock = r.setup.BidClock
+	}
+	if r.a.Paused {
+		r.pausedLeft = clock
+		return
+	}
+	if r.a.Block != nil {
+		r.a.Block.Deadline = at.Add(clock)
+	} else {
+		r.a.NominateBy = at.Add(clock)
+	}
 }
 
 func (r *auctionRun) pause(at time.Time) error {

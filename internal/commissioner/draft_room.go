@@ -191,8 +191,10 @@ func draftCheckpoints(records []Record, key DraftKey, facts nativecheck.Facts) [
 	out := []DraftCheckpoint{}
 	for _, r := range records {
 		opens := r.Command.Command == DraftStart || r.Command.Command == DraftStartupOpen
+		// An auction's points are its sales: a nomination or a bid on its own is no place to stand.
+		lot := r.Command.Command == DraftNominate || r.Command.Command == DraftBid
 		if !draftCheckpointMatches(r, key) || !active[r.Receipt.Entry] || standingRule(r.Command.Command) ||
-			(!liveDraftEntry(r.Command.Command) && !opens) {
+			(!liveDraftEntry(r.Command.Command) && !opens) || lot {
 			continue
 		}
 		out = append(out, DraftCheckpoint{Entry: r.Receipt.Entry, Words: namedLabel(r, facts), At: r.Receipt.RecordedAt})

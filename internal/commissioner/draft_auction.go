@@ -117,29 +117,34 @@ func auctionBasis(records []Record, basis draftBasis, at time.Time) ([]string, m
 func auctionActs(records []Record, key DraftKey, at time.Time) ([]rookiedraft.AuctionAct, int) {
 	var acts []rookiedraft.AuctionAct
 	sales := 0
-	for _, r := range RecordsThrough(records, at) {
+	through := RecordsThrough(records, at)
+	// A restore sets aside the nominations, bids and sales after its point (setAsideByDraftRestores).
+	active := Replay(through).Active
+	for _, r := range through {
 		d := r.Command.Args.Draft
-		if d == nil || d.Act == nil || d.key() != key {
+		if d == nil || d.Act == nil || d.key() != key || !active[r.Receipt.Entry] {
 			continue
 		}
-		kind := rookiedraft.AuctionActKind("")
+		act := rookiedraft.AuctionAct{At: r.Receipt.RecordedAt, Franchise: d.Act.Franchise, Player: d.Act.Player,
+			Amount: domain.Money(d.Act.Amount)}
 		switch r.Command.Command {
 		case DraftNominate:
-			kind = rookiedraft.Nominate
+			act.Kind = rookiedraft.Nominate
 		case DraftBid:
-			kind = rookiedraft.Bid
+			act.Kind = rookiedraft.Bid
 		case DraftSale:
 			sales++
 			continue
 		case DraftTimer:
-			if kind = timerAuctionAct(d.Act.Timer); kind == "" {
+			if act.Kind = timerAuctionAct(d.Act.Timer); act.Kind == "" {
 				continue
 			}
+		case DraftRevert:
+			act.Kind, act.Since = rookiedraft.AuctionRestart, checkpointTime(records, d.Act.To)
 		default:
 			continue
 		}
-		acts = append(acts, rookiedraft.AuctionAct{Kind: kind, At: r.Receipt.RecordedAt, Franchise: d.Act.Franchise,
-			Player: d.Act.Player, Amount: domain.Money(d.Act.Amount)})
+		acts = append(acts, act)
 	}
 	return acts, sales
 }
@@ -271,6 +276,22 @@ func auctionLabel(command string, d *RawDraftArgs) string {
 	return fmt.Sprintf("Sold: %s to %s for %s", d.Act.Player, d.Act.Franchise, amount)
 }
 
+// AuctionEpoch ends the app's request keys for an auction's steps: empty until the commissioner restores the
+// draft, then one more mark for each restore, so a lot sold again after an undo is a new request rather
+// than the set-aside one.
+func AuctionEpoch(records []Record, key DraftKey) string {
+	n := 0
+	for _, r := range records {
+		if r.Command.Command == DraftRevert && ofDraft(r, key) {
+			n++
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(".r%d", n)
+}
+
 // DueAuctionSale is the next sale the bid clock has made and the league has not recorded, as the command
 // the app records for it.
 func DueAuctionSale(records []Record, key DraftKey, at time.Time) (RawCommand, bool, error) {
@@ -280,7 +301,7 @@ func DueAuctionSale(records []Record, key DraftKey, at time.Time) (RawCommand, b
 	}
 	s := reading.Auction.Sales[reading.Recorded]
 	return RawCommand{League: records[0].Command.League, Command: DraftSale, Effective: "now", Visibility: "league",
-		Request: fmt.Sprintf("auction-sale-%d-%s-%s", key.Season, key.Side, s.Player),
+		Request: fmt.Sprintf("auction-sale-%d-%s-%s", key.Season, key.Side, s.Player) + AuctionEpoch(records, key),
 		Args: RawArgs{Draft: &RawDraftArgs{Season: key.Season, Startup: true, Side: key.Side,
 			Act: &RawDraftAct{Franchise: s.Franchise, Player: s.Player, Amount: int64(s.Salary),
 				Years: startupYears(records, at)}}}}, true, nil
