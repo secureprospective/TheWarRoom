@@ -1,5 +1,5 @@
 import { Act } from '../commands/Act';
-import type { Draft } from './draft';
+import { liveAuction, type Draft } from './draft';
 import { contractWords, countdownWords, franchiseName, nanosToMs, when } from './draftWords';
 import { trayValue, type TrayAction } from './trayAction';
 
@@ -37,6 +37,9 @@ function Running({ draft, now, waitsOnExpiry }: { draft: Draft; now: number; wai
 export function DraftClock({ draft, now, may }: { draft: Draft; now: number; may: boolean }) {
   const running = draft.onClock !== null && draft.closed === null;
   const waiting = !draft.started && draft.closed === null && Date.parse(draft.start) > 0;
+  // A running startup auction has no pick on the clock: the commissioner pauses its bid and nomination
+  // clocks.
+  const auctionPhase = liveAuction(draft)?.phase;
   const waitsOnExpiry = draft.rules.some(rule => rule.label === 'Expired draft clock'
     && rule.words.includes('(no expiry)'));
   return (
@@ -58,6 +61,12 @@ export function DraftClock({ draft, now, may }: { draft: Draft; now: number; may
           <DraftLauncher action={{ kind: draft.onClock!.paused ? 'resume' : 'pause' }}
             text={draft.onClock!.paused ? 'Resume the clock' : 'Pause the clock'} />
           <DraftLauncher action={{ kind: 'set' }} text="Set the clock" />
+        </div>
+      )}
+      {may && auctionPhase && auctionPhase !== 'done' && draft.closed === null && (
+        <div className="draft-launchers" role="group" aria-label="Pause or resume the auction">
+          <DraftLauncher action={{ kind: auctionPhase === 'paused' ? 'resume' : 'pause' }}
+            text={auctionPhase === 'paused' ? 'Resume the auction' : 'Pause the auction'} />
         </div>
       )}
     </section>
