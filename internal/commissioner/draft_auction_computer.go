@@ -215,3 +215,34 @@ func AuctionWants(records []Record, key DraftKey, at time.Time, facts nativechec
 	}
 	return want, nil
 }
+
+// NextAuctionDeadline is the soonest instant after at when an open startup auction owes the app a step: the
+// bid clock of the player up running out, or the nomination clock of the team whose turn it is. Zero when no
+// auction is waiting on a clock. The worker wakes then, so a sale or a timed-out nomination is not left to
+// its routine check.
+func NextAuctionDeadline(records []Record, at time.Time) (time.Time, error) {
+	var next time.Time
+	for _, key := range startupKeys(records) {
+		reading, ok, err := ReadAuction(records, key, at)
+		if err != nil || !ok {
+			continue
+		}
+		if _, closed := closeRecord(records, key); closed {
+			continue
+		}
+		a := reading.Auction
+		var due time.Time
+		switch {
+		case a.Done || a.Paused:
+			continue
+		case a.Block != nil:
+			due = a.Block.Deadline
+		default:
+			due = a.NominateBy
+		}
+		if !due.IsZero() && (next.IsZero() || due.Before(next)) {
+			next = due
+		}
+	}
+	return next, nil
+}

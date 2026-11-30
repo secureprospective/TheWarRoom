@@ -260,17 +260,26 @@ func (w *DueWorker) processLeague(ctx context.Context, league string) (time.Time
 	if err != nil {
 		return time.Time{}, fmt.Errorf("read next draft deadline: %w", err)
 	}
-	if !draft.IsZero() && (next.IsZero() || draft.Before(next)) {
-		next = draft
+	next = sooner(next, draft)
+	auction, err := commissioner.NextAuctionDeadline(records, at)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read next auction deadline: %w", err)
 	}
+	next = sooner(next, auction)
 	lineup, err := store.NextLineupDeadline(ctx, league, at)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("read next lineup deadline: %w", err)
 	}
-	if !lineup.IsZero() && (next.IsZero() || lineup.Before(next)) {
-		next = lineup
-	}
+	next = sooner(next, lineup)
 	return next, nil
+}
+
+// sooner is the earlier of two deadlines, where zero means none.
+func sooner(a, b time.Time) time.Time {
+	if b.IsZero() || (!a.IsZero() && a.Before(b)) {
+		return a
+	}
+	return b
 }
 
 func (w *DueWorker) liveInjuries() history.LiveInjurySource {

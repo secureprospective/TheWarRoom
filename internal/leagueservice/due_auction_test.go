@@ -70,6 +70,18 @@ func TestDueWorkerRunsAComputerAuction(t *testing.T) {
 		}
 		return r.Auction
 	}
+	// After the first pass a player is up: the worker's next wake is his bid clock running out, not its
+	// routine check a minute later.
+	if _, err := worker.step(t.Context()); err != nil {
+		t.Fatalf("first worker pass: %v", err)
+	}
+	up := read()
+	if up.Block == nil {
+		t.Fatalf("no player up after the first pass: %+v", up)
+	}
+	if next, err := worker.processLeague(t.Context(), league); err != nil || !next.Equal(up.Block.Deadline) {
+		t.Fatalf("next wake %v (%v), want the bid clock %v", next, err, up.Block.Deadline)
+	}
 	// Each pass: the bid clock (30 seconds by default) runs out between passes; the last pass records the
 	// sale the room already shows once the final clock ran out.
 	for pass := range 4 {
