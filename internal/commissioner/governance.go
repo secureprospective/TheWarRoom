@@ -188,6 +188,9 @@ func authorizeOwnFranchise(auth GovernanceAuthorizer, raw RawCommand, principal 
 	case LineupSet:
 		role, err := authorizeLineupSet(auth.State, raw, principal)
 		return role, true, err
+	case DraftAutodraft:
+		role, err := authorizeAutodraft(auth.State, raw, principal)
+		return role, true, err
 	case FranchiseDirection:
 		role, err := authorizeDirection(auth, raw, principal)
 		return role, true, err

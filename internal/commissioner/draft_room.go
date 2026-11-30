@@ -102,6 +102,9 @@ func (d *NativeDraft) addRoom(basis draftBasis, records []Record, facts nativech
 		}
 	}
 	d.Checkpoints = draftCheckpoints(records, basis.key, facts)
+	if on := Autodrafters(records, basis.key); len(on) > 0 {
+		d.Autodraft = on
+	}
 	return nil
 }
 

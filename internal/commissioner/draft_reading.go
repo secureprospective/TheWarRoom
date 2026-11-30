@@ -64,6 +64,8 @@ type NativeDraft struct {
 	// Stats is each available player's regular-season stat line for StatsSeason, by id.
 	Stats       map[string]DraftStats `json:"stats,omitempty"`
 	Checkpoints []DraftCheckpoint     `json:"checkpoints"`
+	// Autodraft lists the franchises whose owners turned autodraft on for this draft.
+	Autodraft []string `json:"autodraft,omitempty"`
 }
 
 type DraftOwner struct {

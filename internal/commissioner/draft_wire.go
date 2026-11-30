@@ -63,7 +63,8 @@ type RawDraftSelection struct {
 
 func draftCommand(command string) bool {
 	switch command {
-	case DraftOrderAuto, DraftOrderSet, DraftOrderPattern, DraftOrderTiebreak, DraftStart, DraftPick, DraftStartupOpen:
+	case DraftOrderAuto, DraftOrderSet, DraftOrderPattern, DraftOrderTiebreak, DraftStart, DraftPick, DraftStartupOpen,
+		DraftAutodraft:
 		return true
 	}
 	return trayCommand(command) || command == DraftRevert || command == DraftArchive
@@ -95,7 +96,7 @@ func (a RawArgs) validateDraft(command string) error {
 		return fmt.Errorf("a startup draft takes its order and start from its settings")
 	}
 	kept.Startup = d.Startup
-	if liveDraftEntry(command) {
+	if liveDraftEntry(command) || command == DraftAutodraft {
 		kept.Side = d.Side
 	}
 	if !reflect.DeepEqual(d, kept) {
@@ -107,7 +108,7 @@ func (a RawArgs) validateDraft(command string) error {
 // startupCommand is a draft command a startup draft takes: its opening, its picks, the tray, the restore and
 // the close.
 func startupCommand(command string) bool {
-	return command == DraftStartupOpen || liveDraftEntry(command)
+	return command == DraftStartupOpen || command == DraftAutodraft || liveDraftEntry(command)
 }
 
 // kept is the command's own details, validated; anything else sent with it is refused by the caller.
@@ -115,6 +116,12 @@ func (d RawDraftArgs) kept(command string) (RawDraftArgs, error) {
 	switch command {
 	case DraftPick:
 		return d.keptPick()
+	case DraftAutodraft:
+		if d.Act == nil || d.Running {
+			return RawDraftArgs{Season: d.Season}, fmt.Errorf("choose your franchise and turn autodraft on or off")
+		}
+		act, err := d.Act.keptAutodraft()
+		return RawDraftArgs{Season: d.Season, Act: &act}, err
 	case DraftStartupOpen:
 		if !d.Startup || d.Running {
 			return d, fmt.Errorf("open the startup draft for its season")
@@ -179,6 +186,8 @@ func draftLabel(r Record) string {
 		return trayLabel(r)
 	}
 	switch r.Command.Command {
+	case DraftAutodraft:
+		return autodraftLabel(d)
 	case DraftStartupOpen:
 		return fmt.Sprintf("Opened the %s", d.noun())
 	case DraftStart:
@@ -259,6 +268,8 @@ type RawDraftAct struct {
 	Timer     string `json:"timer,omitempty"`
 	Seconds   int    `json:"seconds,omitempty"`
 	To        string `json:"to,omitempty"`
+	// Auto is autodraft's new state, "on" or "off", with Franchise the owner's franchise.
+	Auto string `json:"auto,omitempty"`
 }
 
 // DraftOutcome is what Go fixed when the act was recorded: the contract a rookie signed, or the rookies a

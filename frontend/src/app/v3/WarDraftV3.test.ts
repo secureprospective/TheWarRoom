@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { boardRows, madePicks, myPicks, playerOf, queueDrop, stagedPick, boardPositions,
-  takenBy, upcomingPicks } from './WarDraftV3';
+  takenBy, upcomingPicks, DraftStrip } from './WarDraftV3';
 import { parseDraft, type Draft } from '../draftroom/draft';
 import { DraftBoardTable, orderForPosition, sortBoard, statColsFor,
   type BoardOrder } from './DraftBoardTable';
@@ -270,5 +270,18 @@ describe('upcomingPicks', () => {
       .toEqual(['1.03 Three', '2.01 One', '2.02 Two me']);
     expect(soon.until).toBe(2);
     expect(upcomingPicks(draft, 'f9').until).toBe(-1);
+  });
+});
+
+describe('DraftStrip', () => {
+  it('tags the team on the clock when its owner turned autodraft on', () => {
+    const slot = (s: number) => ({ round: 1, slot: s, original: `f${s}`, owner: `f${s}` });
+    const draft = { owners: [{ id: 'f1', name: 'One' }, { id: 'f2', name: 'Two' }], closed: null,
+      order: [{ round: 1, words: '', picks: [slot(1), slot(2)] }], picks: [], autodraft: ['f1'],
+      onClock: { ...slot(1), deadline: '2026-12-12T23:00:00Z', paused: false } } as unknown as Draft;
+    const html = (d: Draft) => renderToStaticMarkup(createElement(DraftStrip, { draft: d, mine: 'f2',
+      myTurn: false }));
+    expect(html(draft)).toContain('AUTO');
+    expect(html({ ...draft, autodraft: undefined })).not.toContain('AUTO');
   });
 });

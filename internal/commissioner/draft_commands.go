@@ -23,6 +23,9 @@ func CheckDraftAppend(raw RawCommand, records []Record, at time.Time, standings 
 	if raw.Command == DraftPick {
 		return Refused(fmt.Errorf("a rookie pick is made by the franchise on the clock"))
 	}
+	if raw.Command == DraftAutodraft {
+		return Refused(checkAutodraft(raw, records))
+	}
 	if raw.Command == DraftStartupOpen {
 		return Refused(checkStartupOpen(raw, records, at))
 	}

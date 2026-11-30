@@ -158,6 +158,7 @@ func memberActionCommandRules() []DeputyCommandRule {
 		{BidRaise, DeputyMemberAction, ""},
 		{ContractDecisionSet, DeputyMemberAction, ""},
 		{DraftPick, DeputyMemberAction, ""},
+		{DraftAutodraft, DeputyMemberAction, ""},
 		{"commish.seat.invite.redeem", DeputyMemberAction, ""},
 		{"commish.vote.cast", DeputyMemberAction, ""},
 		{"commish.succession.accept", DeputyMemberAction, ""},

@@ -1,4 +1,5 @@
 import { hostedWorkflow } from '../commissioner/api';
+import { newKey } from '../commissioner/forms';
 import { parseDraft, type Draft } from '../draftroom/draft';
 import { provider as reports } from '../draftreports/api';
 import { array, object, text } from '../data/parseValues';
@@ -42,4 +43,16 @@ export async function saveWarRoomDraftQueue(native: WarRoomNative, players: stri
   const { data } = await (native.port ?? hostedWorkflow)({ command: 'draft.queue.set', mode: 'execute',
     arguments: { league: native.league, players } });
   return parseQueue(data);
+}
+
+/** Turns autodraft on or off for the owner's franchise in this draft: while on, the server picks the
+ * first legal queued player (then the league's ranking) as soon as the franchise is on the clock. */
+export async function setWarRoomAutodraft(native: WarRoomNative, draft: Draft, franchise: string,
+  on: boolean): Promise<void> {
+  await (native.port ?? hostedWorkflow)({ command: 'draft.autodraft', mode: 'execute', arguments: {
+    league: native.league, command: 'draft.autodraft',
+    args: { draft: { season: draft.season, ...(draft.startup ? { startup: true } : {}),
+      ...(draft.side ? { side: draft.side } : {}), act: { franchise, auto: on ? 'on' : 'off' } } },
+    expected: draft.revision, request: newKey(), effective: 'now', visibility: 'league',
+    reason: on ? 'Autodraft on' : 'Autodraft off' } });
 }

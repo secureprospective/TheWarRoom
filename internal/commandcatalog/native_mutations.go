@@ -48,6 +48,7 @@ func nativeLeagueMutations() []struct{ id, args string } {
 		{commissioner.DraftOrderTiebreak, "draft"},
 		{commissioner.DraftStart, "draft"},
 		{commissioner.DraftPick, "draft"},
+		{commissioner.DraftAutodraft, "draft"},
 		{commissioner.DraftSkip, "draft"},
 		{commissioner.DraftAssign, "draft"},
 		{commissioner.DraftInsert, "draft"},

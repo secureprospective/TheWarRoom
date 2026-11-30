@@ -9,7 +9,7 @@ import { FailureAlert } from '../data/FailureAlert';
 import { errorCodeFor } from '../data/errorCodes';
 import { HQAct } from '../shell/HQAct';
 import { useWarRoomRead, type WarRoomContext } from '../shell/warroomReads';
-import { readWarRoomDraft, saveWarRoomDraftQueue } from '../shell/warroomDraftReads';
+import { readWarRoomDraft, saveWarRoomDraftQueue, setWarRoomAutodraft } from '../shell/warroomDraftReads';
 import { oldestOwedPick, type Draft, type Player } from '../draftroom/draft';
 import { HoldToFire } from '../commissioner/HoldToFire';
 import { newKey } from '../commissioner/forms';
@@ -72,7 +72,9 @@ export function DraftStrip({ draft, mine, myTurn }: { draft: Draft; mine: string
   return <div className={`dstrip${myTurn ? ' mine' : ''}`} role="status">
     <div className="now"><span className="lab">{myTurn ? 'YOUR PICK' : 'ON THE CLOCK'}</span>
       <span className="no">{pickNo(clock.round, clock.slot)}</span>
-      <span className="who ell">{myTurn ? "YOU'RE ON THE CLOCK" : who}</span></div>
+      <span className="who ell">{myTurn ? "YOU'RE ON THE CLOCK" : who}</span>
+      {draft.autodraft?.includes(clock.owner) ? <span className="autot" title="Autodraft is on for this team">
+        AUTO</span> : null}</div>
     <div className="next">{soon.next.map((p, i) => <span key={p.key}
       className={`ds${i === 0 ? ' cur' : ''}${p.mine ? ' me' : ''}`} title={p.team}>
       {p.no}{p.mine ? ' YOU' : ''}</span>)}
@@ -289,6 +291,17 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     document.title = `● YOUR PICK ${slotNow} · Draft room`;
     return () => { document.title = was; };
   }, [myTurn, slotNow]);
+  const autoOn = !!draft?.autodraft?.includes(actor);
+  const [autoBusy, setAutoBusy] = useState(false);
+  const switchAuto = async () => {
+    if (!native || !draft || autoBusy) return;
+    setAutoBusy(true); setProblem(''); setProblemCode(undefined);
+    try { await setWarRoomAutodraft(native, draft, actor, !autoOn); }
+    catch (cause) {
+      setProblem(`Autodraft was not switched ${autoOn ? 'off' : 'on'}. Try again.`);
+      setProblemCode(errorCodeFor(cause));
+    } finally { setAutoBusy(false); live.reread(); }
+  };
   const strip = draft && clock ? <DraftStrip draft={draft} mine={actor} myTurn={myTurn} /> : null;
   const cardP = cardId ? playerOf(draft, cardId) : undefined;
   const closeCard = useCallback(() => setCardId(undefined), []);
@@ -336,7 +349,8 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     </Panel>}
     <Splitter onDrag={drag(0)} label="Resize the draft clock and the player board" />
     <Panel title="Player board" badge={badge}
-      foot={draft ? `${rows.length} shown · ${draft.available.length} available · ${made?.length ?? 0} taken${
+      foot={draft ? `${rows.length} shown · ${draft.available.length} available · ${
+        made?.length ?? 0} taken${
         !draft.values ? ' · engine values are not ready on this server' : ''}`
         : ''}
       tag={<span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap',
@@ -355,7 +369,15 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     </Panel>
     <Splitter onDrag={drag(1)} label="Resize the player board and your queue" />
     <Panel title="My queue" badge={badge}
-      foot={saving ? 'Saving your queue…' : 'top of the queue is auto-picked when your clock runs out'}>
+      tag={owner && draft && !draft.closed ? <HQAct className={`chip autod${autoOn ? ' on' : ''}`}
+        active={autoOn}
+        disabled={autoBusy} onAction={() => void switchAuto()}
+        title={autoOn ? 'Autodraft is on: your pick is made from this queue as soon as you are on the clock'
+          : 'Turn autodraft on to have your pick made from this queue as soon as you are on the clock'}>
+        {autoBusy ? 'Autodraft…' : autoOn ? '● Autodraft on' : 'Autodraft off'}</HQAct> : undefined}
+      foot={saving ? 'Saving your queue…' : autoOn
+        ? 'autodraft on: your pick is made from the top of this queue the moment you are on the clock'
+        : 'when your clock runs out, the top of this queue is picked for you'}>
       {!owner ? <St>The queue is visible only to this franchise's owner.</St>
         : !queue ? <St>{reading.reading?.queueError ?? 'Reading your queue…'}</St>
           : <div style={{ minHeight: '100%' }} onDragOver={e => { e.preventDefault(); }}

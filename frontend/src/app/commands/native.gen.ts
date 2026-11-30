@@ -1293,7 +1293,8 @@ const schema98 = {
     {Name:"franchise",Optional:true,Schema:schema2},
     {Name:"timer",Optional:true,Schema:schema2},
     {Name:"seconds",Optional:true,Schema:schema7},
-    {Name:"to",Optional:true,Schema:schema2}
+    {Name:"to",Optional:true,Schema:schema2},
+    {Name:"auto",Optional:true,Schema:schema2}
   ],
   Items:null,
 } as const;
@@ -1489,7 +1490,7 @@ const schema110 = {
 const schema111 = {
   Type:"string",
   Enum:[
-    "draft.skip"
+    "draft.autodraft"
   ],
   Format:"",
   Validator:"",
@@ -1501,7 +1502,7 @@ const schema112 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:draft.skip",
+  Validator:"RawCommand.Validate/ValidatePreview:draft.autodraft",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
@@ -1519,7 +1520,7 @@ const schema112 = {
 const schema113 = {
   Type:"string",
   Enum:[
-    "draft.assign"
+    "draft.skip"
   ],
   Format:"",
   Validator:"",
@@ -1531,7 +1532,7 @@ const schema114 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:draft.assign",
+  Validator:"RawCommand.Validate/ValidatePreview:draft.skip",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
@@ -1549,7 +1550,7 @@ const schema114 = {
 const schema115 = {
   Type:"string",
   Enum:[
-    "draft.insert"
+    "draft.assign"
   ],
   Format:"",
   Validator:"",
@@ -1561,7 +1562,7 @@ const schema116 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:draft.insert",
+  Validator:"RawCommand.Validate/ValidatePreview:draft.assign",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
@@ -1579,7 +1580,7 @@ const schema116 = {
 const schema117 = {
   Type:"string",
   Enum:[
-    "draft.change"
+    "draft.insert"
   ],
   Format:"",
   Validator:"",
@@ -1591,7 +1592,7 @@ const schema118 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:draft.change",
+  Validator:"RawCommand.Validate/ValidatePreview:draft.insert",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
@@ -1609,7 +1610,7 @@ const schema118 = {
 const schema119 = {
   Type:"string",
   Enum:[
-    "draft.timer"
+    "draft.change"
   ],
   Format:"",
   Validator:"",
@@ -1621,7 +1622,7 @@ const schema120 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:draft.timer",
+  Validator:"RawCommand.Validate/ValidatePreview:draft.change",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
@@ -1639,7 +1640,7 @@ const schema120 = {
 const schema121 = {
   Type:"string",
   Enum:[
-    "draft.revert"
+    "draft.timer"
   ],
   Format:"",
   Validator:"",
@@ -1651,7 +1652,7 @@ const schema122 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:draft.revert",
+  Validator:"RawCommand.Validate/ValidatePreview:draft.timer",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
@@ -1669,7 +1670,7 @@ const schema122 = {
 const schema123 = {
   Type:"string",
   Enum:[
-    "draft.archive"
+    "draft.revert"
   ],
   Format:"",
   Validator:"",
@@ -1681,7 +1682,7 @@ const schema124 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:draft.archive",
+  Validator:"RawCommand.Validate/ValidatePreview:draft.revert",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
@@ -1699,7 +1700,7 @@ const schema124 = {
 const schema125 = {
   Type:"string",
   Enum:[
-    "draft.startup.open"
+    "draft.archive"
   ],
   Format:"",
   Validator:"",
@@ -1711,7 +1712,7 @@ const schema126 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:draft.startup.open",
+  Validator:"RawCommand.Validate/ValidatePreview:draft.archive",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
@@ -1729,7 +1730,7 @@ const schema126 = {
 const schema127 = {
   Type:"string",
   Enum:[
-    "calendar.window.set"
+    "draft.startup.open"
   ],
   Format:"",
   Validator:"",
@@ -1741,49 +1742,12 @@ const schema128 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"",
-  Nullable:true,
-  Fields:[
-    {Name:"month",Optional:false,Schema:schema7},
-    {Name:"day",Optional:false,Schema:schema7}
-  ],
-  Items:null,
-} as const;
-const schema129 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"",
-  Nullable:true,
-  Fields:[
-    {Name:"id",Optional:false,Schema:schema2},
-    {Name:"start",Optional:true,Schema:schema128},
-    {Name:"end",Optional:true,Schema:schema128},
-    {Name:"opens",Optional:true,Schema:schema33}
-  ],
-  Items:null,
-} as const;
-const schema130 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:[
-    {Name:"window",Optional:true,Schema:schema129}
-  ],
-  Items:null,
-} as const;
-const schema131 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:calendar.window.set",
+  Validator:"RawCommand.Validate/ValidatePreview:draft.startup.open",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema127},
-    {Name:"args",Optional:false,Schema:schema130},
+    {Name:"args",Optional:false,Schema:schema100},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -1793,10 +1757,10 @@ const schema131 = {
   ],
   Items:null,
 } as const;
-const schema132 = {
+const schema129 = {
   Type:"string",
   Enum:[
-    "calendar.window.move"
+    "calendar.window.set"
   ],
   Format:"",
   Validator:"",
@@ -1804,16 +1768,53 @@ const schema132 = {
   Fields:null,
   Items:null,
 } as const;
+const schema130 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"",
+  Nullable:true,
+  Fields:[
+    {Name:"month",Optional:false,Schema:schema7},
+    {Name:"day",Optional:false,Schema:schema7}
+  ],
+  Items:null,
+} as const;
+const schema131 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"",
+  Nullable:true,
+  Fields:[
+    {Name:"id",Optional:false,Schema:schema2},
+    {Name:"start",Optional:true,Schema:schema130},
+    {Name:"end",Optional:true,Schema:schema130},
+    {Name:"opens",Optional:true,Schema:schema33}
+  ],
+  Items:null,
+} as const;
+const schema132 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:[
+    {Name:"window",Optional:true,Schema:schema131}
+  ],
+  Items:null,
+} as const;
 const schema133 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:calendar.window.move",
+  Validator:"RawCommand.Validate/ValidatePreview:calendar.window.set",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema132},
-    {Name:"args",Optional:false,Schema:schema130},
+    {Name:"command",Optional:false,Schema:schema129},
+    {Name:"args",Optional:false,Schema:schema132},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -1826,7 +1827,7 @@ const schema133 = {
 const schema134 = {
   Type:"string",
   Enum:[
-    "calendar.window.remove"
+    "calendar.window.move"
   ],
   Format:"",
   Validator:"",
@@ -1838,12 +1839,12 @@ const schema135 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:calendar.window.remove",
+  Validator:"RawCommand.Validate/ValidatePreview:calendar.window.move",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema134},
-    {Name:"args",Optional:false,Schema:schema130},
+    {Name:"args",Optional:false,Schema:schema132},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -1856,7 +1857,7 @@ const schema135 = {
 const schema136 = {
   Type:"string",
   Enum:[
-    "commish.contract.edit"
+    "calendar.window.remove"
   ],
   Format:"",
   Validator:"",
@@ -1865,53 +1866,15 @@ const schema136 = {
   Items:null,
 } as const;
 const schema137 = {
-  Type:"integer",
-  Enum:null,
-  Format:"",
-  Validator:"",
-  Nullable:true,
-  Fields:null,
-  Items:null,
-} as const;
-const schema138 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"",
-  Nullable:true,
-  Fields:[
-    {Name:"player",Optional:true,Schema:schema2},
-    {Name:"franchise",Optional:true,Schema:schema2},
-    {Name:"years",Optional:true,Schema:schema137},
-    {Name:"salaryCents",Optional:true,Schema:schema137},
-    {Name:"amountCents",Optional:true,Schema:schema137},
-    {Name:"season",Optional:true,Schema:schema7},
-    {Name:"bucket",Optional:true,Schema:schema2},
-    {Name:"until",Optional:true,Schema:schema2}
-  ],
-  Items:null,
-} as const;
-const schema139 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:[
-    {Name:"override",Optional:true,Schema:schema138}
-  ],
-  Items:null,
-} as const;
-const schema140 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.contract.edit",
+  Validator:"RawCommand.Validate/ValidatePreview:calendar.window.remove",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema136},
-    {Name:"args",Optional:false,Schema:schema139},
+    {Name:"args",Optional:false,Schema:schema132},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -1921,10 +1884,10 @@ const schema140 = {
   ],
   Items:null,
 } as const;
-const schema141 = {
+const schema138 = {
   Type:"string",
   Enum:[
-    "commish.cap.adjust"
+    "commish.contract.edit"
   ],
   Format:"",
   Validator:"",
@@ -1932,16 +1895,54 @@ const schema141 = {
   Fields:null,
   Items:null,
 } as const;
+const schema139 = {
+  Type:"integer",
+  Enum:null,
+  Format:"",
+  Validator:"",
+  Nullable:true,
+  Fields:null,
+  Items:null,
+} as const;
+const schema140 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"",
+  Nullable:true,
+  Fields:[
+    {Name:"player",Optional:true,Schema:schema2},
+    {Name:"franchise",Optional:true,Schema:schema2},
+    {Name:"years",Optional:true,Schema:schema139},
+    {Name:"salaryCents",Optional:true,Schema:schema139},
+    {Name:"amountCents",Optional:true,Schema:schema139},
+    {Name:"season",Optional:true,Schema:schema7},
+    {Name:"bucket",Optional:true,Schema:schema2},
+    {Name:"until",Optional:true,Schema:schema2}
+  ],
+  Items:null,
+} as const;
+const schema141 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:[
+    {Name:"override",Optional:true,Schema:schema140}
+  ],
+  Items:null,
+} as const;
 const schema142 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.cap.adjust",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.contract.edit",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema141},
-    {Name:"args",Optional:false,Schema:schema139},
+    {Name:"command",Optional:false,Schema:schema138},
+    {Name:"args",Optional:false,Schema:schema141},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -1954,7 +1955,7 @@ const schema142 = {
 const schema143 = {
   Type:"string",
   Enum:[
-    "commish.cap.relief"
+    "commish.cap.adjust"
   ],
   Format:"",
   Validator:"",
@@ -1966,12 +1967,12 @@ const schema144 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.cap.relief",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.cap.adjust",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema143},
-    {Name:"args",Optional:false,Schema:schema139},
+    {Name:"args",Optional:false,Schema:schema141},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -1984,7 +1985,7 @@ const schema144 = {
 const schema145 = {
   Type:"string",
   Enum:[
-    "commish.reserve.exception"
+    "commish.cap.relief"
   ],
   Format:"",
   Validator:"",
@@ -1996,12 +1997,12 @@ const schema146 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.reserve.exception",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.cap.relief",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema145},
-    {Name:"args",Optional:false,Schema:schema139},
+    {Name:"args",Optional:false,Schema:schema141},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2014,7 +2015,7 @@ const schema146 = {
 const schema147 = {
   Type:"string",
   Enum:[
-    "schedule.generate"
+    "commish.reserve.exception"
   ],
   Format:"",
   Validator:"",
@@ -2023,6 +2024,36 @@ const schema147 = {
   Items:null,
 } as const;
 const schema148 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.reserve.exception",
+  Nullable:false,
+  Fields:[
+    {Name:"league",Optional:false,Schema:schema2},
+    {Name:"command",Optional:false,Schema:schema147},
+    {Name:"args",Optional:false,Schema:schema141},
+    {Name:"reason",Optional:false,Schema:schema2},
+    {Name:"expected",Optional:false,Schema:schema7},
+    {Name:"request",Optional:false,Schema:schema2},
+    {Name:"effective",Optional:false,Schema:schema2},
+    {Name:"visibility",Optional:false,Schema:schema2},
+    {Name:"gravity",Optional:true,Schema:schema2}
+  ],
+  Items:null,
+} as const;
+const schema149 = {
+  Type:"string",
+  Enum:[
+    "schedule.generate"
+  ],
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:null,
+  Items:null,
+} as const;
+const schema150 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2036,16 +2067,16 @@ const schema148 = {
   ],
   Items:null,
 } as const;
-const schema149 = {
+const schema151 = {
   Type:"array",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:null,
-  Items:schema148,
+  Items:schema150,
 } as const;
-const schema150 = {
+const schema152 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2054,11 +2085,11 @@ const schema150 = {
   Fields:[
     {Name:"season",Optional:false,Schema:schema7},
     {Name:"cutoverWeek",Optional:false,Schema:schema7},
-    {Name:"teams",Optional:false,Schema:schema149}
+    {Name:"teams",Optional:false,Schema:schema151}
   ],
   Items:null,
 } as const;
-const schema151 = {
+const schema153 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2068,28 +2099,6 @@ const schema151 = {
     {Name:"id",Optional:false,Schema:schema2},
     {Name:"home",Optional:false,Schema:schema2},
     {Name:"away",Optional:false,Schema:schema2}
-  ],
-  Items:null,
-} as const;
-const schema152 = {
-  Type:"array",
-  Enum:null,
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:null,
-  Items:schema151,
-} as const;
-const schema153 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:[
-    {Name:"week",Optional:false,Schema:schema7},
-    {Name:"games",Optional:false,Schema:schema152},
-    {Name:"bye",Optional:true,Schema:schema2}
   ],
   Items:null,
 } as const;
@@ -2107,30 +2116,52 @@ const schema155 = {
   Enum:null,
   Format:"",
   Validator:"",
-  Nullable:true,
+  Nullable:false,
   Fields:[
-    {Name:"recorded",Optional:true,Schema:schema150},
-    {Name:"fixtures",Optional:true,Schema:schema154},
-    {Name:"weeks",Optional:true,Schema:schema7},
-    {Name:"pattern",Optional:true,Schema:schema2},
-    {Name:"week",Optional:true,Schema:schema7},
-    {Name:"games",Optional:true,Schema:schema152},
-    {Name:"published",Optional:true,Schema:schema28}
+    {Name:"week",Optional:false,Schema:schema7},
+    {Name:"games",Optional:false,Schema:schema154},
+    {Name:"bye",Optional:true,Schema:schema2}
   ],
   Items:null,
 } as const;
 const schema156 = {
+  Type:"array",
+  Enum:null,
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:null,
+  Items:schema155,
+} as const;
+const schema157 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"",
+  Nullable:true,
+  Fields:[
+    {Name:"recorded",Optional:true,Schema:schema152},
+    {Name:"fixtures",Optional:true,Schema:schema156},
+    {Name:"weeks",Optional:true,Schema:schema7},
+    {Name:"pattern",Optional:true,Schema:schema2},
+    {Name:"week",Optional:true,Schema:schema7},
+    {Name:"games",Optional:true,Schema:schema154},
+    {Name:"published",Optional:true,Schema:schema28}
+  ],
+  Items:null,
+} as const;
+const schema158 = {
   Type:"object",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:[
-    {Name:"schedule",Optional:true,Schema:schema155}
+    {Name:"schedule",Optional:true,Schema:schema157}
   ],
   Items:null,
 } as const;
-const schema157 = {
+const schema159 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2138,38 +2169,8 @@ const schema157 = {
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema147},
-    {Name:"args",Optional:false,Schema:schema156},
-    {Name:"reason",Optional:false,Schema:schema2},
-    {Name:"expected",Optional:false,Schema:schema7},
-    {Name:"request",Optional:false,Schema:schema2},
-    {Name:"effective",Optional:false,Schema:schema2},
-    {Name:"visibility",Optional:false,Schema:schema2},
-    {Name:"gravity",Optional:true,Schema:schema2}
-  ],
-  Items:null,
-} as const;
-const schema158 = {
-  Type:"string",
-  Enum:[
-    "schedule.edit"
-  ],
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:null,
-  Items:null,
-} as const;
-const schema159 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:schedule.edit",
-  Nullable:false,
-  Fields:[
-    {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema158},
-    {Name:"args",Optional:false,Schema:schema156},
+    {Name:"command",Optional:false,Schema:schema149},
+    {Name:"args",Optional:false,Schema:schema158},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2182,7 +2183,7 @@ const schema159 = {
 const schema160 = {
   Type:"string",
   Enum:[
-    "schedule.publish"
+    "schedule.edit"
   ],
   Format:"",
   Validator:"",
@@ -2194,12 +2195,12 @@ const schema161 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:schedule.publish",
+  Validator:"RawCommand.Validate/ValidatePreview:schedule.edit",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema160},
-    {Name:"args",Optional:false,Schema:schema156},
+    {Name:"args",Optional:false,Schema:schema158},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2212,7 +2213,7 @@ const schema161 = {
 const schema162 = {
   Type:"string",
   Enum:[
-    "bracket.build"
+    "schedule.publish"
   ],
   Format:"",
   Validator:"",
@@ -2221,6 +2222,36 @@ const schema162 = {
   Items:null,
 } as const;
 const schema163 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"RawCommand.Validate/ValidatePreview:schedule.publish",
+  Nullable:false,
+  Fields:[
+    {Name:"league",Optional:false,Schema:schema2},
+    {Name:"command",Optional:false,Schema:schema162},
+    {Name:"args",Optional:false,Schema:schema158},
+    {Name:"reason",Optional:false,Schema:schema2},
+    {Name:"expected",Optional:false,Schema:schema7},
+    {Name:"request",Optional:false,Schema:schema2},
+    {Name:"effective",Optional:false,Schema:schema2},
+    {Name:"visibility",Optional:false,Schema:schema2},
+    {Name:"gravity",Optional:true,Schema:schema2}
+  ],
+  Items:null,
+} as const;
+const schema164 = {
+  Type:"string",
+  Enum:[
+    "bracket.build"
+  ],
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:null,
+  Items:null,
+} as const;
+const schema165 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2236,16 +2267,16 @@ const schema163 = {
   ],
   Items:null,
 } as const;
-const schema164 = {
+const schema166 = {
   Type:"array",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:null,
-  Items:schema163,
+  Items:schema165,
 } as const;
-const schema165 = {
+const schema167 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2260,22 +2291,22 @@ const schema165 = {
     {Name:"game",Optional:true,Schema:schema2},
     {Name:"team",Optional:true,Schema:schema2},
     {Name:"name",Optional:true,Schema:schema2},
-    {Name:"shape",Optional:true,Schema:schema164}
+    {Name:"shape",Optional:true,Schema:schema166}
   ],
   Items:null,
 } as const;
-const schema166 = {
+const schema168 = {
   Type:"object",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:[
-    {Name:"bracket",Optional:true,Schema:schema165}
+    {Name:"bracket",Optional:true,Schema:schema167}
   ],
   Items:null,
 } as const;
-const schema167 = {
+const schema169 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2283,38 +2314,8 @@ const schema167 = {
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema162},
-    {Name:"args",Optional:false,Schema:schema166},
-    {Name:"reason",Optional:false,Schema:schema2},
-    {Name:"expected",Optional:false,Schema:schema7},
-    {Name:"request",Optional:false,Schema:schema2},
-    {Name:"effective",Optional:false,Schema:schema2},
-    {Name:"visibility",Optional:false,Schema:schema2},
-    {Name:"gravity",Optional:true,Schema:schema2}
-  ],
-  Items:null,
-} as const;
-const schema168 = {
-  Type:"string",
-  Enum:[
-    "bracket.edit"
-  ],
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:null,
-  Items:null,
-} as const;
-const schema169 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:bracket.edit",
-  Nullable:false,
-  Fields:[
-    {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema168},
-    {Name:"args",Optional:false,Schema:schema166},
+    {Name:"command",Optional:false,Schema:schema164},
+    {Name:"args",Optional:false,Schema:schema168},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2327,7 +2328,7 @@ const schema169 = {
 const schema170 = {
   Type:"string",
   Enum:[
-    "bracket.seed"
+    "bracket.edit"
   ],
   Format:"",
   Validator:"",
@@ -2339,12 +2340,12 @@ const schema171 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:bracket.seed",
+  Validator:"RawCommand.Validate/ValidatePreview:bracket.edit",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema170},
-    {Name:"args",Optional:false,Schema:schema166},
+    {Name:"args",Optional:false,Schema:schema168},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2357,7 +2358,7 @@ const schema171 = {
 const schema172 = {
   Type:"string",
   Enum:[
-    "bracket.preset.save"
+    "bracket.seed"
   ],
   Format:"",
   Validator:"",
@@ -2369,12 +2370,12 @@ const schema173 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:bracket.preset.save",
+  Validator:"RawCommand.Validate/ValidatePreview:bracket.seed",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema172},
-    {Name:"args",Optional:false,Schema:schema166},
+    {Name:"args",Optional:false,Schema:schema168},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2387,7 +2388,7 @@ const schema173 = {
 const schema174 = {
   Type:"string",
   Enum:[
-    "bracket.advance"
+    "bracket.preset.save"
   ],
   Format:"",
   Validator:"",
@@ -2399,12 +2400,12 @@ const schema175 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:bracket.advance",
+  Validator:"RawCommand.Validate/ValidatePreview:bracket.preset.save",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema174},
-    {Name:"args",Optional:false,Schema:schema166},
+    {Name:"args",Optional:false,Schema:schema168},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2417,7 +2418,7 @@ const schema175 = {
 const schema176 = {
   Type:"string",
   Enum:[
-    "commish.standings.record.adjust"
+    "bracket.advance"
   ],
   Format:"",
   Validator:"",
@@ -2426,6 +2427,36 @@ const schema176 = {
   Items:null,
 } as const;
 const schema177 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"RawCommand.Validate/ValidatePreview:bracket.advance",
+  Nullable:false,
+  Fields:[
+    {Name:"league",Optional:false,Schema:schema2},
+    {Name:"command",Optional:false,Schema:schema176},
+    {Name:"args",Optional:false,Schema:schema168},
+    {Name:"reason",Optional:false,Schema:schema2},
+    {Name:"expected",Optional:false,Schema:schema7},
+    {Name:"request",Optional:false,Schema:schema2},
+    {Name:"effective",Optional:false,Schema:schema2},
+    {Name:"visibility",Optional:false,Schema:schema2},
+    {Name:"gravity",Optional:true,Schema:schema2}
+  ],
+  Items:null,
+} as const;
+const schema178 = {
+  Type:"string",
+  Enum:[
+    "commish.standings.record.adjust"
+  ],
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:null,
+  Items:null,
+} as const;
+const schema179 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2441,18 +2472,18 @@ const schema177 = {
   ],
   Items:null,
 } as const;
-const schema178 = {
+const schema180 = {
   Type:"object",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:[
-    {Name:"standings",Optional:true,Schema:schema177}
+    {Name:"standings",Optional:true,Schema:schema179}
   ],
   Items:null,
 } as const;
-const schema179 = {
+const schema181 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2460,38 +2491,8 @@ const schema179 = {
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema176},
-    {Name:"args",Optional:false,Schema:schema178},
-    {Name:"reason",Optional:false,Schema:schema2},
-    {Name:"expected",Optional:false,Schema:schema7},
-    {Name:"request",Optional:false,Schema:schema2},
-    {Name:"effective",Optional:false,Schema:schema2},
-    {Name:"visibility",Optional:false,Schema:schema2},
-    {Name:"gravity",Optional:true,Schema:schema2}
-  ],
-  Items:null,
-} as const;
-const schema180 = {
-  Type:"string",
-  Enum:[
-    "commish.standings.override"
-  ],
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:null,
-  Items:null,
-} as const;
-const schema181 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.standings.override",
-  Nullable:false,
-  Fields:[
-    {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema180},
-    {Name:"args",Optional:false,Schema:schema178},
+    {Name:"command",Optional:false,Schema:schema178},
+    {Name:"args",Optional:false,Schema:schema180},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2504,7 +2505,7 @@ const schema181 = {
 const schema182 = {
   Type:"string",
   Enum:[
-    "commish.standings.override.clear"
+    "commish.standings.override"
   ],
   Format:"",
   Validator:"",
@@ -2516,12 +2517,12 @@ const schema183 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.standings.override.clear",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.standings.override",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema182},
-    {Name:"args",Optional:false,Schema:schema178},
+    {Name:"args",Optional:false,Schema:schema180},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2534,7 +2535,7 @@ const schema183 = {
 const schema184 = {
   Type:"string",
   Enum:[
-    "commish.stat.queue.approve"
+    "commish.standings.override.clear"
   ],
   Format:"",
   Validator:"",
@@ -2543,6 +2544,36 @@ const schema184 = {
   Items:null,
 } as const;
 const schema185 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.standings.override.clear",
+  Nullable:false,
+  Fields:[
+    {Name:"league",Optional:false,Schema:schema2},
+    {Name:"command",Optional:false,Schema:schema184},
+    {Name:"args",Optional:false,Schema:schema180},
+    {Name:"reason",Optional:false,Schema:schema2},
+    {Name:"expected",Optional:false,Schema:schema7},
+    {Name:"request",Optional:false,Schema:schema2},
+    {Name:"effective",Optional:false,Schema:schema2},
+    {Name:"visibility",Optional:false,Schema:schema2},
+    {Name:"gravity",Optional:true,Schema:schema2}
+  ],
+  Items:null,
+} as const;
+const schema186 = {
+  Type:"string",
+  Enum:[
+    "commish.stat.queue.approve"
+  ],
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:null,
+  Items:null,
+} as const;
+const schema187 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2555,23 +2586,23 @@ const schema185 = {
     {Name:"season",Optional:true,Schema:schema7},
     {Name:"week",Optional:true,Schema:schema7},
     {Name:"stat",Optional:true,Schema:schema2},
-    {Name:"value",Optional:true,Schema:schema137},
+    {Name:"value",Optional:true,Schema:schema139},
     {Name:"source",Optional:true,Schema:schema2}
   ],
   Items:null,
 } as const;
-const schema186 = {
+const schema188 = {
   Type:"object",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:[
-    {Name:"stat",Optional:true,Schema:schema185}
+    {Name:"stat",Optional:true,Schema:schema187}
   ],
   Items:null,
 } as const;
-const schema187 = {
+const schema189 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2579,38 +2610,8 @@ const schema187 = {
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema184},
-    {Name:"args",Optional:false,Schema:schema186},
-    {Name:"reason",Optional:false,Schema:schema2},
-    {Name:"expected",Optional:false,Schema:schema7},
-    {Name:"request",Optional:false,Schema:schema2},
-    {Name:"effective",Optional:false,Schema:schema2},
-    {Name:"visibility",Optional:false,Schema:schema2},
-    {Name:"gravity",Optional:true,Schema:schema2}
-  ],
-  Items:null,
-} as const;
-const schema188 = {
-  Type:"string",
-  Enum:[
-    "commish.stat.queue.reject"
-  ],
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:null,
-  Items:null,
-} as const;
-const schema189 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.stat.queue.reject",
-  Nullable:false,
-  Fields:[
-    {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema188},
-    {Name:"args",Optional:false,Schema:schema186},
+    {Name:"command",Optional:false,Schema:schema186},
+    {Name:"args",Optional:false,Schema:schema188},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2623,7 +2624,7 @@ const schema189 = {
 const schema190 = {
   Type:"string",
   Enum:[
-    "commish.stat.correct"
+    "commish.stat.queue.reject"
   ],
   Format:"",
   Validator:"",
@@ -2635,12 +2636,12 @@ const schema191 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.stat.correct",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.stat.queue.reject",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema190},
-    {Name:"args",Optional:false,Schema:schema186},
+    {Name:"args",Optional:false,Schema:schema188},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2653,7 +2654,7 @@ const schema191 = {
 const schema192 = {
   Type:"string",
   Enum:[
-    "commish.player.position"
+    "commish.stat.correct"
   ],
   Format:"",
   Validator:"",
@@ -2665,39 +2666,12 @@ const schema193 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"",
-  Nullable:true,
-  Fields:[
-    {Name:"player",Optional:true,Schema:schema2},
-    {Name:"position",Optional:true,Schema:schema2},
-    {Name:"franchise",Optional:true,Schema:schema2},
-    {Name:"season",Optional:true,Schema:schema7},
-    {Name:"week",Optional:true,Schema:schema7},
-    {Name:"delta",Optional:true,Schema:schema137}
-  ],
-  Items:null,
-} as const;
-const schema194 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:[
-    {Name:"score",Optional:true,Schema:schema193}
-  ],
-  Items:null,
-} as const;
-const schema195 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.player.position",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.stat.correct",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema192},
-    {Name:"args",Optional:false,Schema:schema194},
+    {Name:"args",Optional:false,Schema:schema188},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2707,10 +2681,10 @@ const schema195 = {
   ],
   Items:null,
 } as const;
-const schema196 = {
+const schema194 = {
   Type:"string",
   Enum:[
-    "commish.player.position.clear"
+    "commish.player.position"
   ],
   Format:"",
   Validator:"",
@@ -2718,16 +2692,43 @@ const schema196 = {
   Fields:null,
   Items:null,
 } as const;
+const schema195 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"",
+  Nullable:true,
+  Fields:[
+    {Name:"player",Optional:true,Schema:schema2},
+    {Name:"position",Optional:true,Schema:schema2},
+    {Name:"franchise",Optional:true,Schema:schema2},
+    {Name:"season",Optional:true,Schema:schema7},
+    {Name:"week",Optional:true,Schema:schema7},
+    {Name:"delta",Optional:true,Schema:schema139}
+  ],
+  Items:null,
+} as const;
+const schema196 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:[
+    {Name:"score",Optional:true,Schema:schema195}
+  ],
+  Items:null,
+} as const;
 const schema197 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.player.position.clear",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.player.position",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema196},
-    {Name:"args",Optional:false,Schema:schema194},
+    {Name:"command",Optional:false,Schema:schema194},
+    {Name:"args",Optional:false,Schema:schema196},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2740,7 +2741,7 @@ const schema197 = {
 const schema198 = {
   Type:"string",
   Enum:[
-    "commish.score.player"
+    "commish.player.position.clear"
   ],
   Format:"",
   Validator:"",
@@ -2752,12 +2753,12 @@ const schema199 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.score.player",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.player.position.clear",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema198},
-    {Name:"args",Optional:false,Schema:schema194},
+    {Name:"args",Optional:false,Schema:schema196},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2770,7 +2771,7 @@ const schema199 = {
 const schema200 = {
   Type:"string",
   Enum:[
-    "commish.score.franchise"
+    "commish.score.player"
   ],
   Format:"",
   Validator:"",
@@ -2782,12 +2783,12 @@ const schema201 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.score.franchise",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.score.player",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema200},
-    {Name:"args",Optional:false,Schema:schema194},
+    {Name:"args",Optional:false,Schema:schema196},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2800,7 +2801,7 @@ const schema201 = {
 const schema202 = {
   Type:"string",
   Enum:[
-    "commish.lineup.set"
+    "commish.score.franchise"
   ],
   Format:"",
   Validator:"",
@@ -2809,6 +2810,36 @@ const schema202 = {
   Items:null,
 } as const;
 const schema203 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.score.franchise",
+  Nullable:false,
+  Fields:[
+    {Name:"league",Optional:false,Schema:schema2},
+    {Name:"command",Optional:false,Schema:schema202},
+    {Name:"args",Optional:false,Schema:schema196},
+    {Name:"reason",Optional:false,Schema:schema2},
+    {Name:"expected",Optional:false,Schema:schema7},
+    {Name:"request",Optional:false,Schema:schema2},
+    {Name:"effective",Optional:false,Schema:schema2},
+    {Name:"visibility",Optional:false,Schema:schema2},
+    {Name:"gravity",Optional:true,Schema:schema2}
+  ],
+  Items:null,
+} as const;
+const schema204 = {
+  Type:"string",
+  Enum:[
+    "commish.lineup.set"
+  ],
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:null,
+  Items:null,
+} as const;
+const schema205 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2822,18 +2853,18 @@ const schema203 = {
   ],
   Items:null,
 } as const;
-const schema204 = {
+const schema206 = {
   Type:"object",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:[
-    {Name:"lineup",Optional:true,Schema:schema203}
+    {Name:"lineup",Optional:true,Schema:schema205}
   ],
   Items:null,
 } as const;
-const schema205 = {
+const schema207 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2841,38 +2872,8 @@ const schema205 = {
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema202},
-    {Name:"args",Optional:false,Schema:schema204},
-    {Name:"reason",Optional:false,Schema:schema2},
-    {Name:"expected",Optional:false,Schema:schema7},
-    {Name:"request",Optional:false,Schema:schema2},
-    {Name:"effective",Optional:false,Schema:schema2},
-    {Name:"visibility",Optional:false,Schema:schema2},
-    {Name:"gravity",Optional:true,Schema:schema2}
-  ],
-  Items:null,
-} as const;
-const schema206 = {
-  Type:"string",
-  Enum:[
-    "commish.lineup.correct"
-  ],
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:null,
-  Items:null,
-} as const;
-const schema207 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.lineup.correct",
-  Nullable:false,
-  Fields:[
-    {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema206},
-    {Name:"args",Optional:false,Schema:schema204},
+    {Name:"command",Optional:false,Schema:schema204},
+    {Name:"args",Optional:false,Schema:schema206},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2885,7 +2886,7 @@ const schema207 = {
 const schema208 = {
   Type:"string",
   Enum:[
-    "title.set"
+    "commish.lineup.correct"
   ],
   Format:"",
   Validator:"",
@@ -2897,35 +2898,12 @@ const schema209 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"",
-  Nullable:true,
-  Fields:[
-    {Name:"season",Optional:false,Schema:schema7},
-    {Name:"label",Optional:true,Schema:schema2}
-  ],
-  Items:null,
-} as const;
-const schema210 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:[
-    {Name:"title",Optional:true,Schema:schema209}
-  ],
-  Items:null,
-} as const;
-const schema211 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:title.set",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.lineup.correct",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema208},
-    {Name:"args",Optional:false,Schema:schema210},
+    {Name:"args",Optional:false,Schema:schema206},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2935,7 +2913,60 @@ const schema211 = {
   ],
   Items:null,
 } as const;
+const schema210 = {
+  Type:"string",
+  Enum:[
+    "title.set"
+  ],
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:null,
+  Items:null,
+} as const;
+const schema211 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"",
+  Nullable:true,
+  Fields:[
+    {Name:"season",Optional:false,Schema:schema7},
+    {Name:"label",Optional:true,Schema:schema2}
+  ],
+  Items:null,
+} as const;
 const schema212 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:[
+    {Name:"title",Optional:true,Schema:schema211}
+  ],
+  Items:null,
+} as const;
+const schema213 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"RawCommand.Validate/ValidatePreview:title.set",
+  Nullable:false,
+  Fields:[
+    {Name:"league",Optional:false,Schema:schema2},
+    {Name:"command",Optional:false,Schema:schema210},
+    {Name:"args",Optional:false,Schema:schema212},
+    {Name:"reason",Optional:false,Schema:schema2},
+    {Name:"expected",Optional:false,Schema:schema7},
+    {Name:"request",Optional:false,Schema:schema2},
+    {Name:"effective",Optional:false,Schema:schema2},
+    {Name:"visibility",Optional:false,Schema:schema2},
+    {Name:"gravity",Optional:true,Schema:schema2}
+  ],
+  Items:null,
+} as const;
+const schema214 = {
   Type:"string",
   Enum:[
     "history.link"
@@ -2946,7 +2977,7 @@ const schema212 = {
   Fields:null,
   Items:null,
 } as const;
-const schema213 = {
+const schema215 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2958,18 +2989,18 @@ const schema213 = {
   ],
   Items:null,
 } as const;
-const schema214 = {
+const schema216 = {
   Type:"object",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:[
-    {Name:"link",Optional:true,Schema:schema213}
+    {Name:"link",Optional:true,Schema:schema215}
   ],
   Items:null,
 } as const;
-const schema215 = {
+const schema217 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -2977,8 +3008,8 @@ const schema215 = {
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema212},
-    {Name:"args",Optional:false,Schema:schema214},
+    {Name:"command",Optional:false,Schema:schema214},
+    {Name:"args",Optional:false,Schema:schema216},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -2988,7 +3019,7 @@ const schema215 = {
   ],
   Items:null,
 } as const;
-const schema216 = {
+const schema218 = {
   Type:"string",
   Enum:[
     "commish.notice.publish"
@@ -2999,7 +3030,7 @@ const schema216 = {
   Fields:null,
   Items:null,
 } as const;
-const schema217 = {
+const schema219 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -3011,18 +3042,18 @@ const schema217 = {
   ],
   Items:null,
 } as const;
-const schema218 = {
+const schema220 = {
   Type:"object",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:[
-    {Name:"note",Optional:true,Schema:schema217}
+    {Name:"note",Optional:true,Schema:schema219}
   ],
   Items:null,
 } as const;
-const schema219 = {
+const schema221 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -3030,38 +3061,8 @@ const schema219 = {
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema216},
-    {Name:"args",Optional:false,Schema:schema218},
-    {Name:"reason",Optional:false,Schema:schema2},
-    {Name:"expected",Optional:false,Schema:schema7},
-    {Name:"request",Optional:false,Schema:schema2},
-    {Name:"effective",Optional:false,Schema:schema2},
-    {Name:"visibility",Optional:false,Schema:schema2},
-    {Name:"gravity",Optional:true,Schema:schema2}
-  ],
-  Items:null,
-} as const;
-const schema220 = {
-  Type:"string",
-  Enum:[
-    "commish.whatsnew.post"
-  ],
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:null,
-  Items:null,
-} as const;
-const schema221 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.whatsnew.post",
-  Nullable:false,
-  Fields:[
-    {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema220},
-    {Name:"args",Optional:false,Schema:schema218},
+    {Name:"command",Optional:false,Schema:schema218},
+    {Name:"args",Optional:false,Schema:schema220},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3074,7 +3075,7 @@ const schema221 = {
 const schema222 = {
   Type:"string",
   Enum:[
-    "trade.offer"
+    "commish.whatsnew.post"
   ],
   Format:"",
   Validator:"",
@@ -3083,6 +3084,36 @@ const schema222 = {
   Items:null,
 } as const;
 const schema223 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.whatsnew.post",
+  Nullable:false,
+  Fields:[
+    {Name:"league",Optional:false,Schema:schema2},
+    {Name:"command",Optional:false,Schema:schema222},
+    {Name:"args",Optional:false,Schema:schema220},
+    {Name:"reason",Optional:false,Schema:schema2},
+    {Name:"expected",Optional:false,Schema:schema7},
+    {Name:"request",Optional:false,Schema:schema2},
+    {Name:"effective",Optional:false,Schema:schema2},
+    {Name:"visibility",Optional:false,Schema:schema2},
+    {Name:"gravity",Optional:true,Schema:schema2}
+  ],
+  Items:null,
+} as const;
+const schema224 = {
+  Type:"string",
+  Enum:[
+    "trade.offer"
+  ],
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:null,
+  Items:null,
+} as const;
+const schema225 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -3098,16 +3129,16 @@ const schema223 = {
   ],
   Items:null,
 } as const;
-const schema224 = {
+const schema226 = {
   Type:"array",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:null,
-  Items:schema223,
+  Items:schema225,
 } as const;
-const schema225 = {
+const schema227 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -3117,23 +3148,23 @@ const schema225 = {
     {Name:"id",Optional:true,Schema:schema2},
     {Name:"franchise",Optional:true,Schema:schema2},
     {Name:"parties",Optional:true,Schema:schema33},
-    {Name:"assets",Optional:true,Schema:schema224},
+    {Name:"assets",Optional:true,Schema:schema226},
     {Name:"decision",Optional:true,Schema:schema2}
   ],
   Items:null,
 } as const;
-const schema226 = {
+const schema228 = {
   Type:"object",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:[
-    {Name:"trade",Optional:true,Schema:schema225}
+    {Name:"trade",Optional:true,Schema:schema227}
   ],
   Items:null,
 } as const;
-const schema227 = {
+const schema229 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -3141,8 +3172,8 @@ const schema227 = {
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema222},
-    {Name:"args",Optional:false,Schema:schema226},
+    {Name:"command",Optional:false,Schema:schema224},
+    {Name:"args",Optional:false,Schema:schema228},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3152,7 +3183,7 @@ const schema227 = {
   ],
   Items:null,
 } as const;
-const schema228 = {
+const schema230 = {
   Type:"string",
   Enum:[
     "contract.decision.set"
@@ -3163,7 +3194,7 @@ const schema228 = {
   Fields:null,
   Items:null,
 } as const;
-const schema229 = {
+const schema231 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -3180,18 +3211,18 @@ const schema229 = {
   ],
   Items:null,
 } as const;
-const schema230 = {
+const schema232 = {
   Type:"object",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:[
-    {Name:"contractDecision",Optional:true,Schema:schema229}
+    {Name:"contractDecision",Optional:true,Schema:schema231}
   ],
   Items:null,
 } as const;
-const schema231 = {
+const schema233 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -3199,38 +3230,8 @@ const schema231 = {
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema228},
-    {Name:"args",Optional:false,Schema:schema230},
-    {Name:"reason",Optional:false,Schema:schema2},
-    {Name:"expected",Optional:false,Schema:schema7},
-    {Name:"request",Optional:false,Schema:schema2},
-    {Name:"effective",Optional:false,Schema:schema2},
-    {Name:"visibility",Optional:false,Schema:schema2},
-    {Name:"gravity",Optional:true,Schema:schema2}
-  ],
-  Items:null,
-} as const;
-const schema232 = {
-  Type:"string",
-  Enum:[
-    "trade.accept"
-  ],
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:null,
-  Items:null,
-} as const;
-const schema233 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:trade.accept",
-  Nullable:false,
-  Fields:[
-    {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema232},
-    {Name:"args",Optional:false,Schema:schema226},
+    {Name:"command",Optional:false,Schema:schema230},
+    {Name:"args",Optional:false,Schema:schema232},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3243,7 +3244,7 @@ const schema233 = {
 const schema234 = {
   Type:"string",
   Enum:[
-    "trade.decline"
+    "trade.accept"
   ],
   Format:"",
   Validator:"",
@@ -3255,12 +3256,12 @@ const schema235 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:trade.decline",
+  Validator:"RawCommand.Validate/ValidatePreview:trade.accept",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema234},
-    {Name:"args",Optional:false,Schema:schema226},
+    {Name:"args",Optional:false,Schema:schema228},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3273,7 +3274,7 @@ const schema235 = {
 const schema236 = {
   Type:"string",
   Enum:[
-    "trade.withdraw"
+    "trade.decline"
   ],
   Format:"",
   Validator:"",
@@ -3285,12 +3286,12 @@ const schema237 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:trade.withdraw",
+  Validator:"RawCommand.Validate/ValidatePreview:trade.decline",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema236},
-    {Name:"args",Optional:false,Schema:schema226},
+    {Name:"args",Optional:false,Schema:schema228},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3303,7 +3304,7 @@ const schema237 = {
 const schema238 = {
   Type:"string",
   Enum:[
-    "trade.review"
+    "trade.withdraw"
   ],
   Format:"",
   Validator:"",
@@ -3315,12 +3316,12 @@ const schema239 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:trade.review",
+  Validator:"RawCommand.Validate/ValidatePreview:trade.withdraw",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema238},
-    {Name:"args",Optional:false,Schema:schema226},
+    {Name:"args",Optional:false,Schema:schema228},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3333,7 +3334,7 @@ const schema239 = {
 const schema240 = {
   Type:"string",
   Enum:[
-    "trade.hold"
+    "trade.review"
   ],
   Format:"",
   Validator:"",
@@ -3345,12 +3346,12 @@ const schema241 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:trade.hold",
+  Validator:"RawCommand.Validate/ValidatePreview:trade.review",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema240},
-    {Name:"args",Optional:false,Schema:schema226},
+    {Name:"args",Optional:false,Schema:schema228},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3363,7 +3364,7 @@ const schema241 = {
 const schema242 = {
   Type:"string",
   Enum:[
-    "trade.recuse"
+    "trade.hold"
   ],
   Format:"",
   Validator:"",
@@ -3375,12 +3376,12 @@ const schema243 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:trade.recuse",
+  Validator:"RawCommand.Validate/ValidatePreview:trade.hold",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema242},
-    {Name:"args",Optional:false,Schema:schema226},
+    {Name:"args",Optional:false,Schema:schema228},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3393,7 +3394,7 @@ const schema243 = {
 const schema244 = {
   Type:"string",
   Enum:[
-    "trade.appeal"
+    "trade.recuse"
   ],
   Format:"",
   Validator:"",
@@ -3405,12 +3406,12 @@ const schema245 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:trade.appeal",
+  Validator:"RawCommand.Validate/ValidatePreview:trade.recuse",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema244},
-    {Name:"args",Optional:false,Schema:schema226},
+    {Name:"args",Optional:false,Schema:schema228},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3423,7 +3424,7 @@ const schema245 = {
 const schema246 = {
   Type:"string",
   Enum:[
-    "trade.appeal.rule"
+    "trade.appeal"
   ],
   Format:"",
   Validator:"",
@@ -3435,12 +3436,12 @@ const schema247 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:trade.appeal.rule",
+  Validator:"RawCommand.Validate/ValidatePreview:trade.appeal",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema246},
-    {Name:"args",Optional:false,Schema:schema226},
+    {Name:"args",Optional:false,Schema:schema228},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3453,7 +3454,7 @@ const schema247 = {
 const schema248 = {
   Type:"string",
   Enum:[
-    "trade.override"
+    "trade.appeal.rule"
   ],
   Format:"",
   Validator:"",
@@ -3465,12 +3466,12 @@ const schema249 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:trade.override",
+  Validator:"RawCommand.Validate/ValidatePreview:trade.appeal.rule",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema248},
-    {Name:"args",Optional:false,Schema:schema226},
+    {Name:"args",Optional:false,Schema:schema228},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3483,7 +3484,7 @@ const schema249 = {
 const schema250 = {
   Type:"string",
   Enum:[
-    "roster.reserve"
+    "trade.override"
   ],
   Format:"",
   Validator:"",
@@ -3492,6 +3493,36 @@ const schema250 = {
   Items:null,
 } as const;
 const schema251 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"RawCommand.Validate/ValidatePreview:trade.override",
+  Nullable:false,
+  Fields:[
+    {Name:"league",Optional:false,Schema:schema2},
+    {Name:"command",Optional:false,Schema:schema250},
+    {Name:"args",Optional:false,Schema:schema228},
+    {Name:"reason",Optional:false,Schema:schema2},
+    {Name:"expected",Optional:false,Schema:schema7},
+    {Name:"request",Optional:false,Schema:schema2},
+    {Name:"effective",Optional:false,Schema:schema2},
+    {Name:"visibility",Optional:false,Schema:schema2},
+    {Name:"gravity",Optional:true,Schema:schema2}
+  ],
+  Items:null,
+} as const;
+const schema252 = {
+  Type:"string",
+  Enum:[
+    "roster.reserve"
+  ],
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:null,
+  Items:null,
+} as const;
+const schema253 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -3508,18 +3539,18 @@ const schema251 = {
   ],
   Items:null,
 } as const;
-const schema252 = {
+const schema254 = {
   Type:"object",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:[
-    {Name:"waiver",Optional:true,Schema:schema251}
+    {Name:"waiver",Optional:true,Schema:schema253}
   ],
   Items:null,
 } as const;
-const schema253 = {
+const schema255 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -3527,38 +3558,8 @@ const schema253 = {
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema250},
-    {Name:"args",Optional:false,Schema:schema252},
-    {Name:"reason",Optional:false,Schema:schema2},
-    {Name:"expected",Optional:false,Schema:schema7},
-    {Name:"request",Optional:false,Schema:schema2},
-    {Name:"effective",Optional:false,Schema:schema2},
-    {Name:"visibility",Optional:false,Schema:schema2},
-    {Name:"gravity",Optional:true,Schema:schema2}
-  ],
-  Items:null,
-} as const;
-const schema254 = {
-  Type:"string",
-  Enum:[
-    "roster.cut"
-  ],
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:null,
-  Items:null,
-} as const;
-const schema255 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:roster.cut",
-  Nullable:false,
-  Fields:[
-    {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema254},
-    {Name:"args",Optional:false,Schema:schema252},
+    {Name:"command",Optional:false,Schema:schema252},
+    {Name:"args",Optional:false,Schema:schema254},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3571,7 +3572,7 @@ const schema255 = {
 const schema256 = {
   Type:"string",
   Enum:[
-    "roster.add"
+    "roster.cut"
   ],
   Format:"",
   Validator:"",
@@ -3583,12 +3584,12 @@ const schema257 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:roster.add",
+  Validator:"RawCommand.Validate/ValidatePreview:roster.cut",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema256},
-    {Name:"args",Optional:false,Schema:schema252},
+    {Name:"args",Optional:false,Schema:schema254},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3601,7 +3602,7 @@ const schema257 = {
 const schema258 = {
   Type:"string",
   Enum:[
-    "waivers.claim"
+    "roster.add"
   ],
   Format:"",
   Validator:"",
@@ -3613,12 +3614,12 @@ const schema259 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:waivers.claim",
+  Validator:"RawCommand.Validate/ValidatePreview:roster.add",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema258},
-    {Name:"args",Optional:false,Schema:schema252},
+    {Name:"args",Optional:false,Schema:schema254},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3631,7 +3632,7 @@ const schema259 = {
 const schema260 = {
   Type:"string",
   Enum:[
-    "waivers.claim.order.set"
+    "waivers.claim"
   ],
   Format:"",
   Validator:"",
@@ -3643,12 +3644,12 @@ const schema261 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:waivers.claim.order.set",
+  Validator:"RawCommand.Validate/ValidatePreview:waivers.claim",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema260},
-    {Name:"args",Optional:false,Schema:schema252},
+    {Name:"args",Optional:false,Schema:schema254},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3661,7 +3662,7 @@ const schema261 = {
 const schema262 = {
   Type:"string",
   Enum:[
-    "waivers.claim.cancel"
+    "waivers.claim.order.set"
   ],
   Format:"",
   Validator:"",
@@ -3673,12 +3674,12 @@ const schema263 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:waivers.claim.cancel",
+  Validator:"RawCommand.Validate/ValidatePreview:waivers.claim.order.set",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema262},
-    {Name:"args",Optional:false,Schema:schema252},
+    {Name:"args",Optional:false,Schema:schema254},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3691,7 +3692,7 @@ const schema263 = {
 const schema264 = {
   Type:"string",
   Enum:[
-    "waivers.process"
+    "waivers.claim.cancel"
   ],
   Format:"",
   Validator:"",
@@ -3703,12 +3704,12 @@ const schema265 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:waivers.process",
+  Validator:"RawCommand.Validate/ValidatePreview:waivers.claim.cancel",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema264},
-    {Name:"args",Optional:false,Schema:schema252},
+    {Name:"args",Optional:false,Schema:schema254},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3721,7 +3722,7 @@ const schema265 = {
 const schema266 = {
   Type:"string",
   Enum:[
-    "waivers.order.set"
+    "waivers.process"
   ],
   Format:"",
   Validator:"",
@@ -3733,12 +3734,12 @@ const schema267 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:waivers.order.set",
+  Validator:"RawCommand.Validate/ValidatePreview:waivers.process",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema266},
-    {Name:"args",Optional:false,Schema:schema252},
+    {Name:"args",Optional:false,Schema:schema254},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3751,7 +3752,7 @@ const schema267 = {
 const schema268 = {
   Type:"string",
   Enum:[
-    "waivers.order.auto"
+    "waivers.order.set"
   ],
   Format:"",
   Validator:"",
@@ -3763,12 +3764,12 @@ const schema269 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:waivers.order.auto",
+  Validator:"RawCommand.Validate/ValidatePreview:waivers.order.set",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema268},
-    {Name:"args",Optional:false,Schema:schema252},
+    {Name:"args",Optional:false,Schema:schema254},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3781,7 +3782,7 @@ const schema269 = {
 const schema270 = {
   Type:"string",
   Enum:[
-    "waivers.award.override"
+    "waivers.order.auto"
   ],
   Format:"",
   Validator:"",
@@ -3793,12 +3794,12 @@ const schema271 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:waivers.award.override",
+  Validator:"RawCommand.Validate/ValidatePreview:waivers.order.auto",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema270},
-    {Name:"args",Optional:false,Schema:schema252},
+    {Name:"args",Optional:false,Schema:schema254},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3811,7 +3812,7 @@ const schema271 = {
 const schema272 = {
   Type:"string",
   Enum:[
-    "bid.place"
+    "waivers.award.override"
   ],
   Format:"",
   Validator:"",
@@ -3820,6 +3821,36 @@ const schema272 = {
   Items:null,
 } as const;
 const schema273 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"RawCommand.Validate/ValidatePreview:waivers.award.override",
+  Nullable:false,
+  Fields:[
+    {Name:"league",Optional:false,Schema:schema2},
+    {Name:"command",Optional:false,Schema:schema272},
+    {Name:"args",Optional:false,Schema:schema254},
+    {Name:"reason",Optional:false,Schema:schema2},
+    {Name:"expected",Optional:false,Schema:schema7},
+    {Name:"request",Optional:false,Schema:schema2},
+    {Name:"effective",Optional:false,Schema:schema2},
+    {Name:"visibility",Optional:false,Schema:schema2},
+    {Name:"gravity",Optional:true,Schema:schema2}
+  ],
+  Items:null,
+} as const;
+const schema274 = {
+  Type:"string",
+  Enum:[
+    "bid.place"
+  ],
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:null,
+  Items:null,
+} as const;
+const schema275 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -3835,18 +3866,18 @@ const schema273 = {
   ],
   Items:null,
 } as const;
-const schema274 = {
+const schema276 = {
   Type:"object",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:[
-    {Name:"bid",Optional:true,Schema:schema273}
+    {Name:"bid",Optional:true,Schema:schema275}
   ],
   Items:null,
 } as const;
-const schema275 = {
+const schema277 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -3854,38 +3885,8 @@ const schema275 = {
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema272},
-    {Name:"args",Optional:false,Schema:schema274},
-    {Name:"reason",Optional:false,Schema:schema2},
-    {Name:"expected",Optional:false,Schema:schema7},
-    {Name:"request",Optional:false,Schema:schema2},
-    {Name:"effective",Optional:false,Schema:schema2},
-    {Name:"visibility",Optional:false,Schema:schema2},
-    {Name:"gravity",Optional:true,Schema:schema2}
-  ],
-  Items:null,
-} as const;
-const schema276 = {
-  Type:"string",
-  Enum:[
-    "bid.raise"
-  ],
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:null,
-  Items:null,
-} as const;
-const schema277 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:bid.raise",
-  Nullable:false,
-  Fields:[
-    {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema276},
-    {Name:"args",Optional:false,Schema:schema274},
+    {Name:"command",Optional:false,Schema:schema274},
+    {Name:"args",Optional:false,Schema:schema276},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3898,7 +3899,7 @@ const schema277 = {
 const schema278 = {
   Type:"string",
   Enum:[
-    "oline.auction.close"
+    "bid.raise"
   ],
   Format:"",
   Validator:"",
@@ -3910,23 +3911,12 @@ const schema279 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:[
-
-  ],
-  Items:null,
-} as const;
-const schema280 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:oline.auction.close",
+  Validator:"RawCommand.Validate/ValidatePreview:bid.raise",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema278},
-    {Name:"args",Optional:false,Schema:schema279},
+    {Name:"args",Optional:false,Schema:schema276},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3936,10 +3926,10 @@ const schema280 = {
   ],
   Items:null,
 } as const;
-const schema281 = {
+const schema280 = {
   Type:"string",
   Enum:[
-    "bids.process"
+    "oline.auction.close"
   ],
   Format:"",
   Validator:"",
@@ -3947,16 +3937,27 @@ const schema281 = {
   Fields:null,
   Items:null,
 } as const;
+const schema281 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:[
+
+  ],
+  Items:null,
+} as const;
 const schema282 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:bids.process",
+  Validator:"RawCommand.Validate/ValidatePreview:oline.auction.close",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema281},
-    {Name:"args",Optional:false,Schema:schema274},
+    {Name:"command",Optional:false,Schema:schema280},
+    {Name:"args",Optional:false,Schema:schema281},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3969,7 +3970,7 @@ const schema282 = {
 const schema283 = {
   Type:"string",
   Enum:[
-    "bids.award.override"
+    "bids.process"
   ],
   Format:"",
   Validator:"",
@@ -3981,12 +3982,12 @@ const schema284 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:bids.award.override",
+  Validator:"RawCommand.Validate/ValidatePreview:bids.process",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema283},
-    {Name:"args",Optional:false,Schema:schema274},
+    {Name:"args",Optional:false,Schema:schema276},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -3999,7 +4000,7 @@ const schema284 = {
 const schema285 = {
   Type:"string",
   Enum:[
-    "commish.seat.caretaker"
+    "bids.award.override"
   ],
   Format:"",
   Validator:"",
@@ -4008,6 +4009,36 @@ const schema285 = {
   Items:null,
 } as const;
 const schema286 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"RawCommand.Validate/ValidatePreview:bids.award.override",
+  Nullable:false,
+  Fields:[
+    {Name:"league",Optional:false,Schema:schema2},
+    {Name:"command",Optional:false,Schema:schema285},
+    {Name:"args",Optional:false,Schema:schema276},
+    {Name:"reason",Optional:false,Schema:schema2},
+    {Name:"expected",Optional:false,Schema:schema7},
+    {Name:"request",Optional:false,Schema:schema2},
+    {Name:"effective",Optional:false,Schema:schema2},
+    {Name:"visibility",Optional:false,Schema:schema2},
+    {Name:"gravity",Optional:true,Schema:schema2}
+  ],
+  Items:null,
+} as const;
+const schema287 = {
+  Type:"string",
+  Enum:[
+    "commish.seat.caretaker"
+  ],
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:null,
+  Items:null,
+} as const;
+const schema288 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4038,18 +4069,18 @@ const schema286 = {
   ],
   Items:null,
 } as const;
-const schema287 = {
+const schema289 = {
   Type:"object",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:[
-    {Name:"people",Optional:true,Schema:schema286}
+    {Name:"people",Optional:true,Schema:schema288}
   ],
   Items:null,
 } as const;
-const schema288 = {
+const schema290 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4057,38 +4088,8 @@ const schema288 = {
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema285},
-    {Name:"args",Optional:false,Schema:schema287},
-    {Name:"reason",Optional:false,Schema:schema2},
-    {Name:"expected",Optional:false,Schema:schema7},
-    {Name:"request",Optional:false,Schema:schema2},
-    {Name:"effective",Optional:false,Schema:schema2},
-    {Name:"visibility",Optional:false,Schema:schema2},
-    {Name:"gravity",Optional:true,Schema:schema2}
-  ],
-  Items:null,
-} as const;
-const schema289 = {
-  Type:"string",
-  Enum:[
-    "commish.franchise.edit"
-  ],
-  Format:"",
-  Validator:"",
-  Nullable:false,
-  Fields:null,
-  Items:null,
-} as const;
-const schema290 = {
-  Type:"object",
-  Enum:null,
-  Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.franchise.edit",
-  Nullable:false,
-  Fields:[
-    {Name:"league",Optional:false,Schema:schema2},
-    {Name:"command",Optional:false,Schema:schema289},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"command",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4101,7 +4102,7 @@ const schema290 = {
 const schema291 = {
   Type:"string",
   Enum:[
-    "commish.franchise.direction.set"
+    "commish.franchise.edit"
   ],
   Format:"",
   Validator:"",
@@ -4113,12 +4114,12 @@ const schema292 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.franchise.direction.set",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.franchise.edit",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema291},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4131,7 +4132,7 @@ const schema292 = {
 const schema293 = {
   Type:"string",
   Enum:[
-    "commish.seat.invite"
+    "commish.franchise.direction.set"
   ],
   Format:"",
   Validator:"",
@@ -4143,12 +4144,12 @@ const schema294 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.seat.invite",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.franchise.direction.set",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema293},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4161,7 +4162,7 @@ const schema294 = {
 const schema295 = {
   Type:"string",
   Enum:[
-    "commish.seat.invite.revoke"
+    "commish.seat.invite"
   ],
   Format:"",
   Validator:"",
@@ -4173,12 +4174,12 @@ const schema296 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.seat.invite.revoke",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.seat.invite",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema295},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4191,7 +4192,7 @@ const schema296 = {
 const schema297 = {
   Type:"string",
   Enum:[
-    "commish.seat.invite.redeem"
+    "commish.seat.invite.revoke"
   ],
   Format:"",
   Validator:"",
@@ -4203,12 +4204,12 @@ const schema298 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.seat.invite.redeem",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.seat.invite.revoke",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema297},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4221,7 +4222,7 @@ const schema298 = {
 const schema299 = {
   Type:"string",
   Enum:[
-    "commish.seat.remove"
+    "commish.seat.invite.redeem"
   ],
   Format:"",
   Validator:"",
@@ -4233,12 +4234,12 @@ const schema300 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.seat.remove",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.seat.invite.redeem",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema299},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4251,7 +4252,7 @@ const schema300 = {
 const schema301 = {
   Type:"string",
   Enum:[
-    "commish.seat.replace"
+    "commish.seat.remove"
   ],
   Format:"",
   Validator:"",
@@ -4263,12 +4264,12 @@ const schema302 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.seat.replace",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.seat.remove",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema301},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4281,7 +4282,7 @@ const schema302 = {
 const schema303 = {
   Type:"string",
   Enum:[
-    "commish.abilities.set"
+    "commish.seat.replace"
   ],
   Format:"",
   Validator:"",
@@ -4293,12 +4294,12 @@ const schema304 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.abilities.set",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.seat.replace",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema303},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4311,7 +4312,7 @@ const schema304 = {
 const schema305 = {
   Type:"string",
   Enum:[
-    "commish.visibility.set"
+    "commish.abilities.set"
   ],
   Format:"",
   Validator:"",
@@ -4323,12 +4324,12 @@ const schema306 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.visibility.set",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.abilities.set",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema305},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4341,7 +4342,7 @@ const schema306 = {
 const schema307 = {
   Type:"string",
   Enum:[
-    "commish.role.grant"
+    "commish.visibility.set"
   ],
   Format:"",
   Validator:"",
@@ -4353,12 +4354,12 @@ const schema308 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.role.grant",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.visibility.set",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema307},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4371,7 +4372,7 @@ const schema308 = {
 const schema309 = {
   Type:"string",
   Enum:[
-    "commish.role.revoke"
+    "commish.role.grant"
   ],
   Format:"",
   Validator:"",
@@ -4383,12 +4384,12 @@ const schema310 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.role.revoke",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.role.grant",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema309},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4401,7 +4402,7 @@ const schema310 = {
 const schema311 = {
   Type:"string",
   Enum:[
-    "commish.deputy.order"
+    "commish.role.revoke"
   ],
   Format:"",
   Validator:"",
@@ -4413,12 +4414,12 @@ const schema312 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.deputy.order",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.role.revoke",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema311},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4431,7 +4432,7 @@ const schema312 = {
 const schema313 = {
   Type:"string",
   Enum:[
-    "commish.deputy.permissions.set"
+    "commish.deputy.order"
   ],
   Format:"",
   Validator:"",
@@ -4443,12 +4444,12 @@ const schema314 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.deputy.permissions.set",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.deputy.order",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema313},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4461,7 +4462,7 @@ const schema314 = {
 const schema315 = {
   Type:"string",
   Enum:[
-    "commish.succession.stepdown"
+    "commish.deputy.permissions.set"
   ],
   Format:"",
   Validator:"",
@@ -4473,12 +4474,12 @@ const schema316 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.stepdown",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.deputy.permissions.set",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema315},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4491,7 +4492,7 @@ const schema316 = {
 const schema317 = {
   Type:"string",
   Enum:[
-    "commish.succession.accept"
+    "commish.succession.stepdown"
   ],
   Format:"",
   Validator:"",
@@ -4503,12 +4504,12 @@ const schema318 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.accept",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.stepdown",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema317},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4521,7 +4522,7 @@ const schema318 = {
 const schema319 = {
   Type:"string",
   Enum:[
-    "commish.succession.decline"
+    "commish.succession.accept"
   ],
   Format:"",
   Validator:"",
@@ -4533,12 +4534,12 @@ const schema320 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.decline",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.accept",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema319},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4551,7 +4552,7 @@ const schema320 = {
 const schema321 = {
   Type:"string",
   Enum:[
-    "commish.succession.inactivity.set"
+    "commish.succession.decline"
   ],
   Format:"",
   Validator:"",
@@ -4563,12 +4564,12 @@ const schema322 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.inactivity.set",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.decline",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema321},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4581,7 +4582,7 @@ const schema322 = {
 const schema323 = {
   Type:"string",
   Enum:[
-    "commish.succession.activity"
+    "commish.succession.inactivity.set"
   ],
   Format:"",
   Validator:"",
@@ -4593,12 +4594,12 @@ const schema324 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.activity",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.inactivity.set",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema323},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4611,7 +4612,7 @@ const schema324 = {
 const schema325 = {
   Type:"string",
   Enum:[
-    "commish.succession.takeover"
+    "commish.succession.activity"
   ],
   Format:"",
   Validator:"",
@@ -4623,12 +4624,12 @@ const schema326 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.takeover",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.activity",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema325},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4641,7 +4642,7 @@ const schema326 = {
 const schema327 = {
   Type:"string",
   Enum:[
-    "commish.succession.voteout.open"
+    "commish.succession.takeover"
   ],
   Format:"",
   Validator:"",
@@ -4653,12 +4654,12 @@ const schema328 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.voteout.open",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.takeover",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema327},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4671,7 +4672,7 @@ const schema328 = {
 const schema329 = {
   Type:"string",
   Enum:[
-    "commish.succession.election.open"
+    "commish.succession.voteout.open"
   ],
   Format:"",
   Validator:"",
@@ -4683,12 +4684,12 @@ const schema330 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.election.open",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.voteout.open",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema329},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4701,7 +4702,7 @@ const schema330 = {
 const schema331 = {
   Type:"string",
   Enum:[
-    "commish.succession.periods.set"
+    "commish.succession.election.open"
   ],
   Format:"",
   Validator:"",
@@ -4713,12 +4714,12 @@ const schema332 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.periods.set",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.election.open",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema331},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4731,7 +4732,7 @@ const schema332 = {
 const schema333 = {
   Type:"string",
   Enum:[
-    "commish.vote.cast"
+    "commish.succession.periods.set"
   ],
   Format:"",
   Validator:"",
@@ -4743,12 +4744,12 @@ const schema334 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.vote.cast",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.succession.periods.set",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema333},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4761,7 +4762,7 @@ const schema334 = {
 const schema335 = {
   Type:"string",
   Enum:[
-    "commish.vote.close"
+    "commish.vote.cast"
   ],
   Format:"",
   Validator:"",
@@ -4773,12 +4774,12 @@ const schema336 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.vote.close",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.vote.cast",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema335},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4791,7 +4792,7 @@ const schema336 = {
 const schema337 = {
   Type:"string",
   Enum:[
-    "commish.vote.tiebreak"
+    "commish.vote.close"
   ],
   Format:"",
   Validator:"",
@@ -4803,12 +4804,12 @@ const schema338 = {
   Type:"object",
   Enum:null,
   Format:"",
-  Validator:"RawCommand.Validate/ValidatePreview:commish.vote.tiebreak",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.vote.close",
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"command",Optional:false,Schema:schema337},
-    {Name:"args",Optional:false,Schema:schema287},
+    {Name:"args",Optional:false,Schema:schema289},
     {Name:"reason",Optional:false,Schema:schema2},
     {Name:"expected",Optional:false,Schema:schema7},
     {Name:"request",Optional:false,Schema:schema2},
@@ -4819,6 +4820,36 @@ const schema338 = {
   Items:null,
 } as const;
 const schema339 = {
+  Type:"string",
+  Enum:[
+    "commish.vote.tiebreak"
+  ],
+  Format:"",
+  Validator:"",
+  Nullable:false,
+  Fields:null,
+  Items:null,
+} as const;
+const schema340 = {
+  Type:"object",
+  Enum:null,
+  Format:"",
+  Validator:"RawCommand.Validate/ValidatePreview:commish.vote.tiebreak",
+  Nullable:false,
+  Fields:[
+    {Name:"league",Optional:false,Schema:schema2},
+    {Name:"command",Optional:false,Schema:schema339},
+    {Name:"args",Optional:false,Schema:schema289},
+    {Name:"reason",Optional:false,Schema:schema2},
+    {Name:"expected",Optional:false,Schema:schema7},
+    {Name:"request",Optional:false,Schema:schema2},
+    {Name:"effective",Optional:false,Schema:schema2},
+    {Name:"visibility",Optional:false,Schema:schema2},
+    {Name:"gravity",Optional:true,Schema:schema2}
+  ],
+  Items:null,
+} as const;
+const schema341 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4835,16 +4866,16 @@ const schema339 = {
   ],
   Items:null,
 } as const;
-const schema340 = {
+const schema342 = {
   Type:"array",
   Enum:null,
   Format:"",
   Validator:"",
   Nullable:false,
   Fields:null,
-  Items:schema339,
+  Items:schema341,
 } as const;
-const schema341 = {
+const schema343 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4853,11 +4884,11 @@ const schema341 = {
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
     {Name:"viewerZone",Optional:false,Schema:schema2},
-    {Name:"moves",Optional:false,Schema:schema340}
+    {Name:"moves",Optional:false,Schema:schema342}
   ],
   Items:null,
 } as const;
-const schema342 = {
+const schema344 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4869,7 +4900,7 @@ const schema342 = {
   ],
   Items:null,
 } as const;
-const schema343 = {
+const schema345 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4883,7 +4914,7 @@ const schema343 = {
   ],
   Items:null,
 } as const;
-const schema344 = {
+const schema346 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4896,7 +4927,7 @@ const schema344 = {
   ],
   Items:null,
 } as const;
-const schema345 = {
+const schema347 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4909,7 +4940,7 @@ const schema345 = {
   ],
   Items:null,
 } as const;
-const schema346 = {
+const schema348 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4922,7 +4953,7 @@ const schema346 = {
   ],
   Items:null,
 } as const;
-const schema347 = {
+const schema349 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4934,7 +4965,7 @@ const schema347 = {
   ],
   Items:null,
 } as const;
-const schema348 = {
+const schema350 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4948,7 +4979,7 @@ const schema348 = {
   ],
   Items:null,
 } as const;
-const schema349 = {
+const schema351 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4961,7 +4992,7 @@ const schema349 = {
   ],
   Items:null,
 } as const;
-const schema350 = {
+const schema352 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4972,7 +5003,7 @@ const schema350 = {
   ],
   Items:null,
 } as const;
-const schema351 = {
+const schema353 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -4986,7 +5017,7 @@ const schema351 = {
   ],
   Items:null,
 } as const;
-const schema352 = {
+const schema354 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5002,7 +5033,7 @@ const schema352 = {
   ],
   Items:null,
 } as const;
-const schema353 = {
+const schema355 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5016,7 +5047,7 @@ const schema353 = {
   ],
   Items:null,
 } as const;
-const schema354 = {
+const schema356 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5028,7 +5059,7 @@ const schema354 = {
   ],
   Items:null,
 } as const;
-const schema355 = {
+const schema357 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5039,7 +5070,7 @@ const schema355 = {
   ],
   Items:null,
 } as const;
-const schema356 = {
+const schema358 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5053,7 +5084,7 @@ const schema356 = {
   ],
   Items:null,
 } as const;
-const schema357 = {
+const schema359 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5061,11 +5092,11 @@ const schema357 = {
   Nullable:false,
   Fields:[
     {Name:"league",Optional:false,Schema:schema2},
-    {Name:"filter",Optional:true,Schema:schema356}
+    {Name:"filter",Optional:true,Schema:schema358}
   ],
   Items:null,
 } as const;
-const schema358 = {
+const schema360 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5077,7 +5108,7 @@ const schema358 = {
   ],
   Items:null,
 } as const;
-const schema359 = {
+const schema361 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5088,7 +5119,7 @@ const schema359 = {
   ],
   Items:null,
 } as const;
-const schema360 = {
+const schema362 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5099,7 +5130,7 @@ const schema360 = {
   ],
   Items:null,
 } as const;
-const schema361 = {
+const schema363 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5110,7 +5141,7 @@ const schema361 = {
   ],
   Items:null,
 } as const;
-const schema362 = {
+const schema364 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5125,7 +5156,7 @@ const schema362 = {
   ],
   Items:null,
 } as const;
-const schema363 = {
+const schema365 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5136,7 +5167,7 @@ const schema363 = {
   ],
   Items:null,
 } as const;
-const schema364 = {
+const schema366 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5148,7 +5179,7 @@ const schema364 = {
   ],
   Items:null,
 } as const;
-const schema365 = {
+const schema367 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5159,7 +5190,7 @@ const schema365 = {
   ],
   Items:null,
 } as const;
-const schema366 = {
+const schema368 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5174,7 +5205,7 @@ const schema366 = {
   ],
   Items:null,
 } as const;
-const schema367 = {
+const schema369 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5186,7 +5217,7 @@ const schema367 = {
   ],
   Items:null,
 } as const;
-const schema368 = {
+const schema370 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5197,7 +5228,7 @@ const schema368 = {
   ],
   Items:null,
 } as const;
-const schema369 = {
+const schema371 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5209,7 +5240,7 @@ const schema369 = {
   ],
   Items:null,
 } as const;
-const schema370 = {
+const schema372 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5220,7 +5251,7 @@ const schema370 = {
   ],
   Items:null,
 } as const;
-const schema371 = {
+const schema373 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5233,7 +5264,7 @@ const schema371 = {
   ],
   Items:null,
 } as const;
-const schema372 = {
+const schema374 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -5245,7 +5276,7 @@ const schema372 = {
   ],
   Items:null,
 } as const;
-const schema373 = {
+const schema375 = {
   Type:"object",
   Enum:null,
   Format:"",
@@ -6509,6 +6540,26 @@ export const nativeCommands = {
   },
   phrase: "pick draft",
 },
+"draft.autodraft": {
+  definition: {
+    "ID": "draft.autodraft",
+    "Method": "TargetCommissionerExecute",
+    "Version": "1",
+    "Role": "domain",
+    "Gravity": "G1",
+    "Availability": "both",
+    "Permission": "command:draft.autodraft",
+    "Modes": [
+      "preview",
+      "execute"
+    ],
+    "Undo": "none",
+    "Facts": "ledger,player-facts",
+    "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
+    "Arguments": schema112
+  },
+  phrase: "autodraft draft",
+},
 "draft.skip": {
   definition: {
     "ID": "draft.skip",
@@ -6525,7 +6576,7 @@ export const nativeCommands = {
     "Undo": "none",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema112
+    "Arguments": schema114
   },
   phrase: "skip draft",
 },
@@ -6545,7 +6596,7 @@ export const nativeCommands = {
     "Undo": "none",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema114
+    "Arguments": schema116
   },
   phrase: "assign draft",
 },
@@ -6565,7 +6616,7 @@ export const nativeCommands = {
     "Undo": "none",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema116
+    "Arguments": schema118
   },
   phrase: "insert draft",
 },
@@ -6585,7 +6636,7 @@ export const nativeCommands = {
     "Undo": "none",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema118
+    "Arguments": schema120
   },
   phrase: "change draft",
 },
@@ -6605,7 +6656,7 @@ export const nativeCommands = {
     "Undo": "none",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema120
+    "Arguments": schema122
   },
   phrase: "timer draft",
 },
@@ -6625,7 +6676,7 @@ export const nativeCommands = {
     "Undo": "none",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema122
+    "Arguments": schema124
   },
   phrase: "revert draft",
 },
@@ -6645,7 +6696,7 @@ export const nativeCommands = {
     "Undo": "none",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema124
+    "Arguments": schema126
   },
   phrase: "archive draft",
 },
@@ -6665,7 +6716,7 @@ export const nativeCommands = {
     "Undo": "none",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema126
+    "Arguments": schema128
   },
   phrase: "open draft startup",
 },
@@ -6685,7 +6736,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema131
+    "Arguments": schema133
   },
   phrase: "set calendar window",
 },
@@ -6705,7 +6756,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema133
+    "Arguments": schema135
   },
   phrase: "move calendar window",
 },
@@ -6725,7 +6776,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema135
+    "Arguments": schema137
   },
   phrase: "remove calendar window",
 },
@@ -6745,7 +6796,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema140
+    "Arguments": schema142
   },
   phrase: "edit league contract",
 },
@@ -6765,7 +6816,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema142
+    "Arguments": schema144
   },
   phrase: "adjust league salary cap",
 },
@@ -6785,7 +6836,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema144
+    "Arguments": schema146
   },
   phrase: "relief league salary cap",
 },
@@ -6805,7 +6856,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema146
+    "Arguments": schema148
   },
   phrase: "exception league reserve",
 },
@@ -6825,7 +6876,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts,schedule,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema157
+    "Arguments": schema159
   },
   phrase: "generate schedule",
 },
@@ -6845,7 +6896,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts,schedule,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema159
+    "Arguments": schema161
   },
   phrase: "edit schedule",
 },
@@ -6865,7 +6916,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts,schedule,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema161
+    "Arguments": schema163
   },
   phrase: "publish schedule",
 },
@@ -6885,7 +6936,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema167
+    "Arguments": schema169
   },
   phrase: "build bracket",
 },
@@ -6905,7 +6956,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema169
+    "Arguments": schema171
   },
   phrase: "edit bracket",
 },
@@ -6925,7 +6976,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema171
+    "Arguments": schema173
   },
   phrase: "seed bracket",
 },
@@ -6945,7 +6996,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema173
+    "Arguments": schema175
   },
   phrase: "save bracket preset",
 },
@@ -6965,7 +7016,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema175
+    "Arguments": schema177
   },
   phrase: "advance bracket",
 },
@@ -6985,7 +7036,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema179
+    "Arguments": schema181
   },
   phrase: "adjust league standings record",
 },
@@ -7005,7 +7056,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema181
+    "Arguments": schema183
   },
   phrase: "override league standings",
 },
@@ -7025,7 +7076,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema183
+    "Arguments": schema185
   },
   phrase: "clear league standings override",
 },
@@ -7045,7 +7096,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema187
+    "Arguments": schema189
   },
   phrase: "approve league statistics queue",
 },
@@ -7065,7 +7116,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema189
+    "Arguments": schema191
   },
   phrase: "reject league statistics queue",
 },
@@ -7085,7 +7136,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema191
+    "Arguments": schema193
   },
   phrase: "correct league statistics",
 },
@@ -7105,7 +7156,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema195
+    "Arguments": schema197
   },
   phrase: "position league player",
 },
@@ -7125,7 +7176,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema197
+    "Arguments": schema199
   },
   phrase: "clear league player position",
 },
@@ -7145,7 +7196,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema199
+    "Arguments": schema201
   },
   phrase: "player league score",
 },
@@ -7165,7 +7216,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema201
+    "Arguments": schema203
   },
   phrase: "franchise league score",
 },
@@ -7185,7 +7236,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts,schedule,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema205
+    "Arguments": schema207
   },
   phrase: "set league lineup",
 },
@@ -7205,7 +7256,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts,schedule,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema207
+    "Arguments": schema209
   },
   phrase: "correct league lineup",
 },
@@ -7225,7 +7276,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,stat-evidence",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema211
+    "Arguments": schema213
   },
   phrase: "set title",
 },
@@ -7245,7 +7296,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema215
+    "Arguments": schema217
   },
   phrase: "link history",
 },
@@ -7265,7 +7316,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema219
+    "Arguments": schema221
   },
   phrase: "publish league notice",
 },
@@ -7285,7 +7336,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema221
+    "Arguments": schema223
   },
   phrase: "post league news",
 },
@@ -7305,7 +7356,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema227
+    "Arguments": schema229
   },
   phrase: "offer trade",
 },
@@ -7325,7 +7376,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema231
+    "Arguments": schema233
   },
   phrase: "set contract decision",
 },
@@ -7345,7 +7396,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema233
+    "Arguments": schema235
   },
   phrase: "accept trade",
 },
@@ -7365,7 +7416,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema235
+    "Arguments": schema237
   },
   phrase: "decline trade",
 },
@@ -7385,7 +7436,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema237
+    "Arguments": schema239
   },
   phrase: "withdraw trade",
 },
@@ -7405,7 +7456,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema239
+    "Arguments": schema241
   },
   phrase: "review trade",
 },
@@ -7425,7 +7476,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema241
+    "Arguments": schema243
   },
   phrase: "hold trade",
 },
@@ -7445,7 +7496,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema243
+    "Arguments": schema245
   },
   phrase: "recuse trade",
 },
@@ -7465,7 +7516,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema245
+    "Arguments": schema247
   },
   phrase: "appeal trade",
 },
@@ -7485,7 +7536,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema247
+    "Arguments": schema249
   },
   phrase: "rule trade appeal",
 },
@@ -7505,7 +7556,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema249
+    "Arguments": schema251
   },
   phrase: "override trade",
 },
@@ -7525,7 +7576,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema253
+    "Arguments": schema255
   },
   phrase: "reserve roster",
 },
@@ -7545,7 +7596,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema255
+    "Arguments": schema257
   },
   phrase: "cut roster",
 },
@@ -7565,7 +7616,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema257
+    "Arguments": schema259
   },
   phrase: "add roster",
 },
@@ -7585,7 +7636,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema259
+    "Arguments": schema261
   },
   phrase: "claim waivers",
 },
@@ -7605,7 +7656,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema261
+    "Arguments": schema263
   },
   phrase: "set waivers claim order",
 },
@@ -7625,7 +7676,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema263
+    "Arguments": schema265
   },
   phrase: "cancel waivers claim",
 },
@@ -7645,7 +7696,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema265
+    "Arguments": schema267
   },
   phrase: "process waivers",
 },
@@ -7665,7 +7716,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema267
+    "Arguments": schema269
   },
   phrase: "set waivers order",
 },
@@ -7685,7 +7736,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema269
+    "Arguments": schema271
   },
   phrase: "automatically waivers order",
 },
@@ -7705,7 +7756,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema271
+    "Arguments": schema273
   },
   phrase: "override waivers award",
 },
@@ -7725,7 +7776,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema275
+    "Arguments": schema277
   },
   phrase: "place bid",
 },
@@ -7745,7 +7796,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema277
+    "Arguments": schema279
   },
   phrase: "raise bid",
 },
@@ -7765,7 +7816,7 @@ export const nativeCommands = {
     "Undo": "none",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema280
+    "Arguments": schema282
   },
   phrase: "close oline auction",
 },
@@ -7785,7 +7836,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema282
+    "Arguments": schema284
   },
   phrase: "process bids",
 },
@@ -7805,7 +7856,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger,player-facts",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema284
+    "Arguments": schema286
   },
   phrase: "override bids award",
 },
@@ -7825,7 +7876,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema288
+    "Arguments": schema290
   },
   phrase: "caretaker league seat",
 },
@@ -7845,7 +7896,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema290
+    "Arguments": schema292
   },
   phrase: "edit league franchise",
 },
@@ -7865,7 +7916,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema292
+    "Arguments": schema294
   },
   phrase: "set league franchise direction",
 },
@@ -7885,7 +7936,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema294
+    "Arguments": schema296
   },
   phrase: "invite league seat",
 },
@@ -7905,7 +7956,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema296
+    "Arguments": schema298
   },
   phrase: "revoke league seat invite",
 },
@@ -7925,7 +7976,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema298
+    "Arguments": schema300
   },
   phrase: "redeem league seat invite",
 },
@@ -7945,7 +7996,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema300
+    "Arguments": schema302
   },
   phrase: "remove league seat",
 },
@@ -7965,7 +8016,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema302
+    "Arguments": schema304
   },
   phrase: "replace league seat",
 },
@@ -7985,7 +8036,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema304
+    "Arguments": schema306
   },
   phrase: "set league abilities",
 },
@@ -8005,7 +8056,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema306
+    "Arguments": schema308
   },
   phrase: "set league visibility",
 },
@@ -8025,7 +8076,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema308
+    "Arguments": schema310
   },
   phrase: "grant league role",
 },
@@ -8045,7 +8096,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema310
+    "Arguments": schema312
   },
   phrase: "revoke league role",
 },
@@ -8065,7 +8116,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema312
+    "Arguments": schema314
   },
   phrase: "order league deputy",
 },
@@ -8085,7 +8136,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema314
+    "Arguments": schema316
   },
   phrase: "set league deputy permissions",
 },
@@ -8105,7 +8156,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema316
+    "Arguments": schema318
   },
   phrase: "stepdown league succession",
 },
@@ -8125,7 +8176,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema318
+    "Arguments": schema320
   },
   phrase: "accept league succession",
 },
@@ -8145,7 +8196,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema320
+    "Arguments": schema322
   },
   phrase: "decline league succession",
 },
@@ -8165,7 +8216,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema322
+    "Arguments": schema324
   },
   phrase: "set league succession inactivity",
 },
@@ -8185,7 +8236,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema324
+    "Arguments": schema326
   },
   phrase: "activity league succession",
 },
@@ -8205,7 +8256,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema326
+    "Arguments": schema328
   },
   phrase: "takeover league succession",
 },
@@ -8225,7 +8276,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema328
+    "Arguments": schema330
   },
   phrase: "open league succession voteout",
 },
@@ -8245,7 +8296,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema330
+    "Arguments": schema332
   },
   phrase: "open league succession election",
 },
@@ -8265,7 +8316,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema332
+    "Arguments": schema334
   },
   phrase: "set league succession periods",
 },
@@ -8285,7 +8336,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema334
+    "Arguments": schema336
   },
   phrase: "cast league vote",
 },
@@ -8305,7 +8356,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema336
+    "Arguments": schema338
   },
   phrase: "close league vote",
 },
@@ -8325,7 +8376,7 @@ export const nativeCommands = {
     "Undo": "checked-reversal",
     "Facts": "ledger",
     "Safeguards": "RawCommand.EffectiveDefinition+MissingReason",
-    "Arguments": schema338
+    "Arguments": schema340
   },
   phrase: "tiebreak league vote",
 },
@@ -8346,7 +8397,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private result",
-    "Arguments": schema341
+    "Arguments": schema343
   },
   phrase: "read whatif stack",
 },
@@ -8365,7 +8416,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "none",
-    "Arguments": schema342
+    "Arguments": schema344
   },
   phrase: "read player note",
 },
@@ -8384,7 +8435,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema343
+    "Arguments": schema345
   },
   phrase: "set player note",
 },
@@ -8403,7 +8454,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema344
+    "Arguments": schema346
   },
   phrase: "set player watch",
 },
@@ -8422,7 +8473,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema345
+    "Arguments": schema347
   },
   phrase: "order player watch",
 },
@@ -8441,7 +8492,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema346
+    "Arguments": schema348
   },
   phrase: "set mflmoves team",
 },
@@ -8460,7 +8511,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema347
+    "Arguments": schema349
   },
   phrase: "refresh mflmoves",
 },
@@ -8479,7 +8530,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema348
+    "Arguments": schema350
   },
   phrase: "save mflmoves plan",
 },
@@ -8498,7 +8549,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema349
+    "Arguments": schema351
   },
   phrase: "done mflmoves plan",
 },
@@ -8517,7 +8568,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema349
+    "Arguments": schema351
   },
   phrase: "withdraw mflmoves plan",
 },
@@ -8536,7 +8587,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema350
+    "Arguments": schema352
   },
   phrase: "read player watch",
 },
@@ -8555,7 +8606,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema347
+    "Arguments": schema349
   },
   phrase: "read mflmoves teams",
 },
@@ -8574,7 +8625,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema347
+    "Arguments": schema349
   },
   phrase: "read mflmoves roster",
 },
@@ -8593,7 +8644,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema351
+    "Arguments": schema353
   },
   phrase: "read mflmoves pool",
 },
@@ -8612,7 +8663,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema352
+    "Arguments": schema354
   },
   phrase: "check mflmoves bid",
 },
@@ -8631,7 +8682,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema353
+    "Arguments": schema355
   },
   phrase: "check mflmoves lineup",
 },
@@ -8650,7 +8701,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema347
+    "Arguments": schema349
   },
   phrase: "read mflmoves plans",
 },
@@ -8669,7 +8720,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated franchise; no request franchise; uncached private entries",
-    "Arguments": schema349
+    "Arguments": schema351
   },
   phrase: "link mflmoves plan",
 },
@@ -8688,7 +8739,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-player-data",
     "Safeguards": "authenticated seated owner; server derives franchise; no request franchise; uncached",
-    "Arguments": schema354
+    "Arguments": schema356
   },
   phrase: "read contract decisions",
 },
@@ -8707,7 +8758,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "ledger,player-facts",
     "Safeguards": "none",
-    "Arguments": schema355
+    "Arguments": schema357
   },
   phrase: "read market wins",
 },
@@ -8726,7 +8777,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "ledger",
     "Safeguards": "allow-listed public events only; private bids and commissioner details excluded",
-    "Arguments": schema357
+    "Arguments": schema359
   },
   phrase: "read league activity",
 },
@@ -8745,7 +8796,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "stat-evidence",
     "Safeguards": "cached public pre-game win chance, venue and weather only",
-    "Arguments": schema358
+    "Arguments": schema360
   },
   phrase: "read nfl game pregame",
 },
@@ -8764,7 +8815,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "public-nfl-status",
     "Safeguards": "public NFL injury designation, body part and expected return week only",
-    "Arguments": schema359
+    "Arguments": schema361
   },
   phrase: "read nfl player-status",
 },
@@ -8802,7 +8853,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "public-nfl-news",
     "Safeguards": "cached public ESPN league news tagged with league player ids",
-    "Arguments": schema360
+    "Arguments": schema362
   },
   phrase: "read news feed",
 },
@@ -8821,7 +8872,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "ledger",
     "Safeguards": "current commissioner or co-commissioner; private reports only",
-    "Arguments": schema361
+    "Arguments": schema363
   },
   phrase: "read league feedback",
 },
@@ -8840,7 +8891,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "ledger",
     "Safeguards": "current league member; trusted User-Agent; ten reports per hour per principal",
-    "Arguments": schema362
+    "Arguments": schema364
   },
   phrase: "create feedback report",
 },
@@ -8859,7 +8910,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-entries",
     "Safeguards": "authenticated-franchise",
-    "Arguments": schema363
+    "Arguments": schema365
   },
   phrase: "read draft queue",
 },
@@ -8878,7 +8929,7 @@ export const serverCommands = {
     "Undo": "replace-own-private-queue",
     "Facts": "private-entries",
     "Safeguards": "authenticated-franchise",
-    "Arguments": schema364
+    "Arguments": schema366
   },
   phrase: "set draft queue",
 },
@@ -8897,7 +8948,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-entries",
     "Safeguards": "authenticated-franchise",
-    "Arguments": schema365
+    "Arguments": schema367
   },
   phrase: "read trade draft",
 },
@@ -8916,7 +8967,7 @@ export const serverCommands = {
     "Undo": "delete-own-private-proposal",
     "Facts": "private-entries",
     "Safeguards": "authenticated-franchise",
-    "Arguments": schema366
+    "Arguments": schema368
   },
   phrase: "save trade draft",
 },
@@ -8935,7 +8986,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-entries",
     "Safeguards": "authenticated-franchise",
-    "Arguments": schema367
+    "Arguments": schema369
   },
   phrase: "delete trade draft",
 },
@@ -8954,7 +9005,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-account-data",
     "Safeguards": "session account scope; no request account ID; agents denied; uncached",
-    "Arguments": schema368
+    "Arguments": schema370
   },
   phrase: "read home layout",
 },
@@ -8973,7 +9024,7 @@ export const serverCommands = {
     "Undo": "replace-own-account-preference",
     "Facts": "private-account-data",
     "Safeguards": "session account scope; no request account ID; agent denied; revision checked",
-    "Arguments": schema369
+    "Arguments": schema371
   },
   phrase: "set home layout",
 },
@@ -8992,7 +9043,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "private-account-data",
     "Safeguards": "session account scope; no request account ID; agents denied; uncached",
-    "Arguments": schema370
+    "Arguments": schema372
   },
   phrase: "read job snoozes",
 },
@@ -9011,7 +9062,7 @@ export const serverCommands = {
     "Undo": "replace-own-account-snooze",
     "Facts": "private-account-data",
     "Safeguards": "session account scope; no request account ID; agent denied",
-    "Arguments": schema371
+    "Arguments": schema373
   },
   phrase: "set job snooze",
 },
@@ -9030,7 +9081,7 @@ export const serverCommands = {
     "Undo": "clear-own-account-snooze",
     "Facts": "private-account-data",
     "Safeguards": "session account scope; no request account ID; agent denied",
-    "Arguments": schema372
+    "Arguments": schema374
   },
   phrase: "wake job snooze",
 },
@@ -9050,7 +9101,7 @@ export const serverCommands = {
     "Undo": "none",
     "Facts": "server-held league database and R2 settings",
     "Safeguards": "current commissioner seat; per-league backup manager; refuse concurrent backup",
-    "Arguments": schema373
+    "Arguments": schema375
   },
   phrase: "now backup",
 },

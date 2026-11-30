@@ -38,6 +38,8 @@ export type Draft = {
   statsSeason?: number;
   // stats is each available player's completed-season NFL stat line, by id; absent when not loaded.
   stats?: Record<string, DraftStats>;
+  // autodraft lists the franchises whose owners turned autodraft on for this draft.
+  autodraft?: string[];
 };
 export type DraftValue = { season: number; dynasty: number; scouting: number; games: number };
 export type DraftDepth = { pos: string; rank: number };
@@ -162,7 +164,7 @@ function ranksOf(value: unknown): { season: string[]; dynasty: string[] } {
 export function parseDraft(value: unknown): Draft {
   const r = object(value, 'Rookie draft', ['league', 'season', 'startup', 'side', 'revision', 'rules',
     'owners', 'order', 'words', 'draft', 'nextOwnedPick', 'closed', 'players', 'available', 'checkpoints',
-    'corrections', 'ranks', 'values', 'depth', 'statsSeason', 'stats']);
+    'corrections', 'ranks', 'values', 'depth', 'statsSeason', 'stats', 'autodraft']);
   const d = object(r.draft, 'Draft', ['start', 'started', 'exhausted', 'picks', 'onClock']);
   const players = object(r.players, 'Players', Object.keys(Object(r.players) as object));
   return {
@@ -196,6 +198,8 @@ export function parseDraft(value: unknown): Draft {
     ...(r.statsSeason === undefined || r.statsSeason === null ? {}
       : { statsSeason: integer(r.statsSeason, 'Stats season', 1920) }),
     ...(r.stats === undefined || r.stats === null ? {} : { stats: statsOf(r.stats) }),
+    ...(r.autodraft === undefined || r.autodraft === null ? {}
+      : { autodraft: array(r.autodraft, 'Autodraft', (v, p) => text(v, p)) }),
     checkpoints: array(r.checkpoints, 'Checkpoints', (v, p) => {
       const c = object(v, p, ['entry', 'words', 'at']);
       return { entry: text(c.entry, p), words: text(c.words, p), at: timestamp(c.at, p) };

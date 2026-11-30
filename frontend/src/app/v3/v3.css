@@ -986,3 +986,7 @@ table.perm{width:100%;table-layout:auto}table.perm td,table.perm th{padding:4px 
 @keyframes dnew-drop{from{transform:translateY(-100%);opacity:0}to{transform:none;opacity:1}}
 @keyframes dnew-glow{0%,30%{background:hsla(38,92%,55%,.25)}100%{background:transparent}}
 @media (prefers-reduced-motion:reduce){.dann,.row.dnew{animation:none}}
+/* Autodraft (2026-11-29): the owner's switch in My queue, and the AUTO tag on the strip. */
+.chip.autod.on[aria-pressed=true],.scr-war .ph .chip.autod.on[aria-pressed=true]{background-color:var(--amber)!important;
+  background-image:none!important;border-color:var(--amber)!important;color:#111!important}
+.dstrip .autot{font:700 10px var(--mono);letter-spacing:.1em;padding:2px 5px;border:1px solid var(--ink3);color:var(--ink2)}

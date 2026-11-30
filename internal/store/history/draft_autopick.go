@@ -165,6 +165,13 @@ func authorizeAutoPickDraft(raw commissioner.RawCommand, principal string,
 	return role, nil
 }
 
+// DraftQueues reads a franchise owner's private draft queue, best first, for the automatic pick made for
+// them: when their clock runs out or autodraft is on, the first queued player still legal is taken.
+type DraftQueues func(ctx context.Context, league, franchise string) ([]string, error)
+
+// SetDraftQueues gives automatic picks the owners' queues; without it they follow the ranking alone.
+func (s *Store) SetDraftQueues(queues DraftQueues) { s.draftQueues = queues }
+
 // ProcessDueAutoPicks advances every open, unpaused draft of the league while a vacant franchise
 // is on the clock, stopping when a seated franchise is on the clock or the draft is exhausted.
 func (s *Store) ProcessDueAutoPicks(ctx context.Context, league string, at time.Time,
@@ -212,7 +219,11 @@ func (s *Store) ProcessDueAutoPicksUpTo(ctx context.Context, league string, at t
 		if err != nil {
 			return false, fmt.Errorf("rank draft pool: %w", err)
 		}
-		picked, err := s.pickFirstAccepted(ctx, league, at, records, turn, ranked, facts, standings)
+		queued, err := s.queuedFor(ctx, league, turn)
+		if err != nil {
+			return false, err
+		}
+		picked, err := s.pickFirstAccepted(ctx, league, at, records, turn, queued, ranked, facts, standings)
 		if err != nil {
 			return false, err
 		}
@@ -249,14 +260,46 @@ func cachedRankPool(ctx context.Context, ranking DraftRanking, league string,
 	return ranked, nil
 }
 
+// queuedFor is the owner's queue for a seated franchise's automatic pick, limited to the turn's pool. A
+// vacant franchise has no owner and no queue.
+func (s *Store) queuedFor(ctx context.Context, league string, turn commissioner.AutoPickTurn) ([]string, error) {
+	if s.draftQueues == nil {
+		return nil, nil
+	}
+	queue, err := s.draftQueues(ctx, league, turn.Franchise)
+	if err != nil {
+		return nil, fmt.Errorf("read draft queue for %s: %w", turn.Franchise, err)
+	}
+	inPool := make(map[string]bool, len(turn.Pool))
+	for _, id := range turn.Pool {
+		inPool[id] = true
+	}
+	out := make([]string, 0, len(queue))
+	for _, id := range queue {
+		if inPool[id] {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+// pickFirstAccepted takes the owner's first legal queued player as they ordered them; then the ranking,
+// players the lineup still needs first.
 func (s *Store) pickFirstAccepted(ctx context.Context, league string, at time.Time,
-	records []commissioner.Record, turn commissioner.AutoPickTurn, ranked []string,
+	records []commissioner.Record, turn commissioner.AutoPickTurn, queued, ranked []string,
 	facts nativecheck.Facts, standings commissioner.DraftStandings) (bool, error) {
 	reqKey := autoPickRequestKey(league, turn.Key, turn.Round, turn.Slot)
 	skipped := 0
+	if len(queued) > 0 {
+		picked, err := s.pickMatching(ctx, league, at, records, turn, queued, facts, standings,
+			reqKey, nil, &skipped)
+		if err != nil || picked {
+			return picked, err
+		}
+	}
 	for _, needOnly := range []bool{true, false} {
 		picked, err := s.pickMatching(ctx, league, at, records, turn, ranked, facts, standings,
-			reqKey, needOnly, &skipped)
+			reqKey, &needOnly, &skipped)
 		if err != nil || picked {
 			return picked, err
 		}
@@ -269,11 +312,11 @@ func (s *Store) pickFirstAccepted(ctx context.Context, league string, at time.Ti
 func (s *Store) pickMatching(ctx context.Context, league string, at time.Time,
 	records []commissioner.Record, turn commissioner.AutoPickTurn, ranked []string,
 	facts nativecheck.Facts, standings commissioner.DraftStandings, reqKey string,
-	needOnly bool, skipped *int) (bool, error) {
+	needOnly *bool, skipped *int) (bool, error) {
 	for _, playerID := range ranked {
 		pf, ok := facts.Of(playerID)
 		needed := ok && nativecheck.LineupNeedsPosition(turn.Lineup, turn.Held, pf.Position)
-		if needed != needOnly {
+		if needOnly != nil && needed != *needOnly {
 			continue
 		}
 		in := commissioner.DraftPickInput{League: league, Season: turn.Key.Season,

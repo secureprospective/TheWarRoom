@@ -174,6 +174,7 @@ export type WorkflowArgumentMap = {
 "draft.order.tiebreak": NativeArguments<"draft.order.tiebreak">;
 "draft.start": NativeArguments<"draft.start">;
 "draft.pick": NativeArguments<"draft.pick">;
+"draft.autodraft": NativeArguments<"draft.autodraft">;
 "draft.skip": NativeArguments<"draft.skip">;
 "draft.assign": NativeArguments<"draft.assign">;
 "draft.insert": NativeArguments<"draft.insert">;

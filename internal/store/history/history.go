@@ -82,7 +82,8 @@ type Store struct {
 	depthMu    sync.Mutex
 	depthCache map[int]cachedDepth
 	// boardCache holds each draft board player's depth spot and stat line once worked out.
-	boardCache draftBoardCache
+	boardCache  draftBoardCache
+	draftQueues DraftQueues
 	// liveMu guards the live stat lines held for the NFL week being played.
 	overlay       *LiveOverlay
 	liveMu        sync.Mutex

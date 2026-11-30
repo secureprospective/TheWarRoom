@@ -59,6 +59,7 @@ type DueWorker struct {
 	clock      DueClock
 	ranking    history.DraftRanking
 	injuryFeed NFLInjuryFeedSource
+	queues     history.DraftQueues
 	wake       chan struct{}
 	reconcile  time.Duration
 }
@@ -75,6 +76,12 @@ func NewDueWorkerWithRanking(leagues history.LeagueResolver, facts func() native
 	clock DueClock, ranking history.DraftRanking) *DueWorker {
 	return &DueWorker{leagues: leagues, facts: facts, clock: clock, ranking: ranking,
 		wake: make(chan struct{}, 1), reconcile: time.Minute}
+}
+
+// WithDraftQueues lets automatic picks for seated owners take their queued players first.
+func (w *DueWorker) WithDraftQueues(queues history.DraftQueues) *DueWorker {
+	w.queues = queues
+	return w
 }
 
 // WithNFLInjuryFeed supplies the hosted live injury source read by automatic lineups.
@@ -193,6 +200,9 @@ func (w *DueWorker) factsFor(store *history.Store) nativecheck.Facts {
 // recordDueWork runs the league's due processors in order and says whether more automatic picks are due.
 func (w *DueWorker) recordDueWork(ctx context.Context, store *history.Store, league string, at time.Time) (bool, error) {
 	facts := w.factsFor(store)
+	if w.queues != nil {
+		store.SetDraftQueues(w.queues)
+	}
 	morePicks := false
 	// Waivers clear before bids are evaluated; automatic draft picks run before finished drafts close.
 	for _, process := range []func(context.Context, string, nativecheck.Facts) error{
