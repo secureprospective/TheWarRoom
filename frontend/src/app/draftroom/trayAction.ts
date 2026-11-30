@@ -1,5 +1,5 @@
 import type { Change } from '../commissioner/forms';
-import type { Draft } from './draft';
+import { liveAuction, type Draft } from './draft';
 
 // What the tray can be opened for. A pick is named by its round, the franchise it began with, and for an
 // extra pick added after it, which one.
@@ -43,6 +43,11 @@ export const trayWords = {
 export function wordsFor(action: TrayAction, draft: Draft) {
   if (action.kind === 'assign' && draft.startup) return { title: 'Choose a player for a pick',
     confirm: 'Give this player to the pick', close: 'Close choose a player' };
+  // A running auction has bid and nomination clocks, not a pick clock.
+  if ((action.kind === 'pause' || action.kind === 'resume') && liveAuction(draft)) {
+    const verb = action.kind === 'pause' ? 'Pause' : 'Resume';
+    return { title: `${verb} the auction`, confirm: `${verb} the auction`, close: `Close ${action.kind}` };
+  }
   return trayWords[action.kind];
 }
 
