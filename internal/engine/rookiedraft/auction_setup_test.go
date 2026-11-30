@@ -17,7 +17,7 @@ func TestNewAuctionSetupReadsTheLeagueSettings(t *testing.T) {
 	}
 	r.Draft.StartupMethod = leaguerules.Known(leaguerules.AuctionThenPicks)
 	held := []PlayerContract{{ID: "p1", Franchise: "B", Salary: 5 * million, Status: domain.RosterActive}}
-	s, err := NewAuctionSetup(r, []string{"A", "B"}, SelectionBasis{Players: held, Local: time.UTC})
+	s, err := NewAuctionSetup(r, []string{"A", "B"}, SelectionBasis{Players: held, Local: time.UTC}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestNewAuctionSetupReadsTheLeagueSettings(t *testing.T) {
 		t.Fatalf("room A %v B %v: B's held salary should count", s.Room["A"], s.Room["B"])
 	}
 	r.Draft.StartupMethod = leaguerules.Known(leaguerules.AuctionMethod)
-	if s, err := NewAuctionSetup(r, []string{"A"}, SelectionBasis{Local: time.UTC}); err != nil ||
+	if s, err := NewAuctionSetup(r, []string{"A"}, SelectionBasis{Local: time.UTC}, nil); err != nil ||
 		s.Quota != s.Spots {
 		t.Fatalf("a pure auction fills every startup spot: %+v %v", s, err)
 	}

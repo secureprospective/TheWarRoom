@@ -182,7 +182,8 @@ func workflowExemptFromFootballPin(command string) bool {
 // name no evidence the owner reviewed, so like the rookie-pick door they are judged by the league's own
 // pinned football.
 func workflowFootball(raw RawWorkflow, pin LeaguePin) string {
-	if raw.Command == commissioner.DraftPick || raw.Command == commissioner.DraftAutodraft {
+	if raw.Command == commissioner.DraftPick || raw.Command == commissioner.DraftAutodraft ||
+		raw.Command == commissioner.DraftNominate || raw.Command == commissioner.DraftBid {
 		return pin.Digest
 	}
 	return raw.Football

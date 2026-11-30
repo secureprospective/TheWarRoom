@@ -17,11 +17,12 @@ func Auctioned(r leaguerules.DraftRules) bool {
 }
 
 // NewAuctionSetup reads an auction from the league's settings as they stood when the startup draft opened:
-// order is the nomination order (the startup draft's first round). A pure auction fills every startup spot;
-// a hybrid auctions draft.auctionPlayers per team and leaves the rest to picks. Every bid is salary-cap
+// order is the nomination order (the startup draft's first round); charges are each team's cap charges.
+// A pure auction fills every startup spot; a hybrid auctions draft.auctionPlayers per team and leaves the rest to picks. Every bid is salary-cap
 // room, so each team's room is the same cap check a pick uses; the smallest raise is the league's money
 // rounding step.
-func NewAuctionSetup(r leaguerules.RuleSet, order []string, basis SelectionBasis) (AuctionSetup, error) {
+func NewAuctionSetup(r leaguerules.RuleSet, order []string, basis SelectionBasis,
+	charges map[string][]domain.Money) (AuctionSetup, error) {
 	if !Auctioned(r.Draft) {
 		return AuctionSetup{}, fmt.Errorf("this startup draft has no auction")
 	}
@@ -52,7 +53,7 @@ func NewAuctionSetup(r leaguerules.RuleSet, order []string, basis SelectionBasis
 	room := make(map[string]domain.Money, len(order))
 	for _, franchise := range order {
 		_, players := ownerPlayers(franchise, basis.Players)
-		state, err := nativecheck.CheckCap(r.Cap, players, basis.Charges, basis.Local, basis.Exceptions...)
+		state, err := nativecheck.CheckCap(r.Cap, players, charges[franchise], basis.Local, basis.Exceptions...)
 		if err != nil {
 			return AuctionSetup{}, fmt.Errorf("read %s's salary-cap room: %w", franchise, err)
 		}

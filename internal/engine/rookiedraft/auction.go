@@ -129,10 +129,29 @@ func (s AuctionSetup) MaxBid(a Auction, franchise string) domain.Money {
 // ReplayAuction rebuilds the auction from its opening and acts at the moment at. A bid clock that ran out
 // before at sells the player at its deadline; acts are refused in plain words when the rules forbid them.
 func ReplayAuction(s AuctionSetup, opened, at time.Time, acts []AuctionAct) (Auction, error) {
-	if len(s.Order) == 0 || s.Quota < 1 {
-		return Auction{}, fmt.Errorf("the auction needs teams and at least one player per team")
+	r, err := replayAuctionTo(s, opened, at, acts)
+	if err != nil {
+		return Auction{}, err
 	}
-	r := auctionRun{setup: s, a: Auction{}, sold: map[string]bool{}}
+	r.settle(at)
+	return r.a, nil
+}
+
+// CheckAuctionAct says whether one new step may be recorded after the recorded ones, in plain words.
+func CheckAuctionAct(s AuctionSetup, opened time.Time, acts []AuctionAct, next AuctionAct) error {
+	r, err := replayAuctionTo(s, opened, next.At, acts)
+	if err != nil {
+		return err
+	}
+	r.settle(next.At)
+	return r.apply(next)
+}
+
+func replayAuctionTo(s AuctionSetup, opened, at time.Time, acts []AuctionAct) (*auctionRun, error) {
+	if len(s.Order) == 0 || s.Quota < 1 {
+		return nil, fmt.Errorf("the auction needs teams and at least one player per team")
+	}
+	r := &auctionRun{setup: s, sold: map[string]bool{}}
 	r.nextTurn(opened, -1)
 	for i, act := range acts {
 		if act.At.After(at) {
@@ -140,11 +159,10 @@ func ReplayAuction(s AuctionSetup, opened, at time.Time, acts []AuctionAct) (Auc
 		}
 		r.settle(act.At)
 		if err := r.apply(act); err != nil {
-			return Auction{}, fmt.Errorf("auction step %d (%s): %w", i+1, act.Kind, err)
+			return nil, fmt.Errorf("auction step %d (%s): %w", i+1, act.Kind, err)
 		}
 	}
-	r.settle(at)
-	return r.a, nil
+	return r, nil
 }
 
 type auctionRun struct {

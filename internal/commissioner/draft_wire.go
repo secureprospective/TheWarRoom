@@ -64,7 +64,7 @@ type RawDraftSelection struct {
 func draftCommand(command string) bool {
 	switch command {
 	case DraftOrderAuto, DraftOrderSet, DraftOrderPattern, DraftOrderTiebreak, DraftStart, DraftPick, DraftStartupOpen,
-		DraftAutodraft:
+		DraftAutodraft, DraftNominate, DraftBid, DraftSale:
 		return true
 	}
 	return trayCommand(command) || command == DraftRevert || command == DraftArchive
@@ -108,7 +108,8 @@ func (a RawArgs) validateDraft(command string) error {
 // startupCommand is a draft command a startup draft takes: its opening, its picks, the tray, the restore and
 // the close.
 func startupCommand(command string) bool {
-	return command == DraftStartupOpen || command == DraftAutodraft || liveDraftEntry(command)
+	return command == DraftStartupOpen || command == DraftAutodraft || auctionCommand(command) ||
+		liveDraftEntry(command)
 }
 
 // kept is the command's own details, validated; anything else sent with it is refused by the caller.
@@ -116,6 +117,12 @@ func (d RawDraftArgs) kept(command string) (RawDraftArgs, error) {
 	switch command {
 	case DraftPick:
 		return d.keptPick()
+	case DraftNominate, DraftBid, DraftSale:
+		if d.Act == nil || d.Running {
+			return RawDraftArgs{Season: d.Season}, fmt.Errorf("choose your franchise, a player and an amount")
+		}
+		act, err := d.Act.keptAuction(command)
+		return RawDraftArgs{Season: d.Season, Startup: true, Side: d.Side, Act: &act}, err
 	case DraftAutodraft:
 		if d.Act == nil || d.Running {
 			return RawDraftArgs{Season: d.Season}, fmt.Errorf("choose your franchise and turn autodraft on or off")
@@ -188,6 +195,8 @@ func draftLabel(r Record) string {
 	switch r.Command.Command {
 	case DraftAutodraft:
 		return autodraftLabel(d)
+	case DraftNominate, DraftBid, DraftSale:
+		return auctionLabel(r.Command.Command, d)
 	case DraftStartupOpen:
 		return fmt.Sprintf("Opened the %s", d.noun())
 	case DraftStart:
@@ -270,6 +279,10 @@ type RawDraftAct struct {
 	To        string `json:"to,omitempty"`
 	// Auto is autodraft's new state, "on" or "off", with Franchise the owner's franchise.
 	Auto string `json:"auto,omitempty"`
+	// Amount is an auction nomination's opening bid, a bid, or a sale's price, in cents; Years is a sale's
+	// contract length, fixed by the app when it records the sale.
+	Amount int64 `json:"amount,omitempty"`
+	Years  int   `json:"years,omitempty"`
 }
 
 // DraftOutcome is what Go fixed when the act was recorded: the contract a rookie signed, or the rookies a

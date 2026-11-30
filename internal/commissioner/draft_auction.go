@@ -1,0 +1,247 @@
+package commissioner
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/secureprospective/TheWarRoom/internal/domain"
+	"github.com/secureprospective/TheWarRoom/internal/engine/rookiedraft"
+	"github.com/secureprospective/TheWarRoom/internal/governance"
+)
+
+// The live startup auction (docs/specs/auction-draft.md). Owners nominate and bid as league records; the
+// app records each sale when its bid clock runs out, and the sale signs the player at the winning bid.
+const (
+	DraftNominate = "draft.nominate"
+	DraftBid      = "draft.bid"
+	DraftSale     = "draft.sale"
+)
+
+func auctionCommand(command string) bool {
+	return command == DraftNominate || command == DraftBid || command == DraftSale
+}
+
+func (a RawDraftAct) keptAuction(command string) (RawDraftAct, error) {
+	if blank(a.Franchise) || blank(a.Player) || a.Amount <= 0 {
+		return a, fmt.Errorf("choose your franchise, a player and an amount")
+	}
+	kept := RawDraftAct{Franchise: a.Franchise, Player: a.Player, Amount: a.Amount}
+	if command == DraftSale {
+		kept.Years = a.Years
+	}
+	return kept, nil
+}
+
+// AuctionReading is the auction as it stands, with its setup, for the room and the worker.
+type AuctionReading struct {
+	Setup   rookiedraft.AuctionSetup
+	Auction rookiedraft.Auction
+	// Recorded is how many sales are already league records.
+	Recorded int
+	Season   int
+	Side     string
+}
+
+// ReadAuction replays the startup auction at an instant. ok is false when the startup draft has not
+// opened or opened without an auction.
+func ReadAuction(records []Record, key DraftKey, at time.Time) (AuctionReading, bool, error) {
+	open, opened := startupOpened(records, key)
+	if !opened {
+		return AuctionReading{}, false, nil
+	}
+	rules, err := RulesNow(records, open.Receipt.RecordedAt)
+	if err != nil {
+		return AuctionReading{}, false, err
+	}
+	if !rookiedraft.Auctioned(rules.Draft) {
+		return AuctionReading{}, false, nil
+	}
+	basis, ready, err := startupBasis(records, key, open.Receipt.RecordedAt)
+	if err != nil {
+		return AuctionReading{}, true, err
+	}
+	if !ready {
+		return AuctionReading{}, true, errors.New(basis.words)
+	}
+	order, charges, sb, err := auctionBasis(records, basis, open.Receipt.RecordedAt)
+	if err != nil {
+		return AuctionReading{}, true, err
+	}
+	setup, err := rookiedraft.NewAuctionSetup(rules, order, sb, charges)
+	if err != nil {
+		return AuctionReading{}, true, fmt.Errorf("set up the startup auction: %w", err)
+	}
+	acts, recorded := auctionActs(records, key, at)
+	auction, err := rookiedraft.ReplayAuction(setup, open.Receipt.RecordedAt, at, acts)
+	if err != nil {
+		return AuctionReading{}, true, fmt.Errorf("replay the startup auction: %w", err)
+	}
+	return AuctionReading{Setup: setup, Auction: auction, Recorded: recorded, Season: key.Season, Side: key.Side},
+		true, nil
+}
+
+// auctionBasis is the nomination order (the startup draft's first round) and each team's players and cap
+// charges when the draft opened.
+func auctionBasis(records []Record, basis draftBasis, at time.Time) ([]string, map[string][]domain.Money,
+	rookiedraft.SelectionBasis, error) {
+	if len(basis.order) == 0 {
+		return nil, nil, rookiedraft.SelectionBasis{}, errors.New("the startup draft has no order yet")
+	}
+	order := make([]string, 0, len(basis.order[0].Picks))
+	for _, p := range basis.order[0].Picks {
+		order = append(order, p.Owner)
+	}
+	out := rookiedraft.SelectionBasis{Local: time.UTC}
+	charges := map[string][]domain.Money{}
+	assets, err := NativeAssetsReading(records[0].Command.League, RecordsThrough(records, at))
+	if err != nil || !assets.Seeded {
+		return order, charges, out, err
+	}
+	for _, p := range assets.Snapshot.Players {
+		if assets.Snapshot.SideOf(p.Franchise) == basis.key.Side {
+			out.Players = append(out.Players, rookiedraft.PlayerContract{ID: p.ID, Franchise: p.Franchise,
+				Salary: p.Salary, Status: p.Status})
+		}
+	}
+	for _, c := range assets.Snapshot.Adjustments {
+		if c.Season == 0 || c.Season == basis.rules.Season {
+			charges[c.Franchise] = append(charges[c.Franchise], c.Amount)
+		}
+	}
+	return order, charges, out, nil
+}
+
+// auctionActs are the recorded nominations and bids through at, and how many sales are recorded.
+func auctionActs(records []Record, key DraftKey, at time.Time) ([]rookiedraft.AuctionAct, int) {
+	var acts []rookiedraft.AuctionAct
+	sales := 0
+	for _, r := range RecordsThrough(records, at) {
+		d := r.Command.Args.Draft
+		if d == nil || d.Act == nil || d.key() != key {
+			continue
+		}
+		kind := rookiedraft.AuctionActKind("")
+		switch r.Command.Command {
+		case DraftNominate:
+			kind = rookiedraft.Nominate
+		case DraftBid:
+			kind = rookiedraft.Bid
+		case DraftSale:
+			sales++
+			continue
+		default:
+			continue
+		}
+		acts = append(acts, rookiedraft.AuctionAct{Kind: kind, At: r.Receipt.RecordedAt, Franchise: d.Act.Franchise,
+			Player: d.Act.Player, Amount: domain.Money(d.Act.Amount)})
+	}
+	return acts, sales
+}
+
+// checkAuctionAppend replays the auction with the new step at its instant, so every bidding rule refuses
+// in the engine's words; a sale must be the next one the clock has made and not yet recorded.
+func checkAuctionAppend(raw RawCommand, records []Record, at time.Time) error {
+	d := raw.Args.Draft
+	key := d.key()
+	if _, closed := closeRecord(records, key); closed {
+		return fmt.Errorf("the %s is closed", d.noun())
+	}
+	reading, ok, err := ReadAuction(records, key, at)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("this league's startup draft has no auction open")
+	}
+	if raw.Command == DraftSale {
+		sales := reading.Auction.Sales
+		if reading.Recorded >= len(sales) {
+			return errors.New("no sale is due: the bid clock is still running")
+		}
+		due := sales[reading.Recorded]
+		if due.Player != d.Act.Player || due.Franchise != d.Act.Franchise || int64(due.Salary) != d.Act.Amount ||
+			d.Act.Years != startupYears(records, at) {
+			return errors.New("the sale no longer matches the auction")
+		}
+		return nil
+	}
+	kind := rookiedraft.Bid
+	if raw.Command == DraftNominate {
+		kind = rookiedraft.Nominate
+	}
+	acts, _ := auctionActs(records, key, at)
+	open, _ := startupOpened(records, key)
+	next := rookiedraft.AuctionAct{Kind: kind, At: at, Franchise: d.Act.Franchise, Player: d.Act.Player,
+		Amount: domain.Money(d.Act.Amount)}
+	if err := rookiedraft.CheckAuctionAct(reading.Setup, open.Receipt.RecordedAt, acts, next); err != nil {
+		return fmt.Errorf("%w", err)
+	}
+	return nil
+}
+
+// authorizeAuction lets an owner nominate and bid only for the franchise they hold; only the app records a sale.
+func authorizeAuction(state governance.State, raw RawCommand, principal string) (string, error) {
+	d := raw.Args.Draft
+	if raw.Command == DraftSale {
+		if principal != DraftAutoPickPrincipal {
+			return "", errors.New("a sale is recorded by the app when the bid clock runs out")
+		}
+		return "app", nil
+	}
+	if d == nil || d.Act == nil ||
+		!state.HoldsSeat(governance.FranchiseID(d.Act.Franchise), governance.Principal(principal)) {
+		return "", errors.New("you may nominate and bid only for your own franchise")
+	}
+	return "owner", nil
+}
+
+func auctionLabel(command string, d *RawDraftArgs) string {
+	amount := domain.Money(d.Act.Amount).String()
+	switch command {
+	case DraftNominate:
+		return fmt.Sprintf("%s put %s up for auction at %s", d.Act.Franchise, d.Act.Player, amount)
+	case DraftBid:
+		return fmt.Sprintf("%s bid %s for %s", d.Act.Franchise, amount, d.Act.Player)
+	}
+	return fmt.Sprintf("Sold: %s to %s for %s", d.Act.Player, d.Act.Franchise, amount)
+}
+
+// DueAuctionSale is the next sale the bid clock has made and the league has not recorded, as the command
+// the app records for it.
+func DueAuctionSale(records []Record, key DraftKey, at time.Time) (RawCommand, bool, error) {
+	reading, ok, err := ReadAuction(records, key, at)
+	if err != nil || !ok || reading.Recorded >= len(reading.Auction.Sales) {
+		return RawCommand{}, false, err
+	}
+	s := reading.Auction.Sales[reading.Recorded]
+	return RawCommand{League: records[0].Command.League, Command: DraftSale, Effective: "now", Visibility: "league",
+		Request: fmt.Sprintf("auction-sale-%d-%s-%s", key.Season, key.Side, s.Player),
+		Args: RawArgs{Draft: &RawDraftArgs{Season: key.Season, Startup: true, Side: key.Side,
+			Act: &RawDraftAct{Franchise: s.Franchise, Player: s.Player, Amount: int64(s.Salary),
+				Years: startupYears(records, at)}}}}, true, nil
+}
+
+// applyDraftSale signs a player bought at auction: the winning bid is his salary, for the startup years.
+func applyDraftSale(seed *RawNativeSnapshot, record Record) {
+	d := record.Command.Args.Draft
+	years := max(d.Act.Years, 1)
+	seed.Players = append(seed.Players, NativePlayer{ID: d.Act.Player, Franchise: d.Act.Franchise,
+		Status: domain.RosterActive, Salary: domain.Money(d.Act.Amount), ExpirationYear: d.Season + years - 1,
+		ContractStatus: domain.CStatusUFA, ContractInfo: fmt.Sprintf("Bought at the %d startup auction", d.Season)})
+}
+
+// startupYears is the startup draft's contract length for a sale recorded at the instant.
+func startupYears(records []Record, at time.Time) int {
+	rules, err := RulesNow(records, at)
+	if err != nil {
+		return 1
+	}
+	if s, err := rookiedraft.ResolveStartup(rules); err == nil && s.Terms.Years > 0 {
+		return s.Terms.Years
+	}
+	return 1
+}
+
+// StartupDraftKeys are the league's startup drafts, one per side, for the worker to visit.
+func StartupDraftKeys(records []Record) []DraftKey { return startupKeys(records) }

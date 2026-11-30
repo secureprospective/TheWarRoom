@@ -80,7 +80,7 @@ type Definition struct{ Gravity string }
 
 func DefinitionFor(command string) (Definition, error) {
 	switch command {
-	case TradeOffer, TradeAccept, TradeDecline, TradeWithdraw, TradeRecuse, DraftStart, DraftPick, DraftAutodraft,
+	case TradeOffer, TradeAccept, TradeDecline, TradeWithdraw, TradeRecuse, DraftStart, DraftPick, DraftAutodraft, DraftNominate, DraftBid, DraftSale,
 		TitleSet:
 		return Definition{Gravity: "G1"}, nil
 	case ContractDecisionSet:

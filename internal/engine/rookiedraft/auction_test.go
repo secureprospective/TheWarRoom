@@ -141,3 +141,15 @@ func TestAuctionPauseStopsTheBidClock(t *testing.T) {
 func TestAuctionRefusesASoldPlayer(t *testing.T) {
 	refused(t, "not available", nom(0, "A", "p1", million), nom(40, "B", "p1", million))
 }
+
+// A refused new step is said in the engine's plain words, without replay bookkeeping.
+func TestCheckAuctionActRefusesInPlainWords(t *testing.T) {
+	err := CheckAuctionAct(auctionSetup(), t0(), []AuctionAct{nom(5, "A", "p1", 2*million)}, bid(10, "B", 2*million))
+	if err == nil || err.Error() != "a bid must be at least $3,000,000.00" {
+		t.Fatalf("refusal: %v", err)
+	}
+	if err := CheckAuctionAct(auctionSetup(), t0(), []AuctionAct{nom(5, "A", "p1", 2*million)},
+		bid(10, "B", 3*million)); err != nil {
+		t.Fatal(err)
+	}
+}

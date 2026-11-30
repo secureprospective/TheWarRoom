@@ -20,6 +20,8 @@ func generatedVerbs() []commandVerb {
 		{ID: "draft.order.tiebreak", Label: "tiebreak draft order", Modes: []string{"preview", "execute"}},
 		{ID: "draft.start", Label: "start draft", Modes: []string{"preview", "execute"}},
 		{ID: "draft.autodraft", Label: "autodraft draft", Modes: []string{"preview", "execute"}},
+		{ID: "draft.nominate", Label: "nominate draft", Modes: []string{"preview", "execute"}},
+		{ID: "draft.bid", Label: "bid draft", Modes: []string{"preview", "execute"}},
 		{ID: "draft.skip", Label: "skip draft", Modes: []string{"preview", "execute"}},
 		{ID: "draft.assign", Label: "assign draft", Modes: []string{"preview", "execute"}},
 		{ID: "draft.insert", Label: "insert draft", Modes: []string{"preview", "execute"}},
