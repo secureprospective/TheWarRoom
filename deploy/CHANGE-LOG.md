@@ -23,6 +23,20 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-29 19:55 · lab · hot patch
+
+- **From → to:** v127 ff3eb9006 → v128 8b56f93f3 (session/draftboard-stats-1129)
+- **Why:** Christopher: autodraft would only switch off on his own pick, and flickered before lighting.
+  The switch was refused as stale whenever the computer had picked since the last read; it states on/off
+  outright, so it is no longer held to the league version. Button now flips at once (optimistic)
+- **Approved by:** Christopher ("go, ping me when its done")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129`
+- **Took:** 19:55 → done 20:01 (6 min)
+- **Rollback needed:** no
+- **Also found:** v127's new log named the card-area 400: `tradelens.read` (War Room trade/pool screens) is not
+  in the hosted workflow catalogue; it and value.read need fitted params the Lab does not hold
+- **Next time:** test a new owner change against a draft the computer is moving, not a still one
+
 ### 2026-11-29 19:40 · lab · hot patch
 
 - **From → to:** v126 7f1f5a4de → v127 ff3eb9006 (session/draftboard-stats-1129)
