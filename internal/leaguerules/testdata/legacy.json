@@ -4959,6 +4959,26 @@
       "State": 1,
       "Value": "dynasty",
       "Citation": "Computer picks rank by dynasty value unless the league chooses this season's value (T694, 2026-11-23)"
+    },
+    "StartupMethod": {
+      "State": 1,
+      "Value": "picks",
+      "Citation": "Auction draft ruling, 2026-11-29: picks unless the commissioner chooses an auction"
+    },
+    "AuctionPlayers": {
+      "State": 1,
+      "Value": 10,
+      "Citation": "Auction draft ruling, 2026-11-29"
+    },
+    "BidClock": {
+      "State": 1,
+      "Value": 30000000000,
+      "Citation": "Auction draft ruling, 2026-11-29"
+    },
+    "NominationClock": {
+      "State": 1,
+      "Value": 60000000000,
+      "Citation": "Auction draft ruling, 2026-11-29"
     }
   },
   "Notify": {

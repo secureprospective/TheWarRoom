@@ -76,7 +76,9 @@ func withoutPools(records []Record, rules *leaguerules.RuleSet, reading *Rules) 
 	f8 := func(field string) bool {
 		return field == poolsField || field == sidesField || field == "scoring.rules" ||
 			field == "draft.startupRookies" || field == "schedule.follow" ||
-			field == "lineup.lock" || field == "league.startingAssets" || field == "draft.autopickRanking" || field == "mfl.league" || field == "league.chatLink"
+			field == "lineup.lock" || field == "league.startingAssets" || field == "draft.autopickRanking" ||
+			field == "draft.startupMethod" || field == "draft.auctionPlayers" ||
+			field == "draft.bidClock" || field == "draft.nominationClock" || field == "mfl.league" || field == "league.chatLink"
 	}
 	records[0].Command.Args.Seed = slices.DeleteFunc(slices.Clone(records[0].Command.Args.Seed),
 		func(s SeedValue) bool { return f8(s.Field) })
@@ -86,6 +88,9 @@ func withoutPools(records []Record, rules *leaguerules.RuleSet, reading *Rules) 
 	rules.League.ChatLink = leaguerules.Value[string]{}
 	rules.MFL = leaguerules.MFLRules{}
 	rules.Draft.AutoPickRanking = leaguerules.Value[leaguerules.AutoPickRanking]{}
+	rules.Draft.StartupMethod = leaguerules.Value[leaguerules.StartupMethod]{}
+	rules.Draft.AuctionPlayers = leaguerules.Value[int]{}
+	rules.Draft.BidClock, rules.Draft.NominationClock = leaguerules.Value[time.Duration]{}, leaguerules.Value[time.Duration]{}
 	rules.Schedule.Follow = leaguerules.Value[leaguerules.ScheduleFollow]{}
 	rules.Lineup.Lock = leaguerules.Value[leaguerules.LineupLock]{}
 	rules.League.StartingAssets = leaguerules.Value[leaguerules.StartingAssets]{}

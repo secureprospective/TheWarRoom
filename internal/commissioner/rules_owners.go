@@ -40,6 +40,8 @@ func ruleOwners() []ruleOwner {
 		{"draft.startupSalary", "CM-040", "G2"}, {"draft.startupOrder", "CM-041", "G2"},
 		{"draft.startupList", "CM-041", "G2"}, {"draft.startupPattern", "CM-041", "G2"},
 		{"draft.startupRookies", "CM-040", "G2"}, {"draft.autopickRanking", "CM-040", "G2"},
+		{"draft.startupMethod", "CM-040", "G2"}, {"draft.auctionPlayers", "CM-040", "G2"},
+		{"draft.bidClock", "CM-040", "G2"}, {"draft.nominationClock", "CM-040", "G2"},
 	}
 }
 

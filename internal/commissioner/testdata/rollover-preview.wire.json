@@ -1,7 +1,7 @@
 {
   "from": 2026,
   "to": 2027,
-  "beforeDigest": "8af226c6ef373794d71453598a4de221ec8dbcc7831cbfd4534eac9dab281f8e",
+  "beforeDigest": "1a447d69bacc64bbe78f091e93c736c353975526f234b3f7b44a760f7a14957e",
   "blocked": false,
   "reasons": [],
   "lines": [
@@ -5277,6 +5277,26 @@
         "State": 1,
         "Value": "dynasty",
         "Citation": "Computer picks rank by dynasty value unless the league chooses this season's value (T694, 2026-11-23)"
+      },
+      "StartupMethod": {
+        "State": 1,
+        "Value": "picks",
+        "Citation": "Auction draft ruling, 2026-11-29: picks unless the commissioner chooses an auction"
+      },
+      "AuctionPlayers": {
+        "State": 1,
+        "Value": 10,
+        "Citation": "Auction draft ruling, 2026-11-29"
+      },
+      "BidClock": {
+        "State": 1,
+        "Value": 30000000000,
+        "Citation": "Auction draft ruling, 2026-11-29"
+      },
+      "NominationClock": {
+        "State": 1,
+        "Value": 60000000000,
+        "Citation": "Auction draft ruling, 2026-11-29"
       }
     },
     "Notify": {
