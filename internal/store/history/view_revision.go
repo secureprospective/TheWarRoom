@@ -35,6 +35,10 @@ func expectedViewRevision(ctx context.Context, raw commissioner.RawCommand, prin
 		// computer's picks, and asking the owner to catch it would make the switch unusable.
 		return raw.Expected
 	}
+	if commissioner.AuctionRunningFor(raw, records, now) {
+		// Pausing, resuming, ending or undoing a running auction: same reason, with bids instead of picks.
+		return raw.Expected
+	}
 	if commissioner.OwnerBidAction(raw.Command) != "" && !commissioner.HasRecipient(ctx) {
 		// Local adapters may still submit their legacy ledger revision.
 		if raw.Expected == int64(len(records)) {

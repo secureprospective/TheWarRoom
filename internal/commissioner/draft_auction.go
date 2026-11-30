@@ -283,6 +283,15 @@ func auctionLabel(command string, d *RawDraftArgs) string {
 	return fmt.Sprintf("Sold: player %s to %s for %s", d.Act.Player, d.Act.Franchise, amount)
 }
 
+// AuctionRunningFor is whether a commissioner's draft clock control or restore acts on a running startup
+// auction. Bids move the league every few seconds there, so such a change is not held to the exact league
+// version: the auction's own replay refuses one that no longer fits.
+func AuctionRunningFor(raw RawCommand, records []Record, at time.Time) bool {
+	d := raw.Args.Draft
+	return (raw.Command == DraftTimer || raw.Command == DraftRevert) && d != nil && d.Startup &&
+		auctionRunning(records, d.key(), at)
+}
+
 // auctionRunning is whether the startup draft's auction is open and not yet finished: a restore may undo its
 // sales while it runs.
 func auctionRunning(records []Record, key DraftKey, at time.Time) bool {

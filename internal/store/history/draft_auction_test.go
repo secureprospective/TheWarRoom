@@ -616,3 +616,31 @@ func TestCommissionerUndoesASaleMidAuction(t *testing.T) {
 		t.Fatalf("after the undo: %v, %d recorded, %d sales", err, a.Recorded, len(a.Auction.Sales))
 	}
 }
+
+// During a running auction the commissioner's pause is not refused as stale: the computer's bids move the
+// league every few seconds between the preview and the confirm (Lab 11-30, v153).
+func TestCommissionerPausesARunningAuctionFromAnOlderView(t *testing.T) {
+	f := newAutoPickFixture(t, "native.auction-pause-stale", commissioner.PresetDefault32, 2, 3, "",
+		[]string{"franchise.02", "franchise.01"}, testFacts(13))
+	f.setRule("draft.startupMethod", `"auction"`)
+	f.openStartup()
+	ranking := fixedDraftRanking{order: []string{"1001", "1002", "1004", "1003", "1005", "1006"}}
+	recs, err := f.s.nativeRecords(t.Context(), f.league)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := int64(len(recs))
+	for range 3 {
+		if err := f.s.ProcessDueAuction(t.Context(), f.league, f.facts, ranking); err != nil {
+			t.Fatal(err)
+		}
+		f.c.now = f.c.now.Add(5 * time.Second)
+	}
+	pause := commissioner.RawCommand{League: f.league, Command: commissioner.DraftTimer, Expected: seen,
+		Request: "pause.old-view", Reason: "Test", Effective: "now", Visibility: "league",
+		Args: commissioner.RawArgs{Draft: &commissioner.RawDraftArgs{Season: 2026, Startup: true,
+			Act: &commissioner.RawDraftAct{Timer: commissioner.TimerPause}}}}
+	if _, err := f.s.ExecuteCommissionerWithFacts(t.Context(), pause, "creator", nil, f.facts, time.UTC); err != nil {
+		t.Fatalf("pause from the view before the bids: %v", err)
+	}
+}
