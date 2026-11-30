@@ -42,3 +42,14 @@ refused without their commissioner or co-commissioner role:
 - The admission rule must decide "commissioner power or not" from the same authorization the command uses,
   never from the role string a check returns (a commissioner's checks report "commissioner" for owner
   actions too).
+
+## Built 2026-11-30 (and what is left)
+
+- `commissionerPower` in `internal/serverhttp/hosted.go` decides when the proof is needed; the reads that
+  keep it are listed in `commissionerReading` (from a code inventory of every hosted read); the own-team
+  commands come from `commissioner.OwnerActionFranchise`. Test:
+  `internal/serverhttp/commissioner_power_internal_test.go`.
+- **Left:** the live-update stream (`/v1/native/invalidations`) is still opened through the commissioner
+  ledger reading, so a commissioner's stream stops when the code lapses. Until it gets an owner-view path,
+  the draft room re-reads itself every 5 seconds during an open auction (`AUCTION_LOOK_MS`), so bids still
+  show. The stream itself sends no league data, only "something changed".

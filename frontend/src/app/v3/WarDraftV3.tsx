@@ -6,6 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { hostedWorkflow } from '../commissioner/api';
 import { hostedDraftPort } from '../draftroom/hostedPort';
 import { FailureAlert } from '../data/FailureAlert';
+import { poll } from '../data/query';
 import { errorCodeFor } from '../data/errorCodes';
 import { HQAct } from '../shell/HQAct';
 import { useWarRoomRead, type WarRoomContext } from '../shell/warroomReads';
@@ -174,6 +175,9 @@ function Splitter({ onDrag, label }: { onDrag(dx: number): void; label: string }
       onDrag(e.clientX - last.current); last.current = e.clientX; }} />;
 }
 
+/** How often an open auction room looks again without the live stream. */
+export const AUCTION_LOOK_MS = 5000;
+
 export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge: ReactNode }) {
   const native = context.native;
   const draftPort = useMemo(() => hostedDraftPort(native?.port ?? hostedWorkflow), [native?.port]);
@@ -181,6 +185,11 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
   const reading = useWarRoomRead(JSON.stringify([native?.league, context.mine]), () =>
     readWarRoomDraft(context), live);
   const draft = reading.reading?.draft;
+  // During a live auction the room also looks again every few seconds, so every bid shows even when the live
+  // stream is down: a phone on a weak signal, or a commissioner whose authenticator code has lapsed.
+  const auctionOpen = draft?.auction?.phase === 'bidding' || draft?.auction?.phase === 'nominating';
+  useEffect(() => (auctionOpen ? poll(() => live.reread(), AUCTION_LOOK_MS) : undefined),
+    [auctionOpen, live]);
   const owner = native?.owner !== false;
   const queueKey = JSON.stringify([native?.league, context.mine]);
   const [held, setHeld] = useState<{ key: string; players: string[] }>();

@@ -639,8 +639,10 @@ func (a accountAdmission) Admit(ctx context.Context, access commissioner.Access)
 		return fmt.Errorf("league policy: %w", err)
 	}
 	principal := governance.Principal(commissioner.PrincipalFor(records, access.Principal))
-	if err := a.totp.CheckPrivileged(ctx, policy, principal, a.proof); err != nil {
-		return fmt.Errorf("privileged authentication: %w", err)
+	if commissionerPower(access, policy, principal) {
+		if err := a.totp.CheckPrivileged(ctx, policy, principal, a.proof); err != nil {
+			return fmt.Errorf("privileged authentication: %w", err)
+		}
 	}
 	if err := admitLeagueAccess(access, policy, principal, records); err != nil {
 		return err
@@ -649,6 +651,44 @@ func (a accountAdmission) Admit(ctx context.Context, access commissioner.Access)
 		return a.checkRoleTarget(ctx, access.Raw.Args.People.Principal)
 	}
 	return nil
+}
+
+// commissionerPower reports whether this access uses commissioner powers, so a commissioner's recent
+// authenticator proof is needed (ADR 0009). An owner of a team reading what every member reads, or acting
+// for the team they own, needs only their session; a read that shows commissioners more, an action for a
+// team they do not own (a caretaker seat included), and everything else needs the proof. Authorization
+// still runs after this for every access.
+func commissionerPower(access commissioner.Access, policy governance.State, principal governance.Principal) bool {
+	if !policy.OwnsAFranchise(principal) {
+		return true
+	}
+	if access.Mode == "read" {
+		return commissionerReading(access.Operation)
+	}
+	var franchise string
+	switch {
+	case privateOwnerPersonalOperation(access.Operation):
+		franchise = access.Franchise
+	case access.DraftPick != nil:
+		franchise = access.DraftPick.Franchise
+	default:
+		franchise = commissioner.OwnerActionFranchise(access.Raw)
+	}
+	f, ok := policy.Franchise(governance.FranchiseID(franchise))
+	return franchise == "" || !ok || f.Seat != principal
+}
+
+// commissionerReading names the readings that show a commissioner or co-commissioner more than an owner, or
+// refuse owners: they keep the authenticator proof (inventory 2026-11-30, ADR 0009). stats.queue.read is
+// kept until its "statistics.manage" label is settled.
+func commissionerReading(operation string) bool {
+	switch operation {
+	case "commish.ledger.read", "commish.ledger.filtered.read", "commish.people.read", "commish.digests.read",
+		"lineup.read", "franchise.moves.history.read", "commish.jobs.read", "commish.schedule.read",
+		"commish.market.read", "commish.feedback.read", "stats.queue.read":
+		return true
+	}
+	return false
 }
 
 type unknownRoleTarget struct{}
