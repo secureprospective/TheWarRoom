@@ -381,3 +381,23 @@ func (f *autoPickFixture) try(principal, cmd string, args commissioner.RawArgs) 
 	_, err = f.s.ExecuteCommissionerWithFacts(f.t.Context(), raw, principal, nil, f.facts, time.UTC)
 	return err
 }
+
+// A computer team on the clock is due now, so the worker's next wake is within seconds, not the pick clock's
+// deadline hours away: on the Lab (11-30) the snake stopped at a computer team's pick until a restart.
+func TestNextDraftDeadlineWakesForAComputerTurn(t *testing.T) {
+	f := newAutoPickFixture(t, "native.wake-computer", commissioner.PresetDefault32, 2, 2, "",
+		[]string{"franchise.02", "franchise.01"}, testFacts(13))
+	f.openStartup()
+	next, err := f.s.NextDraftDeadline(t.Context(), f.league, f.c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.IsZero() || next.After(f.c.now.Add(10*time.Second)) {
+		t.Fatalf("next wake %v, want within 10 seconds of %v", next, f.c.now)
+	}
+	f.seat("franchise.02", "owner.two")
+	if next, err = f.s.NextDraftDeadline(t.Context(), f.league, f.c.now); err != nil ||
+		!next.After(f.c.now.Add(time.Minute)) {
+		t.Fatalf("an owner's turn wakes at %v (%v), want its pick clock", next, err)
+	}
+}
