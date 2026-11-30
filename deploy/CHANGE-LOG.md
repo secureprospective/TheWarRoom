@@ -23,6 +23,28 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-30 06:46 · lab · hot patch
+
+- **From → to:** v129 049ee2965 → v130 12ffb7acd (session/draftboard-stats-1129)
+- **Why:** auction step 1: four Draft settings (startup draft style, auction players, bid clock,
+  nomination clock), so the auction can be set up in the real settings screen
+- **Approved by:** Christopher ("use claude-os in your testing, make sure things work, and the UI is
+  clean and works", after the v130 warning)
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129`
+- **Took:** 06:46 → done 06:51 (5 min)
+- **Checks after:** status all OK by 07:05 (football reference backup PROBLEM right after the
+  restart, as with v129, cleared at 12:51 UTC). Claude-OS click-through as the tomlab commissioner on
+  tomtest-default: Draft board shows 26 rows, all four new rows; each of the four set, saved and set
+  back through the real change form; -3 auction players refused in plain words; every
+  commish.rules.set today went to tomtest-default only
+- **What broke:** nothing new. Found (older): long "CHANGE …" buttons cut setting names short and
+  announced as "HQ action" (fixed on the branch for the next patch); the change form shows unstyled
+  under the board; commissioner screens go read-only 5 minutes after the authenticator code, with no
+  prompt for a new code
+- **Rollback needed:** no
+- **Next time:** a commissioner click-through must finish inside the 5-minute authenticator window,
+  or sign in again first
+
 ### 2026-11-29 20:51 · lab · hot patch
 
 - **From → to:** v128 8b56f93f3 → v129 049ee2965 (session/draftboard-stats-1129)
