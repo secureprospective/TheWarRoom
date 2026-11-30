@@ -27,6 +27,17 @@ on-block), c41d8e993 nominate refuses rostered players, 81b32893c+next UI: front
 leastBid, dollars), shell/warroomDraftReads.ts sendWarRoomAuction, v3/AuctionBlock.tsx (+test, styles .auction in
 v3.css) replaces the stage bar in WarDraftV3 when draft.auction; staged player = nominee; uses draftroom useNow
 (setInterval is banned by performance.test). ALL PUSHED. NOT YET ON LAB.
+UPDATE 14:10 CT (compact 5): Lab v145 = 4dc819077 installed, status OK. PROVEN: tomlab drafted Drake London
+at 1.31 (hold-to-draft, no fresh code = ADR 0009 works for owner picks). OPEN BUG (top of NEXT): Hybrid Test
+snake STUCK at 1.32 Franchise 21 (computer, no seat) since 14:03 CT, though the worker is alive (Auction Test
+kept selling 305 -> 306 at 14:07) and v145's 5 s wake is live. So DueAutoPick returns no turn (or the pick is
+refused silently) for the hybrid picks phase after a HUMAN pick; before the restart it also stopped at 1.08.
+Not reproduced by TestDueWorkerRunsAuctionThenPicks (all computer teams). Next: reproduce in that worker test
+with franchise.01 seated (owner picks via exec as owner, then worker passes); suspects: readDraft at worker
+`at` vs the picks phase start / my draftActs filter (acts Before(basis.start)), computerTurnDue, the auction
+reading (ReadAuction) erroring inside DueAutoPick's `continue`, or holdVacantDraftTurn. Restart unsticks it.
+Also still to do: CHANGE-LOG v141-v145 "Checks after" line (entry exists, says PENDING).
+
 UPDATE 13:55 CT (compact 4): Lab v144 = ac854c638; v145 = 4dc819077 hot patching (run-watch hotpatch-v145).
 Christopher: stats.queue.read stays commissioner-only (A). Since compact 3: v142 = fde3b3035 (pause/resume via
 draft.timer, hybrid price curve over every startup spot, proxy bid counts a computer holder's limit: two
