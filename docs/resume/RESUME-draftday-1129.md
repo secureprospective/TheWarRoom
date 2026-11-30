@@ -15,7 +15,16 @@ Engine 5774b61f4 `internal/engine/rookiedraft/auction.go` (ReplayAuction, MaxBid
 v131 fully proven 07:43 incl. lapsed wording; CHANGE-LOG f05d9451f. Setup 39036055b `auction_setup.go`
 NewAuctionSetup(r, order, SelectionBasis) (quota, spots=startupRounds, min=startup salary, raise=Cap.Quantum
 because bids.minimumIncrement is bid POINTS not money: flag to Christopher, maybe a draft.auctionRaise setting).
-NEXT: (2) commissioner wiring, template =
+DONE (2) 39e8a3b9e: commissioner/draft_auction.go (ReadAuction, checkAuctionAppend via engine CheckAuctionAct,
+authorizeAuction own franchise / sale only DraftAutoPickPrincipal, DueAuctionSale, applyDraftSale with Act.Years),
+store/history/draft_auction.go ProcessDueAuctionSales in due_worker before autopicks; draft_startup.go split:
+startupBasis + replayStartupPicks + auctionHoldsPicks (auction startup = picks never start, words "auction room");
+checkStartupOpen uses startupBasis. Test store/history/draft_auction_test.go. Gaps: nominate does not yet check the
+player is in the draft pool/unrostered (needs facts); undo/pause/end commands not wired; pure-auction completion
+(close draft when Done) and hybrid picks phase not built.
+NEXT (3): draft.read gains auction (block, nominator, clocks, each team room/spent/max bid/bought) ->
+frontend draftroom/draft.ts parser -> WarDraftV3 auction block + bid buttons; Claude-OS check on a fresh Lab
+league with startupMethod=auction. OLD PLAN TEXT FOLLOWS: (2) commissioner wiring, template =
 draft.autodraft commit 7f1f5a4de (wire, command.go member list, deputy_permissions, governance authorize,
 native_mutations, draft_commands check, reading/room, nativegen x2): commands draft.nominate / draft.bid (owner
 own franchise), draft.sale recorded by due worker at bid-clock expiry, projector signs at salary for startupYears;
