@@ -17,7 +17,7 @@ type dueAdmission struct {
 func (a dueAdmission) Admit(ctx context.Context, access commissioner.Access) error {
 	if a.system {
 		if access.Mode != "execute" || !systemDueCommand(access.Principal, access.Operation) {
-			return fmt.Errorf("the server worker may only process due bids, waivers and finished drafts")
+			return fmt.Errorf("the server worker may only process due bids, waivers, drafts and auctions")
 		}
 	} else if err := a.credential(access); err != nil {
 		return fmt.Errorf("admit hosted credential: %w", err)
@@ -46,7 +46,9 @@ func systemDueCommand(principal, command string) bool {
 	case commissioner.DraftClockPrincipal:
 		return command == commissioner.DraftArchive
 	case commissioner.DraftAutoPickPrincipal:
-		return command == commissioner.DraftPick
+		// Computer picks, and the startup auction's sales and computer nominations and bids.
+		return command == commissioner.DraftPick || command == commissioner.DraftSale ||
+			command == commissioner.DraftNominate || command == commissioner.DraftBid
 	case commissioner.LineupClockPrincipal:
 		return command == commissioner.LineupSet
 	default:

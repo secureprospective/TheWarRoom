@@ -23,6 +23,22 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-30 09:07 · lab · hot patch
+
+- **From → to:** v132 97e4be80f → v133 ac5ea4a17 (session/draftboard-stats-1129)
+- **Why:** auction bid pad (one-tap bids, raise steps, typed amount, Max, plain warnings), asked for by
+  Christopher 11-30
+- **Approved by:** Christopher, overnight run 11-30 07:15 ("Yes, patch freely")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129` (background, run-watch)
+- **Took:** 09:07 → done 09:12 (5 min)
+- **Checks after:** status all OK. Claude-OS (tomlab, Auction Test league): the auction block shows in the
+  draft room, on theme; it was stuck on an empty seat's nomination (no computer nominator yet), which v134
+  fixes. Lab disk 1.8 GB free (down about 0.3 GB a patch)
+- **What broke:** nothing on the Lab. Making the test league, the kit's `twr` CLI (built 11-23) did not know
+  the new setting needs the commissioner's confirmation; rebuilt it from the branch
+- **Rollback needed:** no
+- **Next time:** rebuild the kit CLI after any new setting; the watcher needs the patch script's own PID
+
 ### 2026-11-30 08:42 · lab · hot patch
 
 - **From → to:** v131 3dedf97ea → v132 97e4be80f (session/draftboard-stats-1129)
