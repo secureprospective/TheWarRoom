@@ -27,7 +27,24 @@ on-block), c41d8e993 nominate refuses rostered players, 81b32893c+next UI: front
 leastBid, dollars), shell/warroomDraftReads.ts sendWarRoomAuction, v3/AuctionBlock.tsx (+test, styles .auction in
 v3.css) replaces the stage bar in WarDraftV3 when draft.auction; staged player = nominee; uses draftroom useNow
 (setInterval is banned by performance.test). ALL PUSHED. NOT YET ON LAB.
-RESUME HERE: (a) run v132 hot patch in background + run-watch add (keep git push in its own command: the
+UPDATE 11:30 CT (compact 2): Lab now v138 = 2ec240175 (status OK). Pushed HEAD afe4b6659 (NOT on Lab:
+worker wakes on auction clocks). Built+proven today: bid pad (v133); computer teams nominate/bid, nomination
+timeout, pool check, names, sales column (v134); worker admission allows draft.sale/nominate/bid (v135, test
+leagueservice/due_auction_test.go runs a whole computer auction through real admission); pacing by money left +
+depth want 0.5 (v136); price curve keeps sold players' places (v137); ADR 0009 (Christopher: fresh authenticator
+code ONLY for commissioner powers) = serverhttp/hosted.go commissionerPower + commissionerReading (commish.* default
+proof) + commissioner/owner_action.go; Haiku security review found backdate hole -> fixed (Effective != now keeps
+proof); own lineup.read is owner read. PROVEN on Claude-OS v137: room loads+updates 13 min after sign-in, tomlab
+one-tap bid won Bosa $13.02M with no code, prices falling. Christopher OK'd $10,000 min raise (no new setting).
+Test league native.rehtest-auction ("Auction Test", 32 teams, tomlab f.01) rebuilt with
+~/scratch/auction-1130/make-auction-league.sh (if its confirm step flakes, rerun apply.sh per file).
+Kit CLI ~/scratch/commish-1123/bin/twr rebuilt from branch (old one did not know new settings' gravity).
+NEXT: (1) v139 hot patch (afe4b6659) + CHANGE-LOG v138/v139; check on Claude-OS sale happens at 0s, and Control
+Room jobs/ledger still ask for code after 5 min; (2) pure-auction close when Done (CloseFinishedDrafts) and
+hybrid snake after quota (step 5); undo/pause/end commands; (3) invalidation stream owner-view path (ADR 0009
+"Left"; 5 s auction poll AUCTION_LOOK_MS is the stopgap); (4) zen-ask free model returned empty: note in REPORT;
+(5) final REPORT.md Needs Christopher: stats.queue.read commissioner-only?; Lab disk ~1.9 GB, -0.3 GB/patch.
+OLD RESUME HERE: (a) run v132 hot patch in background + run-watch add (keep git push in its own command: the
 force-push guard misreads combined lines); (b) make a fresh Lab auction league (tomlab; see
 ~/scratch/commish-1123/make-load-league.sh), set draft.startupMethod=auction, open startup draft, Claude-OS:
 nominate/bid/sale, screenshot, UI clean; (c) CHANGE-LOG v132; (d) step 4 computer bidder + nomination timeout,
