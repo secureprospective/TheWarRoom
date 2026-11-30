@@ -12,7 +12,10 @@ cdp.py mouse <re> [holdSecs] — Confirm is press-and-hold 3 s). Commissioner pr
 Done so far: v130 (4 auction settings, Claude-OS proven), v131 3dedf97ea (Change buttons short + aria; change tray
 v3 panel at #app; 403 "needs a fresh authenticator code" wording) — tray proven on Claude-OS 07:38.
 Engine 5774b61f4 `internal/engine/rookiedraft/auction.go` (ReplayAuction, MaxBid; 10 tests, 4 mutants).
-NEXT: (1) verify lapsed-auth wording on v131 after 5 min; CHANGE-LOG v131. (2) commissioner wiring, template =
+v131 fully proven 07:43 incl. lapsed wording; CHANGE-LOG f05d9451f. Setup 39036055b `auction_setup.go`
+NewAuctionSetup(r, order, SelectionBasis) (quota, spots=startupRounds, min=startup salary, raise=Cap.Quantum
+because bids.minimumIncrement is bid POINTS not money: flag to Christopher, maybe a draft.auctionRaise setting).
+NEXT: (2) commissioner wiring, template =
 draft.autodraft commit 7f1f5a4de (wire, command.go member list, deputy_permissions, governance authorize,
 native_mutations, draft_commands check, reading/room, nativegen x2): commands draft.nominate / draft.bid (owner
 own franchise), draft.sale recorded by due worker at bid-clock expiry, projector signs at salary for startupYears;
