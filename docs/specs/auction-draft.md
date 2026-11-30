@@ -35,6 +35,18 @@ lowest minimum salary. The bar says "Auction done. Snake rounds begin."
 **The commissioner** can pause and resume, undo the last sale (like undo of a pick today), and end the
 auction early (the rest goes to the snake, or for a pure auction, the computer fills at minimum salary).
 
+## Existing code map: one draft app, types plug in (Christopher 11-29: no new app per draft type)
+
+| Layer | Exists today | How auction / hybrid plugs in |
+|---|---|---|
+| Commissioner settings | `internal/leaguerules/draft.go` `DraftRules` (22 `draft.*` fields: pace `draft.mode` slow/live, clock, on-expire, startup rounds/order/pattern/years/salary/rookies, computer ranking). Settings screen `frontend/src/app/commissioner/HostedRules.tsx` + `RuleInput.tsx` draws every `draft.*` row from the server reading on its "Draft" board; edits go through the one rule-change command `rules.set` | Add fields to `DraftRules` + the catalogue only: `draft.startupMethod` (snake-order picks / auction / auction then picks), `draft.auctionPlayers`, `draft.bidClock`, `draft.nominationClock`. They appear on the Draft board with no new screen. Unset = today's picks, so no league changes |
+| Draft engine (pure, no I/O) | `internal/engine/rookiedraft`: `setup.go` (rules → Setup), `startup.go` (`ResolveStartup`, first round, picks), `order.go`, `selection.go`, `acts.go`, `replay.go` | Auction phase is a new pure file beside these (nominate / bid / sale / replay), fed the same Setup. Hybrid = auction phase, then the existing pick phase starts with rosters already partly filled |
+| Bid arithmetic and cap checks | `internal/engine/bid/points.go` (exact bid maths); `internal/commissioner/market/bid_cap.go`, `native_contract_cap.go`, `rosterAllowsContract` (cap + roster room) | Max bid and "can afford" reuse these; no second cap calculator |
+| Draft commands and records | `internal/commissioner/draft_*.go` (wire, commands, pick, apply, autopick, autodraft, close, restore/undo, room reading, sides for twin pools) | `draft.nominate`, `draft.bid` join `draft_wire.go`/`draft_commands.go` like `draft.pick`; sale on clock expiry follows `draft_autopick.go`'s timed path; undo reuses draft restore |
+| Clock and computer turns | `internal/store/history/draft_autopick.go` (due worker, queue first, then ranking), `leagueservice/due_worker.go` | Same worker records the sale when the bid clock runs out and makes computer nominations/bids |
+| Draft room reading | `commissioner/draft_reading.go` / `draft_room.go` → `frontend/src/app/draftroom/draft.ts` parser | Reading gains the block (player, high bid, holder, clock), each team's cap room, spots and max bid, and the phase |
+| Draft room UI | `frontend/src/app/v3/WarDraftV3.tsx` (board, queue, picks column, DraftStrip top bar, autodraft chip, reveal via `pickReveal.ts`), `draftroom/DraftClock.tsx`, `YourPick.tsx` | Same room. Changes by type only: the centre "your pick" area becomes the auction block + bid buttons; the strip shows nominator and bid clock; picks column shows "SOLD … $X"; team list shows cap room and max bid. Snake leagues see no change |
+
 ## What is reused
 
 - Draft room, board, queue, pick reveal, top bar, autodraft switch, one-by-one reveal (v124 to v128).
