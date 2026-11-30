@@ -188,19 +188,36 @@ func namedLabel(r Record, facts nativecheck.Facts) string {
 // draftCheckpoints lists, newest first, the draft's start and each change in force since.
 func draftCheckpoints(records []Record, key DraftKey, facts nativecheck.Facts) []DraftCheckpoint {
 	active := Replay(records).Active
+	inAuction := auctionPhase(records, key)
 	out := []DraftCheckpoint{}
 	for _, r := range records {
 		opens := r.Command.Command == DraftStart || r.Command.Command == DraftStartupOpen
-		// An auction's points are its sales: a nomination or a bid on its own is no place to stand.
-		lot := r.Command.Command == DraftNominate || r.Command.Command == DraftBid
+		// An auction's points are its sales: a nomination, a bid, a pause or an earlier undo is no place to
+		// stand (Lab 11-30: a pause became the newest point, so "undo the last sale" undid nothing).
+		lot := inAuction(r) && r.Command.Command != DraftSale
 		if !draftCheckpointMatches(r, key) || !active[r.Receipt.Entry] || standingRule(r.Command.Command) ||
-			(!liveDraftEntry(r.Command.Command) && !opens) || lot {
+			(!liveDraftEntry(r.Command.Command) && !opens) || (lot && !opens) {
 			continue
 		}
 		out = append(out, DraftCheckpoint{Entry: r.Receipt.Entry, Words: namedLabel(r, facts), At: r.Receipt.RecordedAt})
 	}
 	slices.Reverse(out)
 	return out
+}
+
+// auctionPhase reports whether a record falls in the startup draft's auction: the draft is an auction, and
+// the record came before the auction finished (a hybrid's snake rounds after it keep their usual points).
+func auctionPhase(records []Record, key DraftKey) func(Record) bool {
+	never := func(Record) bool { return false }
+	if !key.Startup || len(records) == 0 {
+		return never
+	}
+	at := records[len(records)-1].Receipt.RecordedAt
+	if _, ok, err := ReadAuction(records, key, at); err != nil || !ok {
+		return never
+	}
+	finish, _, done := auctionFinished(records, key, at)
+	return func(r Record) bool { return !done || !r.Receipt.RecordedAt.After(finish) }
 }
 
 // draftReadingKey honors an explicit draft. Otherwise it finds the next rookie draft with picks

@@ -590,8 +590,16 @@ func TestCommissionerUndoesASaleMidAuction(t *testing.T) {
 			}
 		}
 	}
+	// Paused first, as the room asks: the pause is no restore point, so the second point is the sale before
+	// the latest (Lab 11-30: the pause took that place and "undo the last sale" undid nothing).
+	f.exec("creator", commissioner.DraftTimer, commissioner.RawArgs{Draft: &commissioner.RawDraftArgs{
+		Season: 2026, Startup: true, Act: &commissioner.RawDraftAct{Timer: commissioner.TimerPause}}})
+	points := f.draftReading("franchise.01").Checkpoints
+	if len(points) != 3 || points[0].Entry != sales[1] || points[1].Entry != sales[0] {
+		t.Fatalf("restore points should be the two sales then the opening: %+v", points)
+	}
 	undo := commissioner.RawArgs{Draft: &commissioner.RawDraftArgs{
-		Season: 2026, Startup: true, Act: &commissioner.RawDraftAct{To: sales[0]}}}
+		Season: 2026, Startup: true, Act: &commissioner.RawDraftAct{To: points[1].Entry}}}
 	recs, err := f.s.nativeRecords(t.Context(), f.league)
 	if err != nil {
 		t.Fatal(err)
