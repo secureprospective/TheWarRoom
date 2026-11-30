@@ -22,7 +22,17 @@ startupBasis + replayStartupPicks + auctionHoldsPicks (auction startup = picks n
 checkStartupOpen uses startupBasis. Test store/history/draft_auction_test.go. Gaps: nominate does not yet check the
 player is in the draft pool/unrostered (needs facts); undo/pause/end commands not wired; pure-auction completion
 (close draft when Done) and hybrid picks phase not built.
-NEXT (3): draft.read gains auction (block, nominator, clocks, each team room/spent/max bid/bought) ->
+DONE (3, code) d10652d3b reading (commissioner/draft_auction_room.go DraftAuction, addAuction; board drops sold/
+on-block), c41d8e993 nominate refuses rostered players, 81b32893c+next UI: frontend draftroom/auction.ts (parser,
+leastBid, dollars), shell/warroomDraftReads.ts sendWarRoomAuction, v3/AuctionBlock.tsx (+test, styles .auction in
+v3.css) replaces the stage bar in WarDraftV3 when draft.auction; staged player = nominee; uses draftroom useNow
+(setInterval is banned by performance.test). ALL PUSHED. NOT YET ON LAB.
+RESUME HERE: (a) run v132 hot patch in background + run-watch add (keep git push in its own command: the
+force-push guard misreads combined lines); (b) make a fresh Lab auction league (tomlab; see
+~/scratch/commish-1123/make-load-league.sh), set draft.startupMethod=auction, open startup draft, Claude-OS:
+nominate/bid/sale, screenshot, UI clean; (c) CHANGE-LOG v132; (d) step 4 computer bidder + nomination timeout,
+pure-auction close, undo/pause/end commands, step 5 hybrid; flag to Christopher: minimum raise = cap money step.
+OLD: NEXT (3): draft.read gains auction (block, nominator, clocks, each team room/spent/max bid/bought) ->
 frontend draftroom/draft.ts parser -> WarDraftV3 auction block + bid buttons; Claude-OS check on a fresh Lab
 league with startupMethod=auction. OLD PLAN TEXT FOLLOWS: (2) commissioner wiring, template =
 draft.autodraft commit 7f1f5a4de (wire, command.go member list, deputy_permissions, governance authorize,
