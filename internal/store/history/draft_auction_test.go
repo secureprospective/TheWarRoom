@@ -2,6 +2,7 @@ package history
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -194,6 +195,58 @@ func TestStartupAuctionComputerTeamsNominateAndBid(t *testing.T) {
 	if b := read().Auction.Block; b == nil || b.Player != "1002" || b.NominatedBy != "franchise.01" ||
 		b.Holder != "franchise.02" || b.High != minimum+raise {
 		t.Fatalf("timeout nomination: %+v", b)
+	}
+}
+
+// A pure auction that has sold every team its players is finished: the app closes it like a draft after its
+// last pick, and not a moment before.
+func TestPureAuctionClosesWhenEveryTeamHasItsPlayers(t *testing.T) {
+	facts := testFacts(13)
+	f := newAutoPickFixture(t, "native.auction-close", commissioner.PresetDefault32, 2, 2, "",
+		[]string{"franchise.02", "franchise.01"}, facts)
+	f.setRule("draft.startupMethod", `"auction"`)
+	f.openStartup()
+	key := commissioner.DraftKey{Season: 2026, Startup: true}
+	ranking := fixedDraftRanking{order: []string{"1001", "1002", "1004", "1003", "1005", "1006"}}
+	closed := func() bool {
+		t.Helper()
+		if err := f.s.CloseFinishedDrafts(t.Context(), f.league, facts); err != nil {
+			t.Fatalf("CloseFinishedDrafts: %v", err)
+		}
+		recs, err := f.s.nativeRecords(t.Context(), f.league)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(recs, func(r commissioner.Record) bool {
+			return r.Command.Command == commissioner.DraftArchive
+		})
+	}
+	var a commissioner.AuctionReading
+	for range 40 {
+		if closed() {
+			t.Fatalf("the auction closed before it finished: %d sales", len(a.Auction.Sales))
+		}
+		if err := f.s.ProcessDueAuction(t.Context(), f.league, facts, ranking); err != nil {
+			t.Fatalf("auction worker: %v", err)
+		}
+		recs, err := f.s.nativeRecords(t.Context(), f.league)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a, _, err = commissioner.ReadAuction(recs, key, f.c.now); err != nil {
+			t.Fatal(err)
+		}
+		if a.Auction.Done {
+			break
+		}
+		f.c.now = f.c.now.Add(31 * time.Second)
+	}
+	if !a.Auction.Done || len(a.Auction.Sales) != 4 {
+		t.Fatalf("the auction did not finish with every team's 2 players: done %v, %d sales",
+			a.Auction.Done, len(a.Auction.Sales))
+	}
+	if !closed() {
+		t.Fatal("a finished pure auction was not closed")
 	}
 }
 
