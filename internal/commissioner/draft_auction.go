@@ -184,7 +184,8 @@ func checkAuctionAppend(raw RawCommand, records []Record, at time.Time) error {
 	return nil
 }
 
-// authorizeAuction lets an owner nominate and bid only for the franchise they hold; only the app records a sale.
+// authorizeAuction lets an owner nominate and bid only for the franchise they hold; only the app records a
+// sale, and the app nominates and bids for computer teams.
 func authorizeAuction(state governance.State, raw RawCommand, principal string) (string, error) {
 	d := raw.Args.Draft
 	if raw.Command == DraftSale {
@@ -192,6 +193,10 @@ func authorizeAuction(state governance.State, raw RawCommand, principal string) 
 			return "", errors.New("a sale is recorded by the app when the bid clock runs out")
 		}
 		return "app", nil
+	}
+	if principal == DraftAutoPickPrincipal {
+		// The app nominates and bids for computer teams; CheckAutoAuctionAppend holds it to exactly those turns.
+		return "automatic", nil
 	}
 	if d == nil || d.Act == nil ||
 		!state.HoldsSeat(governance.FranchiseID(d.Act.Franchise), governance.Principal(principal)) {

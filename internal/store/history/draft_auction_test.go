@@ -2,6 +2,7 @@ package history
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,6 +66,9 @@ func TestStartupAuctionSellsThroughTheLedger(t *testing.T) {
 			t.Fatal("the player on the block is still on the board")
 		}
 	}
+	if p := room.Players["1001"]; p.Name != "Player 001" {
+		t.Fatalf("the room cannot name the player on the block: %+v", p)
+	}
 
 	recs, _ := f.s.nativeRecords(t.Context(), f.league)
 	if _, due, err := commissioner.DueAuctionSale(recs, key, f.c.now); err != nil || due {
@@ -80,10 +84,10 @@ func TestStartupAuctionSellsThroughTheLedger(t *testing.T) {
 	if _, err := f.s.ExecuteCommissionerWithFacts(t.Context(), sale, "owner.one", nil, facts, time.UTC); err == nil {
 		t.Fatal("an owner recorded a sale")
 	}
-	if err := f.s.ProcessDueAuctionSales(t.Context(), f.league, facts); err != nil {
+	if err := f.s.ProcessDueAuction(t.Context(), f.league, facts, fixedDraftRanking{}); err != nil {
 		t.Fatalf("the worker's sale was refused: %v", err)
 	}
-	if err := f.s.ProcessDueAuctionSales(t.Context(), f.league, facts); err != nil {
+	if err := f.s.ProcessDueAuction(t.Context(), f.league, facts, fixedDraftRanking{}); err != nil {
 		t.Fatalf("a second pass with nothing due failed: %v", err)
 	}
 	assets, err := f.s.NativeAssets(t.Context(), f.league)
@@ -104,6 +108,82 @@ func TestStartupAuctionSellsThroughTheLedger(t *testing.T) {
 		}
 	}
 	t.Fatal("the sold player is on no roster")
+}
+
+// The computer in the auction, through the real ledger: an empty seat nominates the best player left on its
+// turn and outbids an owner up to its price; an owner whose nomination clock runs out gets the computer's
+// nomination; the app may never bid for a seated owner, and nobody may nominate a player outside the pool.
+func TestStartupAuctionComputerTeamsNominateAndBid(t *testing.T) {
+	facts := testFacts(6)
+	f := newAutoPickFixture(t, "native.auction-computer", commissioner.PresetDefault32, 2, 2, "",
+		[]string{"franchise.02", "franchise.01"}, facts)
+	f.seat("franchise.01", "owner.one")
+	f.setRule("draft.startupMethod", `"auction"`)
+	f.openStartup()
+	key := commissioner.DraftKey{Season: 2026, Startup: true}
+	ranking := fixedDraftRanking{order: []string{"1004", "1002", "1001", "1003", "1005", "1006"}}
+	read := func() commissioner.AuctionReading {
+		t.Helper()
+		recs, err := f.s.nativeRecords(t.Context(), f.league)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, ok, err := commissioner.ReadAuction(recs, key, f.c.now)
+		if err != nil || !ok {
+			t.Fatalf("auction: %v %v", ok, err)
+		}
+		return a
+	}
+	process := func() {
+		t.Helper()
+		if err := f.s.ProcessDueAuction(t.Context(), f.league, facts, ranking); err != nil {
+			t.Fatalf("auction worker: %v", err)
+		}
+	}
+	setup := read().Setup
+	minimum, raise := setup.MinimumSalary, setup.MinimumRaise
+
+	// The empty seat nominates the best player left, at the minimum salary.
+	process()
+	if b := read().Auction.Block; b == nil || b.Player != "1004" || b.Holder != "franchise.02" || b.High != minimum {
+		t.Fatalf("computer nomination: %+v", b)
+	}
+	// The owner bids; the computer answers with one raise, since it values the best player above that.
+	f.c.now = f.c.now.Add(5 * time.Second)
+	f.exec("owner.one", commissioner.DraftBid, auctionArgs("franchise.01", "1004", 2*minimum))
+	// A computer bid is due now, but the app may not bid for the owner's team.
+	if err := f.try(commissioner.DraftAutoPickPrincipal, commissioner.DraftBid,
+		auctionArgs("franchise.01", "1004", 4*minimum)); err == nil ||
+		!strings.Contains(err.Error(), "the app bids only for teams with no owner or with autodraft on") {
+		t.Fatalf("the app bid for a seated owner, or was refused for another reason: %v", err)
+	}
+	process()
+	if b := read().Auction.Block; b.Holder != "franchise.02" || b.High != 2*minimum+raise {
+		t.Fatalf("computer bid: %+v", b)
+	}
+	// The clock runs out: the computer team buys him, and it is the owner's turn to nominate.
+	f.c.now = f.c.now.Add(31 * time.Second)
+	process()
+	a := read()
+	if len(a.Auction.Sales) != 1 || a.Recorded != 1 || a.Auction.Nominator != "franchise.01" || a.Auction.Block != nil {
+		t.Fatalf("after the sale: %+v recorded %d", a.Auction, a.Recorded)
+	}
+	// Nobody may nominate a player outside the pool, or one already sold.
+	if err := f.try("owner.one", commissioner.DraftNominate, auctionArgs("franchise.01", "9999", minimum)); err == nil {
+		t.Fatal("a player outside the pool was nominated")
+	}
+	// Before the owner's clock runs out the app waits; after, it nominates for them.
+	process()
+	if read().Auction.Block != nil {
+		t.Fatal("the app nominated for an owner whose clock was still running")
+	}
+	f.c.now = a.Auction.NominateBy.Add(time.Second)
+	process()
+	// The computer team then bids on him too, one raise over the opening bid.
+	if b := read().Auction.Block; b == nil || b.Player != "1002" || b.NominatedBy != "franchise.01" ||
+		b.Holder != "franchise.02" || b.High != minimum+raise {
+		t.Fatalf("timeout nomination: %+v", b)
+	}
 }
 
 // try sends one command and returns its refusal.

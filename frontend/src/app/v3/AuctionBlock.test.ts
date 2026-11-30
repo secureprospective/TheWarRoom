@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { parseAuction, leastBid, type Auction } from '../draftroom/auction';
-import { AuctionBlock, BID_STEPS, bidProblem, quickBids, typedCents } from './AuctionBlock';
+import { AuctionBlock, BID_STEPS, auctionSaleRows, auctionStatus, bidProblem, quickBids, typedCents }
+  from './AuctionBlock';
 
 const wire = {
   phase: 'bidding', nominator: 'f2', nominateBy: '2026-12-01T19:01:00Z',
@@ -63,5 +64,20 @@ describe('auction reading and block', () => {
       owner: true, name: () => 'T', playerName: id => `P${id}`, send: async () => '' }));
     expect(held).toContain('You hold the high bid.');
     expect(held).not.toContain('Max');
+  });
+  it('lists sales newest first for the board column, everyone or only mine', () => {
+    const a = parseAuction({ ...wire, sales: [...wire.sales,
+      { player: '1003', franchise: 'f2', salary: 70000000, soldAt: '2026-12-01T19:00:00Z' }] });
+    const names = (f: string) => (f === 'f2' ? 'Team Two' : 'Team One');
+    const rows = (mine: string | null) =>
+      renderToStaticMarkup(createElement('div', null, auctionSaleRows(a, mine, names, id => `P${id}`)));
+    const all = rows(null);
+    expect(all.indexOf('P1003')).toBeLessThan(all.indexOf('P1002'));
+    expect(all).toContain('$700,000');
+    const mine = rows('f1');
+    expect(mine).toContain('P1002');
+    expect(mine).not.toContain('P1003');
+    expect(auctionStatus(a)).toBe('Auction · 2 sold');
+    expect(auctionStatus({ ...a, sales: [] })).toBe('Auction · no player sold yet.');
   });
 });

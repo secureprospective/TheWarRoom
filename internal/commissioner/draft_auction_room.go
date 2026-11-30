@@ -126,6 +126,14 @@ func (d *NativeDraft) addAuction(basis draftBasis, records, through []Record, at
 	if err := d.addRoom(basis, through, facts); err != nil {
 		return true, err
 	}
-	d.Available = withoutPlayers(d.Available, auctionTaken(auction))
+	taken := auctionTaken(auction)
+	d.Available = withoutPlayers(d.Available, taken)
+	// The block and the sales name players no longer on the board: carry their names with the reading.
+	if d.Players == nil {
+		d.Players = map[string]DraftPlayer{}
+	}
+	for _, id := range taken {
+		d.Players[id] = playerNamed(id, facts)
+	}
 	return true, nil
 }

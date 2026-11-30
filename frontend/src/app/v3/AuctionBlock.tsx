@@ -85,6 +85,24 @@ function BidPad({ least, most, base, verb, busy, inputLabel, quick, fire }: PadP
   </div>;
 }
 
+/** The auction's sales for the draft board column, newest first: every team's, or only this team's. */
+export function auctionSaleRows(a: Auction, mine: string | null, name: (f: string) => string,
+  playerName: (id: string) => string) {
+  return a.sales.map((s, i) => ({ ...s, no: i + 1 }))
+    .filter(s => mine === null || s.franchise === mine).reverse()
+    .map(s => <div key={`${s.player}:${s.soldAt}`} className="row"
+      style={{ gridTemplateColumns: '38px minmax(0,1fr) minmax(0,1fr) auto' }}>
+      <span className="m">{s.no}</span><span className="ell">{name(s.franchise)}</span>
+      <span className="ell">{playerName(s.player)}</span>
+      <span className="m">{dollars(s.salary)}</span></div>);
+}
+
+/** The words over the sales column: how far the auction has got. */
+export function auctionStatus(a: Auction): string {
+  if (a.phase === 'done') return `The auction is done: ${a.sales.length} players sold.`;
+  return a.sales.length ? `Auction · ${a.sales.length} sold` : 'Auction · no player sold yet.';
+}
+
 export function AuctionBlock({ auction: a, mine, owner, name, playerName, staged, send }: Props) {
   const now = useNow(a.phase === 'bidding' || a.phase === 'nominating');
   const me = a.teams.find(t => t.franchise === mine);

@@ -61,7 +61,14 @@ auction early (the rest goes to the snake, or for a pure auction, the computer f
 - Commands: `draft.nominate`, `draft.bid` (owners, deputies as member actions); a sale is recorded by the
   due worker when the bid clock expires, exactly like a timed computer pick. Undo reuses draft undo.
 - The computer bidder (a plain rule, not AI): max bid = value share of the remaining pool times the team's
-  spendable room, capped by the most it may bid. Tested for: never over cap, never leaves a team unable
+  spendable room, capped by the most it may bid.
+  As built (11-30, `rookiedraft/auction_computer.go`): a player's fair price is his share of the money the
+  league still has to spend at auction, by his place in the league's computer ranking among the players
+  left (weights 1/(30+rank)), rounded to the minimum raise, never below the minimum salary. Each computer
+  team's limit is that price capped by the most it may bid. Bidding is proxy style: the computer team that
+  will pay most bids one raise past the next computer team (or the high bid), so 31 computer teams do not
+  trade raises one at a time. The computer nominates at the minimum salary: the top of the team's queue,
+  else the best player left. The ranking is the same one computer picks use (`draft.autopickRanking`). Tested for: never over cap, never leaves a team unable
   to fill its roster at minimum salary.
 - Live updates: the room already refreshes on draft changes; bids are draft changes.
 

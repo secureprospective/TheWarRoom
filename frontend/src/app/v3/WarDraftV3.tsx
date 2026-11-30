@@ -11,7 +11,7 @@ import { HQAct } from '../shell/HQAct';
 import { useWarRoomRead, type WarRoomContext } from '../shell/warroomReads';
 import { readWarRoomDraft, saveWarRoomDraftQueue, sendWarRoomAuction, setWarRoomAutodraft }
   from '../shell/warroomDraftReads';
-import { AuctionBlock, type AuctionSend } from './AuctionBlock';
+import { AuctionBlock, auctionSaleRows, auctionStatus, type AuctionSend } from './AuctionBlock';
 import { dollars } from '../draftroom/auction';
 import { oldestOwedPick, type Draft, type Player } from '../draftroom/draft';
 import { HoldToFire } from '../commissioner/HoldToFire';
@@ -338,13 +338,21 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
         ▸</HQAct></div>
       <div className="pb"><St>{clock ? `${clock.round}.${clock.slot}` : ''}</St></div></section>
     : <Panel title="Draft clock and board" badge={badge}
-      foot={view === 'mine' ? 'your picks in draft order' : draft?.words || 'newest pick first'}
+      foot={draft?.auction ? view === 'mine' ? 'your buys, newest first' : 'newest sale first'
+        : view === 'mine' ? 'your picks in draft order' : draft?.words || 'newest pick first'}
       tag={<HQAct className="btn sm" onAction={() => setCollapsed(true)}
         title="Collapse the draft clock and board">◂</HQAct>}>
-      <div className="fbar">{([['all', 'All picks'], ['mine', 'My picks']] as const).map(([v, t]) =>
+      <div className="fbar">{([['all', draft?.auction ? 'All sales' : 'All picks'],
+        ['mine', draft?.auction ? 'My buys' : 'My picks']] as const).map(([v, t]) =>
         <HQAct key={v} className="chip" active={view === v} onAction={() => setView(v)}>{t}</HQAct>)}</div>
       {!draft ? <St>{reading.error ? `The draft could not be read. ${reading.error}`
         : 'Reading the draft…'}</St>
+        : draft.auction ? <><St>{auctionStatus(draft.auction)}</St>
+          {(() => {
+            const rows = auctionSaleRows(draft.auction, view === 'mine' ? actor : null, name,
+              id => playerOf(draft, id)?.name ?? id);
+            return rows.length ? rows : view === 'mine' ? <St>You have bought no player yet.</St> : null;
+          })()}</>
         : <>{clock ? <div className="row" style={{ gridTemplateColumns: 'auto minmax(0,1fr) auto' }}>
           <span className="tag o">ON THE CLOCK</span>
           <span className="ell">{pickNo(clock.round, clock.slot)} {name(
@@ -392,11 +400,17 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
       tag={owner && draft && !draft.closed ? <HQAct className={`chip autod${autoOn ? ' on' : ''}`}
         active={autoOn}
         disabled={autoBusy} onAction={() => void switchAuto()}
-        title={autoOn ? 'Autodraft is on: your pick is made from this queue as soon as you are on the clock'
+        title={draft.auction ? autoOn
+          ? 'Autodraft is on: the computer nominates from this queue and bids for you'
+          : 'Turn autodraft on to have the computer nominate from this queue and bid for you'
+          : autoOn ? 'Autodraft is on: your pick is made from this queue as soon as you are on the clock'
           : 'Turn autodraft on to have your pick made from this queue as soon as you are on the clock'}>
         {autoOn ? '● Autodraft on' : 'Autodraft off'}</HQAct> : undefined}
-      foot={saving ? 'Saving your queue…' : autoOn
-        ? 'autodraft on: your pick is made from the top of this queue the moment you are on the clock'
+      foot={saving ? 'Saving your queue…' : draft?.auction ? autoOn
+        ? 'autodraft on: the computer nominates from the top of this queue and bids for you'
+        : 'when your nomination clock runs out, the top of this queue is nominated for you'
+        : autoOn
+          ? 'autodraft on: your pick is made from the top of this queue the moment you are on the clock'
         : 'when your clock runs out, the top of this queue is picked for you'}>
       {problem && <St><FailureAlert message={problem} code={problemCode}
         league={native?.league} screen="War Room · Draft room" route="war/draft-room"

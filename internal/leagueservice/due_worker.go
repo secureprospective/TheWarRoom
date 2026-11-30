@@ -207,7 +207,9 @@ func (w *DueWorker) recordDueWork(ctx context.Context, store *history.Store, lea
 	// Waivers clear before bids are evaluated; automatic draft picks run before finished drafts close.
 	for _, process := range []func(context.Context, string, nativecheck.Facts) error{
 		store.ProcessDueReserves, store.ProcessDueWaivers, store.ProcessDueBids, store.ProcessDueOLines,
-		store.ProcessDueAuctionSales,
+		func(ctx context.Context, league string, facts nativecheck.Facts) error {
+			return store.ProcessDueAuction(ctx, league, facts, w.ranking)
+		},
 		func(ctx context.Context, league string, facts nativecheck.Facts) error {
 			var err error
 			morePicks, err = store.ProcessDueAutoPicksUpTo(ctx, league, at, facts, w.ranking, autoPicksPerPass)
