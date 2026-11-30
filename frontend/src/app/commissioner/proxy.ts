@@ -220,8 +220,10 @@ export function createLeagueState(proxy = createProxy(live)) {
     try {
       const receipt = await proxy.execute(body);
       store.setState({ outcome: { status: 'done', form, receipt } });
-      // The change is recorded; a reading that cannot follow it (no league list here) is not a refusal.
-      await choose(receipt.league).catch(() => undefined);
+      // The change is recorded; the league readings this state shows follow it. A screen with its own
+      // readings (the hosted draft room) never chose a league here, so nothing is reread and no failed reread
+      // shows as an error (Lab 11-30: "The league ledger requires the desktop app" after a pause).
+      if (store.getState().selected) await choose(receipt.league).catch(() => undefined);
       return receipt;
     } catch (cause) {
       const stale = isStale(refusalText(cause));

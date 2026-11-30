@@ -24,3 +24,13 @@ it('sends a commissioner change to the hosted server', async () => {
   // It carries the football evidence the league's server last answered with (Lab 11-30: refused without it).
   expect(footballs[0]).toBe('fb-7');
 });
+
+// The hosted draft room never chose a league in this state, so a confirmed change rereads nothing and no
+// failed reread shows as an error (Lab 11-30: "The league ledger requires the desktop app" after a pause).
+it('leaves no league error after a hosted change', async () => {
+  const { execute, leagueState } = await import('./proxy');
+  await execute(JSON.stringify({ league: 'native.x', command: 'draft.timer', args: {}, reason: 'Test',
+    expected: 3, request: 'k2', effective: 'now', visibility: 'league' }));
+  expect(leagueState.peek().error ?? '').toBe('');
+  expect(leagueState.peek().outcome.status).toBe('done');
+});
