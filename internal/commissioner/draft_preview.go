@@ -179,6 +179,19 @@ func (v draftRoomView) restore(d *RawDraftArgs) (PreviewField, string) {
 			}
 		}
 	}
+	if err == nil && auctionRunning(v.records, d.key(), v.now) {
+		sales := 0
+		active := Replay(v.records).Active
+		for _, r := range v.records[at+1:] {
+			if r.Command.Command == DraftSale && ofDraft(r, d.key()) && active[r.Receipt.Entry] {
+				sales++
+			}
+		}
+		return v.field("The auction", countWords(sales, "later sale", "later sales"),
+				"Undone: back to how it stood after "+label),
+			"Each undone player leaves his roster and goes back on the board, with the money back to the team. " +
+				"The nominations, bids and sales after this point are set aside, not erased. The clock restarts."
+	}
 	made := 0
 	for _, p := range v.basis.draft.Picks {
 		if p.Player != "" {

@@ -67,9 +67,13 @@ export function DraftClock({ draft, now, may }: { draft: Draft; now: number; may
         <div className="draft-launchers" role="group" aria-label="Work the auction">
           <DraftLauncher action={{ kind: auctionPhase === 'paused' ? 'resume' : 'pause' }}
             text={auctionPhase === 'paused' ? 'Resume the auction' : 'Pause the auction'} />
+          {/* Bids move the league every few seconds, so an undo is made with the auction paused. */}
           {(draft.auction?.sales.length ?? 0) > 0 && draft.checkpoints.length > 1 &&
+            auctionPhase === 'paused' &&
             <DraftLauncher action={{ kind: 'restore' }} text="Undo the last sale" />}
           <DraftLauncher action={{ kind: 'end' }} text="End the auction" />
+          {(draft.auction?.sales.length ?? 0) > 0 && auctionPhase !== 'paused' &&
+            <p>To undo a sale, pause the auction first.</p>}
         </div>
       )}
     </section>

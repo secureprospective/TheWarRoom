@@ -48,6 +48,10 @@ it('offers the commissioner pause and resume during an auction', async () => {
   const sold = { ...auction('bidding', [{}]),
     checkpoints: [{ entry: 'sale' }, { entry: 'open' }] } as typeof base;
   await act(async () => root!.render(<DraftClock draft={sold} may now={0} />));
+  expect(host.textContent).not.toContain('Undo the last sale');
+  expect(host.textContent).toContain('To undo a sale, pause the auction first.');
+  const paused = { ...sold, auction: { ...sold.auction, phase: 'paused' } } as typeof base;
+  await act(async () => root!.render(<DraftClock draft={paused} may now={0} />));
   expect(host.textContent).toContain('Undo the last sale');
   expect(host.textContent).toContain('End the auction');
   await act(async () => root!.render(<DraftClock draft={auction('paused')} may now={0} />));

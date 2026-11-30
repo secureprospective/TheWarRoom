@@ -590,11 +590,24 @@ func TestCommissionerUndoesASaleMidAuction(t *testing.T) {
 			}
 		}
 	}
-	if err := f.try("creator", commissioner.DraftRevert, commissioner.RawArgs{Draft: &commissioner.RawDraftArgs{
-		Season: 2026, Startup: true, Act: &commissioner.RawDraftAct{To: sales[0]}}}); err != nil {
+	undo := commissioner.RawArgs{Draft: &commissioner.RawDraftArgs{
+		Season: 2026, Startup: true, Act: &commissioner.RawDraftAct{To: sales[0]}}}
+	recs, err := f.s.nativeRecords(t.Context(), f.league)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := f.s.PreviewCommissionerWithFacts(t.Context(), commissioner.RawCommand{League: f.league,
+		Command: commissioner.DraftRevert, Args: undo, Expected: int64(len(recs)), Request: "preview.undo",
+		Reason: "Test", Effective: "now", Visibility: "league"}, "creator", nil, commissioner.PreviewCatalogue{},
+		f.facts, time.UTC)
+	if words := fmt.Sprint(preview.Fields); err != nil || !strings.Contains(words, "The auction") ||
+		!strings.Contains(words, "1 later sale") {
+		t.Fatalf("the undo preview should speak of the auction's sales: %v %s", err, words)
+	}
+	if err := f.try("creator", commissioner.DraftRevert, undo); err != nil {
 		t.Fatalf("undo the second sale mid-auction: %v", err)
 	}
-	recs, err := f.s.nativeRecords(t.Context(), f.league)
+	recs, err = f.s.nativeRecords(t.Context(), f.league)
 	if err != nil {
 		t.Fatal(err)
 	}
