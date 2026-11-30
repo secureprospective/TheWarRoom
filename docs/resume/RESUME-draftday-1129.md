@@ -27,6 +27,34 @@ on-block), c41d8e993 nominate refuses rostered players, 81b32893c+next UI: front
 leastBid, dollars), shell/warroomDraftReads.ts sendWarRoomAuction, v3/AuctionBlock.tsx (+test, styles .auction in
 v3.css) replaces the stage bar in WarDraftV3 when draft.auction; staged player = nominee; uses draftroom useNow
 (setInterval is banned by performance.test). ALL PUSHED. NOT YET ON LAB.
+UPDATE 12:55 CT (compact 3): Lab v141 = 25e5e8bdf (status OK). Pushed HEAD 05813be2d (NOT on Lab: 8a188b379
+pause/resume + 05813be2d hybrid pricing) -> next hot patch is v142. Done + proven today after compact 2:
+v139 sales land 2-5 s after the bid clock hits 0 (Claude-OS); v140 lapsed-code words "Your commissioner access
+needs a fresh authenticator code..." on Control Room jobs (Claude-OS shot 20) + rule preview refused w/o code
+(log); pure auction closes like a draft after its last pick (draft_startup.go auctionFinished; waits for the
+last DraftSale RECORD: the replay sells before the record lands); hybrid picks phase = startup rounds - quota,
+startup order, clock from last sale (picksAfterAuction; room keeps sales, frontend liveAuction() in
+draftroom/draft.ts, line "Auction done: N players sold. Snake rounds begin."); pause/resume = draft.timer on a
+running auction (checkAuctionStep/checkAuctionTimer; set refused "clocks are league settings"); engine passes
+over stop/go after Done; picks replay drops acts before its start. Hybrid FOUND ON LAB v141: every computer
+team paid its whole cap ($124,010,000) for its one auction player -> fixed 05813be2d (price curve over every
+startup spot, bought or picked; pure auction unchanged). Lab disk: 43 /root/labrel-* uploads (3.5 GB) pruned,
+4.7 GB free; ~/fleet/bin/twr-lab-hotpatch.sh now keeps newest 3 by version (~/fleet is not a git repo).
+Test leagues: native.rehtest-auction (pure, mid-auction) and native.rehtest-hybrid ("Hybrid Test", 4 rounds,
+1 at auction, 15 s bid / 30 s nomination clocks; ~/scratch/auction-1130/make-hybrid-league.sh, join link to
+kit file, not printed). CHANGE-LOG has v138-v140; v141+ still to add.
+NEXT: (1) watch Hybrid Test hand over to the snake on v141 (shot 22), tomlab makes a pick in the room;
+(2) v142 hot patch + CHANGE-LOG v141/v142; rebuild Hybrid Test, check prices sane + commissioner pause/resume
+from the room (does the room's clock control send startup:true during an auction? check); (3) undo last sale:
+DESIGN NOTE: draft.revert restores to a checkpoint and sets aside later live entries; auctionActs does NOT
+filter Active yet and liveDraftEntry may not list nominate/bid/sale; a restore mid-auction must restart the
+clocks at the revert instant BEFORE settle (else the old block sells at its old deadline): add an engine
+"restart" act applied without settling first; the engine's own UndoSale (turn back to the sale's nominator)
+is the simpler "undo last sale" if a command for it is preferred; (4) end auction early (pure: close;
+hybrid: picks begin); (5) Control Room Season clock + League health panels stay "Reading league jobs..." when
+the jobs read is refused (pre-existing; should show the same words); (6) invalidation stream owner path
+(ADR 0009 Left); (7) REPORT.md Needs Christopher.
+
 UPDATE 11:30 CT (compact 2): Lab now v138 = 2ec240175 (status OK). Pushed HEAD afe4b6659 (NOT on Lab:
 worker wakes on auction clocks). Built+proven today: bid pad (v133); computer teams nominate/bid, nomination
 timeout, pool check, names, sales column (v134); worker admission allows draft.sale/nominate/bid (v135, test
