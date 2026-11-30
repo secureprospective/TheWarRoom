@@ -27,6 +27,23 @@ on-block), c41d8e993 nominate refuses rostered players, 81b32893c+next UI: front
 leastBid, dollars), shell/warroomDraftReads.ts sendWarRoomAuction, v3/AuctionBlock.tsx (+test, styles .auction in
 v3.css) replaces the stage bar in WarDraftV3 when draft.auction; staged player = nominee; uses draftroom useNow
 (setInterval is banned by performance.test). ALL PUSHED. NOT YET ON LAB.
+UPDATE 16:45 CT (compact 6): Lab v153 = 2ec913065 OK; v154 = d49da5486 PATCHING (run-watch hotpatch-v154,
+log ~/fleet/runs/overnight-auction-1130/hotpatch-v154.log). Since 15:00: v150 closed startup draft shows in room
+(draftReadingKey) + sale labels; v151 tray sends football evidence (nativeApi footballFor) + preview refusals
+worded; v152 undo allowed mid-auction (checkLiveDraft short path); v153 Undo only while paused + auction
+wording in restore preview; v154 pause/resume/end/undo exempt from exact league version while auction runs
+(AuctionRunningFor in view_revision.go, like autodraft). PROVEN on Claude-OS: Hybrid snake ran to close by
+itself, room shows "The draft is complete"; undo tray lists sales by name, preselects the one before latest,
+preview "5 later changes set aside, no blockers". NOT YET PROVEN: an undo/pause actually landing (refused stale
+on v152/v153 -> v154 fix). cdp tips: league click regex '^AT\s+Auction Test'; full room via
+'^OPEN THE DRAFT ROOM'; reason via textarea native setter; confirm = mouse hold 1.5 s; app reloads itself
+after each release (start from Home); fresh sign-in = SIGN OUT then signin.
+NEXT: (1) v154 healthy -> fresh sign-in, Auction Test: Pause (lands?), Undo the last sale (sold count -1),
+Resume; (2) rebuild Hybrid Test (~/scratch/auction-1130/make-hybrid-league.sh), End the auction mid-way ->
+snake begins; (3) CHANGE-LOG v151-v154 entry; (4) REPORT Needs Christopher (merge sign-off for branch;
+stream path for lapsed-code commissioner still Left; sign-in "server is busy" bare text page after restart),
+tidy-check, stop test browser + 9333 tunnel at close.
+
 UPDATE 15:00 CT (after compact 5): "stuck snake" was the SCREEN: a copy of the Lab league
 (~/scratch/auction-1130/hyb, opened with history.LeagueSchemaVersion) showed 1.32 + 2.1 picked 14:03:06. Room
 re-reads every 5 s while a pick clock runs (draftMoving in draftroom/draft.ts) = v146 e74798806. v147 f2cce8f0d:
