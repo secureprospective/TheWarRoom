@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { dollars, leastBid, type Auction } from '../draftroom/auction';
 import { HQAct } from '../shell/HQAct';
+import { useNow } from '../draftroom/useDraftReading';
 
 // The live auction in the draft room (docs/specs/auction-draft.md): whose turn to nominate, the player on
 // the block with the high bid and a clock that restarts on every bid, quick bid buttons, and every team's
@@ -16,16 +17,6 @@ type Props = {
 
 function secondsLeft(deadline: string | null, now: number): number {
   return deadline ? Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000)) : 0;
-}
-
-function useNow(on: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!on) return undefined;
-    const t = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(t);
-  }, [on]);
-  return now;
 }
 
 /** Quick bids: the least allowed, then +$100,000 and +$500,000 over it, each only if the team can pay. */
