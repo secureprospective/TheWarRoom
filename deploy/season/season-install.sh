@@ -4,7 +4,9 @@
 # Usage:
 #   season-install.sh --target <user@host> --version <name> --bundle <tar.gz>
 #     [--sha256 <64-hex>] [--public-host <dns-name>] [--allow-lab-artifact]
-#     [--dry-run] [--christopher-ok]
+#     [--keep-data] [--dry-run] [--christopher-ok]
+#   --keep-data reinstalls onto the data a plain season-uninstall.sh leaves (data folder, server.db,
+#   user twr); the league database is never touched. Program and config paths must still be absent.
 # Exit: 0 done (or dry run), 1 a step failed, 2 bad usage or artifact refusal, 3 refused by guard.
 set -eu
 
@@ -25,7 +27,7 @@ usage() {
   cat >&2 <<EOF
 usage: $0 --target <user@host> --version <name> --bundle <path.tar.gz> \\
          [--sha256 <64-hex>] [--public-host <dns-name>] [--allow-lab-artifact] \\
-         [--dry-run] [--christopher-ok]
+         [--keep-data] [--dry-run] [--christopher-ok]
 EOF
   exit 2
 }
@@ -37,6 +39,7 @@ EXPECTED_SHA=""
 PUBLIC_HOST=""
 ALLOW_LAB=0
 DRY_RUN=0
+KEEP_DATA=0
 CHRISTOPHER_OK=0
 
 while [ "$#" -gt 0 ]; do
@@ -68,6 +71,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --allow-lab-artifact)
       ALLOW_LAB=1
+      shift
+      ;;
+    --keep-data)
+      KEEP_DATA=1
       shift
       ;;
     --dry-run)
@@ -251,15 +258,27 @@ PREFLIGHT="set -eu
 [ -r '$OS_RELEASE' ] || { echo 'Refused: cannot read $OS_RELEASE.' >&2; exit 1; }
 . '$OS_RELEASE'
 [ \"\$ID\" = alpine ] && [ \"\${VERSION_ID%%.*}\" = 3 ] || { echo 'Refused: Alpine 3.x required.' >&2; exit 1; }
-for existing in '$APP_ROOT' '$DATA_DIR' '$BACKUP_DIR' '$ETC_DIR' '$INIT_DIR/$SERVICE' '$INIT_DIR/twr-server' '$LOGROTATE_DIR/twr' '$PERIODIC_DIR/twr-logrotate' '$STAGE_DIR' '$USR_LOCAL_DIR/bin/twr-server' '$USR_LOCAL_DIR/libexec/twr-sandbox'; do
+for existing in '$APP_ROOT' '$ETC_DIR' '$INIT_DIR/$SERVICE' '$INIT_DIR/twr-server' '$LOGROTATE_DIR/twr' '$PERIODIC_DIR/twr-logrotate' '$STAGE_DIR' '$USR_LOCAL_DIR/bin/twr-server' '$USR_LOCAL_DIR/libexec/twr-sandbox'; do
   if [ -e \"\$existing\" ] || [ -L \"\$existing\" ]; then
     echo \"Refused: existing TheWarRoom path found: \$existing\" >&2
     exit 1
   fi
 done
-if id twr >/dev/null 2>&1; then
-  echo 'Refused: system user twr already exists.' >&2
-  exit 1
+if [ '$KEEP_DATA' = 1 ]; then
+  [ -f '$DATA_DIR/server.db' ] || { echo 'Refused: --keep-data needs kept data ($DATA_DIR/server.db not found).' >&2; exit 1; }
+  id twr >/dev/null 2>&1 || { echo 'Refused: --keep-data needs the kept system user twr.' >&2; exit 1; }
+  echo 'Kept data found: reinstalling onto $DATA_DIR without touching server.db.'
+else
+  for existing in '$DATA_DIR' '$BACKUP_DIR'; do
+    if [ -e \"\$existing\" ] || [ -L \"\$existing\" ]; then
+      echo \"Refused: existing TheWarRoom path found: \$existing (to reinstall onto kept data, add --keep-data)\" >&2
+      exit 1
+    fi
+  done
+  if id twr >/dev/null 2>&1; then
+    echo 'Refused: system user twr already exists (to reinstall onto kept data, add --keep-data).' >&2
+    exit 1
+  fi
 fi
 echo 'Pre-flight OK: clean Alpine 3 x86_64 target.'"
 remote "$PREFLIGHT" || die "pre-flight refused or failed"
@@ -280,8 +299,10 @@ remote "set -eu; apk add --no-cache openrc bubblewrap openssl ca-certificates cu
 step "4/7 Create service user, Season directory layout, and extract version $VERSION"
 LAYOUT_CMD="set -eu
 umask 077
-addgroup -S twr
-adduser -S -D -H -s /sbin/nologin -G twr twr
+if [ '$KEEP_DATA' != 1 ]; then
+  addgroup -S twr
+  adduser -S -D -H -s /sbin/nologin -G twr twr
+fi
 install -d -m 0755 -o root -g root '$APP_ROOT' '$APP_ROOT/versions' '$APP_ROOT/versions/$VERSION' '$APP_ROOT/libexec'
 install -d -m 0700 -o twr -g twr '$DATA_DIR'
 install -d -m 0700 -o root -g root '$BACKUP_DIR'
@@ -294,7 +315,7 @@ chown root:twr '$APP_ROOT/versions/$VERSION/endpoint-registry.csv'
 chmod 0640 '$APP_ROOT/versions/$VERSION/endpoint-registry.csv'
 install -m 0640 -o root -g twr '$APP_ROOT/versions/$VERSION/endpoint-registry.csv' '$ETC_DIR/endpoint-registry.csv'
 ln -sfn '$APP_ROOT/versions/$VERSION' '$APP_ROOT/current'
-install -m 0600 -o twr -g twr /dev/null '$DATA_DIR/server.db'
+[ '$KEEP_DATA' = 1 ] || install -m 0600 -o twr -g twr /dev/null '$DATA_DIR/server.db'
 rm -rf '$STAGE_DIR'"
 remote "$LAYOUT_CMD" || die "layout or extraction failed"
 

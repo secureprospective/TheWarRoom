@@ -431,6 +431,26 @@ class SeasonInstallOfflineExecutionTest(unittest.TestCase):
         self.assertTrue(self.backups.exists(), "default uninstall must preserve backup dir")
         self.assertTrue(self.sysctl.exists(), "pre-existing host files must stay untouched")
 
+        # 7b. Plain install refuses kept data and names --keep-data; --keep-data reinstalls
+        #     onto it without touching the league database.
+        (self.data / "server.db").write_bytes(b"LEAGUE-DATA")
+        refused = self.run_install("--christopher-ok")
+        self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
+        self.assertIn("--keep-data", refused.stderr)
+        kept = self.run_install("--keep-data", "--christopher-ok")
+        self.assertEqual(kept.returncode, 0, kept.stdout + kept.stderr)
+        self.assertEqual((self.data / "server.db").read_bytes(), b"LEAGUE-DATA")
+        self.assertEqual(os.readlink(self.app / "current"), str(self.app / "versions/v107"))
+        self.assertTrue((self.etc / "origin.key").is_file())
+        again_kept = self.run_install("--keep-data", "--christopher-ok")
+        self.assertEqual(again_kept.returncode, 1, "--keep-data must still refuse an installed program")
+        self.assertIn("existing TheWarRoom path found", again_kept.stderr)
+        un_keep2 = subprocess.run(
+            ["sh", str(UNINSTALL), "--target", "root@192.0.2.10", "--christopher-ok"],
+            env=self.make_env(), capture_output=True, text=True, timeout=30, check=False,
+        )
+        self.assertEqual(un_keep2.returncode, 0, un_keep2.stdout + un_keep2.stderr)
+
         # 8. --purge-data removes remaining state & user, leaving host clean for reinstall
         un_purge = subprocess.run(
             ["sh", str(UNINSTALL), "--target", "root@192.0.2.10", "--purge-data", "--christopher-ok"],
@@ -458,6 +478,24 @@ class SeasonInstallOfflineExecutionTest(unittest.TestCase):
                 self.state_user.unlink(missing_ok=True)
                 create()
                 proc = self.run_install("--christopher-ok")
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                self.assertIn("Refused:", proc.stderr)
+                self.assertFalse(self.app.exists(), f"{label}: must refuse before creating app root")
+
+    def test_keep_data_refuses_without_kept_data_and_user(self):
+        for label, create in (
+            ("clean_host", lambda: None),
+            ("data_without_user", lambda: (self.data.mkdir(), (self.data / "server.db").write_text("x"))),
+            ("user_without_data", lambda: self.state_user.write_text("")),
+            ("data_dir_without_db", lambda: (self.data.mkdir(), self.state_user.write_text(""))),
+        ):
+            with self.subTest(state=label):
+                shutil.rmtree(self.fs)
+                self.fs.mkdir()
+                self.os_release.write_text('ID=alpine\nVERSION_ID=3.24.4\n', encoding="utf-8")
+                self.state_user.unlink(missing_ok=True)
+                create()
+                proc = self.run_install("--keep-data", "--christopher-ok")
                 self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
                 self.assertIn("Refused:", proc.stderr)
                 self.assertFalse(self.app.exists(), f"{label}: must refuse before creating app root")

@@ -104,6 +104,13 @@ sh deploy/season/season-uninstall.sh --target root@<rehearsal-host> --purge-data
 
 Never removes `/etc/sysctl.d/10-twr.conf`, `openssh-server`, `crond`, or system packages.
 
+### Reinstall onto kept data (`season-install.sh --keep-data`)
+
+After a plain uninstall, a normal install refuses (data folder and user `twr` exist). Add `--keep-data`
+to the same install command to reinstall the program onto the kept data. It needs `server.db` and user
+`twr` to be present, still refuses if any program or config path exists, mints fresh keys, and never
+touches the league database.
+
 ### Rehearsal
 
 See [REHEARSAL.md](REHEARSAL.md) for the exact step-by-step rehearsal on a throwaway Alpine machine built from the Lab golden template.
