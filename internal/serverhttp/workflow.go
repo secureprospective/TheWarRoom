@@ -170,6 +170,10 @@ func workflowRefusal(w http.ResponseWriter, r *http.Request, err error) {
 		writeUnavailable(w, "The league server is busy. Try again in a few seconds.")
 		return
 	}
+	if errors.Is(err, accounts.ErrTOTPRequired) {
+		http.Error(w, lapsedAuthenticator, http.StatusForbidden)
+		return
+	}
 	http.Error(w, "The league could not accept this action. Refresh before retrying; check your seat, league rules and authenticator.", http.StatusConflict)
 }
 

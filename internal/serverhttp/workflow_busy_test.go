@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/secureprospective/TheWarRoom/internal/accounts"
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
 )
 
@@ -33,6 +34,18 @@ func TestWorkflowRefusalMapping(t *testing.T) {
 		if tc.status == 503 && strings.TrimSpace(w.Body.String()) != "The league server is busy. Try again in a few seconds." {
 			t.Fatalf("busy message: %q", w.Body.String())
 		}
+	}
+}
+
+// A commissioner whose authenticator proof ran out is told to sign in again with a fresh code (ADR 0009),
+// not given the general refusal, on every league reading and action (Lab 11-30: the Control Room jobs list).
+func TestWorkflowRefusalSaysWhenTheAuthenticatorCodeLapsed(t *testing.T) {
+	err := fmt.Errorf("league action: admit league reading: %w", commissioner.Refused(
+		fmt.Errorf("credential admission: privileged authentication: %w", accounts.ErrTOTPRequired)))
+	w := httptest.NewRecorder()
+	workflowRefusal(w, httptest.NewRequest(http.MethodPost, WorkflowPath, nil), err)
+	if w.Code != http.StatusForbidden || strings.TrimSpace(w.Body.String()) != lapsedAuthenticator {
+		t.Fatalf("lapsed code: %d %q", w.Code, w.Body.String())
 	}
 }
 
