@@ -1,8 +1,6 @@
 package rookiedraft
 
 import (
-	"slices"
-
 	"github.com/secureprospective/TheWarRoom/internal/domain"
 )
 
@@ -19,16 +17,7 @@ const valueCurve = 30
 // FairPrice is what the player ranked rank among those left (0 = best) is worth at this point of the
 // auction, rounded down to the minimum raise and never below the minimum salary.
 func (s AuctionSetup) FairPrice(a Auction, rank int) domain.Money {
-	left := 0
-	var money domain.Money
-	reserve := domain.Money(max(s.Spots-s.Quota, 0)) * s.MinimumSalary
-	for _, f := range s.Order {
-		if s.MaxBid(a, f) == 0 {
-			continue
-		}
-		left += s.Quota - a.Bought(f)
-		money += max(s.Room[f]-a.Spent(f)-reserve, 0)
-	}
+	left, money, _ := s.stillToSpend(a)
 	if left <= 0 || rank < 0 || rank >= left {
 		return s.MinimumSalary
 	}
@@ -36,28 +25,59 @@ func (s AuctionSetup) FairPrice(a Auction, rank int) domain.Money {
 	for j := range left {
 		total += 1 / float64(j+valueCurve)
 	}
-	price := domain.Money(float64(money) / float64(rank+valueCurve) / total)
-	if q := s.MinimumRaise; q > 0 {
-		price = price / q * q
-	}
-	return max(price, s.MinimumSalary)
+	return s.onStep(float64(money) / float64(rank+valueCurve) / total)
 }
 
-// ComputerLimit is the most a computer team pays for the player ranked rank: his fair price, capped by the
-// most the team may bid. Zero when the team cannot buy.
-func (s AuctionSetup) ComputerLimit(a Auction, franchise string, rank int) domain.Money {
+// stillToSpend is how many players the teams still buying must buy, the money they have for them (cap room
+// less the minimum salary held for spots filled after the auction), and how many teams are still buying.
+func (s AuctionSetup) stillToSpend(a Auction) (left int, money domain.Money, teams int) {
+	for _, f := range s.Order {
+		if s.MaxBid(a, f) == 0 {
+			continue
+		}
+		left += s.Quota - a.Bought(f)
+		money += s.spendable(a, f)
+		teams++
+	}
+	return left, money, teams
+}
+
+func (s AuctionSetup) spendable(a Auction, franchise string) domain.Money {
+	reserve := domain.Money(max(s.Spots-s.Quota, 0)) * s.MinimumSalary
+	return max(s.Room[franchise]-a.Spent(franchise)-reserve, 0)
+}
+
+// onStep rounds a price down to the minimum raise, never below the minimum salary.
+func (s AuctionSetup) onStep(price float64) domain.Money {
+	p := domain.Money(price)
+	if q := s.MinimumRaise; q > 0 {
+		p = p / q * q
+	}
+	return max(p, s.MinimumSalary)
+}
+
+// ComputerLimit is the most a computer team pays for the player ranked rank: his fair price, scaled by the
+// team's money left against the average team still buying (a team that has spent big values the next
+// player less), times want (1 for a position the team's lineup still needs, less for depth), capped by
+// the most the team may bid. Zero when the team cannot buy.
+func (s AuctionSetup) ComputerLimit(a Auction, franchise string, rank int, want float64) domain.Money {
 	most := s.MaxBid(a, franchise)
 	if most == 0 {
 		return 0
 	}
-	return min(s.FairPrice(a, rank), most)
+	_, money, teams := s.stillToSpend(a)
+	scale := 1.0
+	if money > 0 && teams > 0 {
+		scale = float64(s.spendable(a, franchise)) * float64(teams) / float64(money)
+	}
+	return min(s.onStep(float64(s.FairPrice(a, rank))*scale*want), most)
 }
 
-// ComputerBid is the computer's next bid on the player up, proxy style: of the computer teams that do not
-// hold the high bid, the one willing to pay most bids just enough to beat the high bid and every other
-// computer team, never above its own limit. ok is false when no computer team will bid. Ties go to the
-// team earlier in the nomination order.
-func (s AuctionSetup) ComputerBid(a Auction, rank int, computers []string) (string, domain.Money, bool) {
+// ComputerBid is the computer's next bid on the player up, proxy style: of the computer teams (the keys of
+// want, each with how much it wants this player) that do not hold the high bid, the one willing to pay
+// most bids just enough to beat the high bid and every other computer team, never above its own limit.
+// ok is false when no computer team will bid. Ties go to the team earlier in the nomination order.
+func (s AuctionSetup) ComputerBid(a Auction, rank int, want map[string]float64) (string, domain.Money, bool) {
 	b := a.Block
 	if b == nil || a.Paused || a.Done {
 		return "", 0, false
@@ -65,10 +85,11 @@ func (s AuctionSetup) ComputerBid(a Auction, rank int, computers []string) (stri
 	raise := max(s.MinimumRaise, 1)
 	best, top, second := "", domain.Money(0), domain.Money(0)
 	for _, f := range s.Order {
-		if f == b.Holder || !slices.Contains(computers, f) {
+		w, computer := want[f]
+		if f == b.Holder || !computer {
 			continue
 		}
-		limit := s.ComputerLimit(a, f, rank)
+		limit := s.ComputerLimit(a, f, rank, w)
 		switch {
 		case limit > top:
 			best, top, second = f, limit, top

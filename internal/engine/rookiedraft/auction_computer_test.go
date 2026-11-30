@@ -30,7 +30,7 @@ func TestComputerLimitNeverPassesTheMostItMayBid(t *testing.T) {
 	s := auctionSetup()
 	s.Room["C"] = 3 * million
 	a := Auction{}
-	if got, most := s.ComputerLimit(a, "C", 0), s.MaxBid(a, "C"); got != most || most != million {
+	if got, most := s.ComputerLimit(a, "C", 0, 1), s.MaxBid(a, "C"); got != most || most != million {
 		t.Fatalf("limit %v, most %v: want both $1,000,000", got, most)
 	}
 }
@@ -39,37 +39,55 @@ func TestComputerLimitNeverPassesTheMostItMayBid(t *testing.T) {
 // computer bids against it; a team holding the high bid never bids against itself.
 func TestComputerBidsProxyStyleAndStops(t *testing.T) {
 	s := auctionSetup()
-	s.Room["C"] = 4 * million            // C may bid at most $2,000,000, well below B
+	s.Room["C"] = 4 * million            // C has far less to spend than B
 	s.MinimumRaise = domain.Money(10000) // a $100 raise, so the proxy step is visible
 	a, err := ReplayAuction(s, t0(), sec(6), []AuctionAct{nom(5, "A", "p1", million)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, c := s.ComputerLimit(a, "B", 0), s.ComputerLimit(a, "C", 0)
-	if c != 2*million || b < c+million {
+	b, c := s.ComputerLimit(a, "B", 0, 1), s.ComputerLimit(a, "C", 0, 1)
+	if b < c+million {
 		t.Fatalf("set-up: B's limit %v should clear C's %v by a lot", b, c)
 	}
 	// B bids one raise past C, not its whole limit, and not just one raise past the high bid.
-	who, amount, ok := s.ComputerBid(a, 0, []string{"B", "C"})
+	who, amount, ok := s.ComputerBid(a, 0, map[string]float64{"B": 1, "C": 1})
 	if !ok || who != "B" || amount != c+s.MinimumRaise {
 		t.Fatalf("computer bid: %s %v %v; want B at %v", who, amount, ok, c+s.MinimumRaise)
 	}
 	// The same when the cheaper team comes first in the order.
 	s.Room["B"], s.Room["C"] = 4*million, 10*million
-	if who, amount, ok := s.ComputerBid(a, 0, []string{"B", "C"}); !ok || who != "C" ||
-		amount != s.ComputerLimit(a, "B", 0)+s.MinimumRaise {
+	if who, amount, ok := s.ComputerBid(a, 0, map[string]float64{"B": 1, "C": 1}); !ok || who != "C" ||
+		amount != s.ComputerLimit(a, "B", 0, 1)+s.MinimumRaise {
 		t.Fatalf("computer bid with the order swapped: %s %v %v", who, amount, ok)
 	}
 	s.Room["B"], s.Room["C"] = 10*million, 4*million
 	a.Block.High, a.Block.Holder = amount, "B"
-	if who, amount, ok := s.ComputerBid(a, 0, []string{"B", "C"}); ok {
+	if who, amount, ok := s.ComputerBid(a, 0, map[string]float64{"B": 1, "C": 1}); ok {
 		t.Fatalf("C bid %v (%s) past its limit %v", amount, who, c)
 	}
-	if _, _, ok := s.ComputerBid(a, 0, nil); ok {
+	if _, _, ok := s.ComputerBid(a, 0, map[string]float64{}); ok {
 		t.Fatal("a bid was made with no computer teams")
 	}
 	a.Block.High = million // low enough that B would raise if it bid against itself
-	if _, _, ok := s.ComputerBid(a, 0, []string{"B"}); ok {
+	if _, _, ok := s.ComputerBid(a, 0, map[string]float64{"B": 1}); ok {
 		t.Fatal("the high bidder bid against itself")
+	}
+}
+
+// A team that has spent big values the next player less than a team that has not; a team whose lineup
+// already has the position values him less again.
+func TestComputerLimitFollowsMoneyLeftAndNeed(t *testing.T) {
+	s := auctionSetup()
+	s.MinimumRaise = domain.Money(10000)
+	a := replay(t, sec(100), nom(5, "A", "p1", 3*million)) // A can still bid more than its price
+	if len(a.Sales) != 1 || a.Sales[0].Franchise != "A" {
+		t.Fatalf("set-up: %+v", a.Sales)
+	}
+	spent, fresh := s.ComputerLimit(a, "A", 0, 1), s.ComputerLimit(a, "B", 0, 1)
+	if spent >= fresh {
+		t.Fatalf("a team that spent $3,000,000 values the next player at %v, a fresh team at %v", spent, fresh)
+	}
+	if depth := s.ComputerLimit(a, "B", 0, 0.5); depth >= fresh || depth < fresh/2-s.MinimumRaise {
+		t.Fatalf("a team that does not need the position: %v, one that does: %v", depth, fresh)
 	}
 }

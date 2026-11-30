@@ -95,7 +95,11 @@ func (s *Store) computerAuctionStep(ctx context.Context, league string, records 
 	if rank < 0 {
 		rank = len(ranked)
 	}
-	who, amount, ok := setup.ComputerBid(a, rank, turn.Computers)
+	want, err := commissioner.AuctionWants(records, turn.Key, at, facts, turn.Reading, turn.Computers, a.Block.Player)
+	if err != nil {
+		return commissioner.RawCommand{}, false, fmt.Errorf("auction wants: %w", err)
+	}
+	who, amount, ok := setup.ComputerBid(a, rank, want)
 	if !ok {
 		return commissioner.RawCommand{}, false, nil
 	}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/secureprospective/TheWarRoom/internal/engine/rookiedraft"
+	"github.com/secureprospective/TheWarRoom/internal/leaguerules"
 	"github.com/secureprospective/TheWarRoom/internal/nativecheck"
 )
 
@@ -163,4 +164,54 @@ func CheckAuctionPoolAppend(raw RawCommand, records []Record, at time.Time, fact
 		return Refused(errors.New("choose a player from this draft's pool who is still available"))
 	}
 	return nil
+}
+
+// depthWant is how much a computer team wants a player at a position its lineup already fills.
+const depthWant = 0.5
+
+// AuctionWants is how much each computer team wants the player up: fully when its starting lineup still
+// needs his position, half for depth. Players on its roster and sales not yet recorded both count.
+func AuctionWants(records []Record, key DraftKey, at time.Time, facts nativecheck.Facts, reading AuctionReading,
+	computers []string, player string) (map[string]float64, error) {
+	want := make(map[string]float64, len(computers))
+	for _, f := range computers {
+		want[f] = 1
+	}
+	pf, ok := facts.Of(player)
+	if !ok || pf.Position == "" {
+		return want, nil
+	}
+	rules, err := RulesNow(records, at)
+	if err != nil {
+		return nil, err
+	}
+	assets, err := NativeAssetsReading(records[0].Command.League, RecordsThrough(records, at))
+	if err != nil {
+		return nil, fmt.Errorf("read rosters: %w", err)
+	}
+	held := map[string]map[leaguerules.Position]int{}
+	count := func(franchise, id string) {
+		if p, ok := facts.Of(id); ok && p.Position != "" {
+			if held[franchise] == nil {
+				held[franchise] = map[leaguerules.Position]int{}
+			}
+			held[franchise][p.Position]++
+		}
+	}
+	if assets.Seeded {
+		for _, p := range assets.Snapshot.Players {
+			if assets.Snapshot.SideOf(p.Franchise) == key.Side {
+				count(p.Franchise, p.ID)
+			}
+		}
+	}
+	for _, s := range reading.Auction.Sales[min(reading.Recorded, len(reading.Auction.Sales)):] {
+		count(s.Franchise, s.Player)
+	}
+	for _, f := range computers {
+		if !nativecheck.LineupNeedsPosition(rules.Lineup, held[f], pf.Position) {
+			want[f] = depthWant
+		}
+	}
+	return want, nil
 }

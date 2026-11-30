@@ -65,7 +65,10 @@ auction early (the rest goes to the snake, or for a pure auction, the computer f
   As built (11-30, `rookiedraft/auction_computer.go`): a player's fair price is his share of the money the
   league still has to spend at auction, by his place in the league's computer ranking among the players
   left (weights 1/(30+rank)), rounded to the minimum raise, never below the minimum salary. Each computer
-  team's limit is that price capped by the most it may bid. Bidding is proxy style: the computer team that
+  team's limit is that price scaled by its money left against the average team still buying (so a team
+  that spent big values the next player less), halved when its starting lineup already fills his position
+  (depth), and capped by the most it may bid. First Lab run without these two (v135) let one team buy
+  three top players for $102M of its $125M. Bidding is proxy style: the computer team that
   will pay most bids one raise past the next computer team (or the high bid), so 31 computer teams do not
   trade raises one at a time. The computer nominates at the minimum salary: the top of the team's queue,
   else the best player left. The ranking is the same one computer picks use (`draft.autopickRanking`). Tested for: never over cap, never leaves a team unable

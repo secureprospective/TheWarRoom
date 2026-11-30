@@ -114,14 +114,14 @@ func TestStartupAuctionSellsThroughTheLedger(t *testing.T) {
 // turn and outbids an owner up to its price; an owner whose nomination clock runs out gets the computer's
 // nomination; the app may never bid for a seated owner, and nobody may nominate a player outside the pool.
 func TestStartupAuctionComputerTeamsNominateAndBid(t *testing.T) {
-	facts := testFacts(6)
+	facts := testFacts(13) // 1001 and 1010 are QBs, 1004 a TE
 	f := newAutoPickFixture(t, "native.auction-computer", commissioner.PresetDefault32, 2, 2, "",
 		[]string{"franchise.02", "franchise.01"}, facts)
 	f.seat("franchise.01", "owner.one")
 	f.setRule("draft.startupMethod", `"auction"`)
 	f.openStartup()
 	key := commissioner.DraftKey{Season: 2026, Startup: true}
-	ranking := fixedDraftRanking{order: []string{"1004", "1002", "1001", "1003", "1005", "1006"}}
+	ranking := fixedDraftRanking{order: []string{"1001", "1002", "1004", "1003", "1005", "1006"}}
 	read := func() commissioner.AuctionReading {
 		t.Helper()
 		recs, err := f.s.nativeRecords(t.Context(), f.league)
@@ -145,15 +145,15 @@ func TestStartupAuctionComputerTeamsNominateAndBid(t *testing.T) {
 
 	// The empty seat nominates the best player left, at the minimum salary.
 	process()
-	if b := read().Auction.Block; b == nil || b.Player != "1004" || b.Holder != "franchise.02" || b.High != minimum {
+	if b := read().Auction.Block; b == nil || b.Player != "1001" || b.Holder != "franchise.02" || b.High != minimum {
 		t.Fatalf("computer nomination: %+v", b)
 	}
 	// The owner bids; the computer answers with one raise, since it values the best player above that.
 	f.c.now = f.c.now.Add(5 * time.Second)
-	f.exec("owner.one", commissioner.DraftBid, auctionArgs("franchise.01", "1004", 2*minimum))
+	f.exec("owner.one", commissioner.DraftBid, auctionArgs("franchise.01", "1001", 2*minimum))
 	// A computer bid is due now, but the app may not bid for the owner's team.
 	if err := f.try(commissioner.DraftAutoPickPrincipal, commissioner.DraftBid,
-		auctionArgs("franchise.01", "1004", 4*minimum)); err == nil ||
+		auctionArgs("franchise.01", "1001", 4*minimum)); err == nil ||
 		!strings.Contains(err.Error(), "the app bids only for teams with no owner or with autodraft on") {
 		t.Fatalf("the app bid for a seated owner, or was refused for another reason: %v", err)
 	}
@@ -167,6 +167,17 @@ func TestStartupAuctionComputerTeamsNominateAndBid(t *testing.T) {
 	a := read()
 	if len(a.Auction.Sales) != 1 || a.Recorded != 1 || a.Auction.Nominator != "franchise.01" || a.Auction.Block != nil {
 		t.Fatalf("after the sale: %+v recorded %d", a.Auction, a.Recorded)
+	}
+	// The computer team now has its quarterback: another one is depth to it, a tight end is not.
+	recs, err := f.s.nativeRecords(t.Context(), f.league)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for player, wantWant := range map[string]float64{"1010": 0.5, "1004": 1} {
+		want, err := commissioner.AuctionWants(recs, key, f.c.now, facts, a, []string{"franchise.02"}, player)
+		if err != nil || want["franchise.02"] != wantWant {
+			t.Fatalf("want for %s: %v %v, expected %v", player, want, err, wantWant)
+		}
 	}
 	// Nobody may nominate a player outside the pool, or one already sold.
 	if err := f.try("owner.one", commissioner.DraftNominate, auctionArgs("franchise.01", "9999", minimum)); err == nil {
