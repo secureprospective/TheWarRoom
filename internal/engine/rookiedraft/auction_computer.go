@@ -117,5 +117,15 @@ func (s AuctionSetup) ComputerBid(a Auction, rank int, want map[string]float64) 
 	if best == "" || top < least {
 		return "", 0, false
 	}
+	// A computer team holding the high bid has a limit too. A challenger that cannot pass it bids its whole
+	// limit once, so the holder answers once and the player sells; one that can passes it in one bid.
+	// Without this two computer teams traded single raises above every other team (Lab 11-30).
+	if w, computer := want[b.Holder]; computer {
+		held := s.ComputerLimit(a, b.Holder, rank, w)
+		if top <= held {
+			return best, top, true
+		}
+		second = max(second, held)
+	}
 	return best, min(top, max(least, second+raise)), true
 }

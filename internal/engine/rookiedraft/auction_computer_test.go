@@ -127,3 +127,35 @@ func TestFairPriceInAHybridLeavesMoneyForThePicks(t *testing.T) {
 		t.Fatalf("best player in a 1-of-40 hybrid priced %v; in a pure auction %v", hybrid, pure)
 	}
 }
+
+// Two computer teams with near-equal limits settle a player in two bids, not a raise at a time: the
+// challenger counts the high bidder's own limit. Lab 11-30 (v141): two computer teams traded single raises on
+// one player for over ten minutes, each bid restarting the clock, so he never sold.
+func TestComputerTeamsDoNotTradeRaisesForever(t *testing.T) {
+	s := auctionSetup()
+	s.MinimumRaise = domain.Money(10000)
+	// A, a computer team, nominates and holds; B is a little poorer, C far poorer: B's first jump only clears C.
+	s.Room["B"] = 10*million - 50*s.MinimumRaise
+	s.Room["C"] = 4 * million
+	steps := []AuctionAct{nom(5, "A", "p1", million)}
+	a, err := ReplayAuction(s, t0(), sec(6), steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]float64{"A": 1, "B": 1, "C": 1}
+	bids := 0
+	for at := 10; bids < 20; at += 5 {
+		who, amount, ok := s.ComputerBid(a, 0, want)
+		if !ok {
+			break
+		}
+		steps = append(steps, bid(at, who, amount))
+		if a, err = ReplayAuction(s, t0(), sec(at), steps); err != nil {
+			t.Fatal(err)
+		}
+		bids++
+	}
+	if bids > 2 || a.Block.Holder != "A" {
+		t.Fatalf("%d computer bids, high bidder %s: want A to win in at most 2", bids, a.Block.Holder)
+	}
+}
