@@ -57,6 +57,8 @@ type AuctionAct struct {
 	Amount    domain.Money
 	// Since is a restart's restored point: the auction settles to it, not to the restore itself.
 	Since time.Time
+	// Hold is a restart made while the auction was paused: it stays paused, with a full clock waiting.
+	Hold bool
 }
 
 // Sale is a player bought at auction: his contract salary is the winning bid.
@@ -227,6 +229,9 @@ func (r *auctionRun) apply(act AuctionAct) error {
 		return r.resume(act.At)
 	case AuctionRestart:
 		r.restart(act.At)
+		if act.Hold && !r.a.Paused && !r.a.Done {
+			return r.pause(act.At)
+		}
 		return nil
 	case EndAuction:
 		if r.a.Done {

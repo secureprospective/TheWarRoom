@@ -190,7 +190,7 @@ func (v draftRoomView) restore(d *RawDraftArgs) (PreviewField, string) {
 		return v.field("The auction", countWords(sales, "later sale", "later sales"),
 				"Undone: back to how it stood after "+label),
 			"Each undone player leaves his roster and goes back on the board, with the money back to the team. " +
-				"The nominations, bids and sales after this point are set aside, not erased. The clock restarts."
+				"The nominations, bids and sales after this point are set aside, not erased. The clock starts fresh; a paused auction stays paused until you resume it."
 	}
 	made := 0
 	for _, p := range v.basis.draft.Picks {

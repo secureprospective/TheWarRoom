@@ -620,8 +620,10 @@ func TestCommissionerUndoesASaleMidAuction(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, _, err := commissioner.ReadAuction(recs, key, f.c.now)
-	if err != nil || a.Recorded != 1 || len(a.Auction.Sales) != 1 || a.Auction.Done {
-		t.Fatalf("after the undo: %v, %d recorded, %d sales", err, a.Recorded, len(a.Auction.Sales))
+	if err != nil || a.Recorded != 1 || len(a.Auction.Sales) != 1 || a.Auction.Done || !a.Auction.Paused {
+		// An undo made while paused stays paused (Lab 11-30: it started the clocks again).
+		t.Fatalf("after the undo: %v, %d recorded, %d sales, paused %v", err, a.Recorded,
+			len(a.Auction.Sales), a.Auction.Paused)
 	}
 }
 

@@ -141,12 +141,41 @@ func auctionActs(records []Record, key DraftKey, at time.Time) ([]rookiedraft.Au
 			}
 		case DraftRevert:
 			act.Kind, act.Since = rookiedraft.AuctionRestart, checkpointTime(records, d.Act.To)
+			act.Hold = pausedBefore(through, r, key)
 		default:
 			continue
 		}
 		acts = append(acts, act)
 	}
 	return acts, sales
+}
+
+// pausedBefore is whether the commissioner had the auction paused when making this restore. The restore sets
+// that pause aside with everything after its point, yet the auction stays paused (Lab 11-30: an undo made
+// while paused started the clocks again).
+func pausedBefore(records []Record, restore Record, key DraftKey) bool {
+	var before []Record
+	for _, r := range records {
+		if r.Receipt.Entry == restore.Receipt.Entry {
+			break
+		}
+		before = append(before, r)
+	}
+	active := Replay(before).Active
+	paused := false
+	for _, r := range before {
+		d := r.Command.Args.Draft
+		if r.Command.Command != DraftTimer || d == nil || d.Act == nil || d.key() != key || !active[r.Receipt.Entry] {
+			continue
+		}
+		switch d.Act.Timer {
+		case TimerPause:
+			paused = true
+		case TimerResume:
+			paused = false
+		}
+	}
+	return paused
 }
 
 // timerAuctionAct is the auction's step for the commissioner's draft clock control: pause and resume stop
