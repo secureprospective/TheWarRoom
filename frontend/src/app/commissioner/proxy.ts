@@ -6,6 +6,8 @@ import { parsePeople, type People } from './people';
 import { parseRules, type Rules } from './rules';
 import { parsePreview } from './preview';
 import { createReadQuery } from '../data/query';
+import { hostedWorkflow } from '../control/nativeApi';
+import type { NativeRequest } from '../commands/native';
 import { createReadSession } from '../data/session';
 
 type Receipt = {
@@ -35,10 +37,17 @@ export type Port = {
 const unavailable = async (): Promise<never> => {
   throw new Error('The league ledger requires the desktop app.');
 };
+// A change goes to the league server as a workflow request: the same body the desktop sent, previewed or
+// executed. The hosted reply's data is the preview or the receipt.
+const hostedChange = (mode: 'preview' | 'execute') => async (body: string): Promise<unknown> => {
+  const sent = JSON.parse(body) as { command: string };
+  const request = { command: sent.command, mode, arguments: sent } as NativeRequest;
+  return (await hostedWorkflow(request)).data;
+};
 const live: Port = {
-  execute: unavailable, preview: unavailable, ledger: unavailable, leagues: unavailable,
-  rules: unavailable, people: unavailable, jobs: unavailable, controls: unavailable,
-  notices: unavailable, digests: unavailable,
+  execute: hostedChange('execute'), preview: hostedChange('preview'),
+  ledger: unavailable, leagues: unavailable, rules: unavailable, people: unavailable,
+  jobs: unavailable, controls: unavailable, notices: unavailable, digests: unavailable,
 };
 // A confirmed rollover receipt also carries the plan it applied, already reviewed in its preview.
 export function parseReceipt(v: unknown): Receipt {
@@ -211,7 +220,8 @@ export function createLeagueState(proxy = createProxy(live)) {
     try {
       const receipt = await proxy.execute(body);
       store.setState({ outcome: { status: 'done', form, receipt } });
-      await choose(receipt.league);
+      // The change is recorded; a reading that cannot follow it (no league list here) is not a refusal.
+      await choose(receipt.league).catch(() => undefined);
       return receipt;
     } catch (cause) {
       const stale = isStale(refusalText(cause));
