@@ -27,6 +27,29 @@ on-block), c41d8e993 nominate refuses rostered players, 81b32893c+next UI: front
 leastBid, dollars), shell/warroomDraftReads.ts sendWarRoomAuction, v3/AuctionBlock.tsx (+test, styles .auction in
 v3.css) replaces the stage bar in WarDraftV3 when draft.auction; staged player = nominee; uses draftroom useNow
 (setInterval is banned by performance.test). ALL PUSHED. NOT YET ON LAB.
+UPDATE 13:55 CT (compact 4): Lab v144 = ac854c638; v145 = 4dc819077 hot patching (run-watch hotpatch-v145).
+Christopher: stats.queue.read stays commissioner-only (A). Since compact 3: v142 = fde3b3035 (pause/resume via
+draft.timer, hybrid price curve over every startup spot, proxy bid counts a computer holder's limit: two
+computer teams traded single raises forever, test TestComputerTeamsDoNotTradeRaisesForever); v143 "Pause the
+auction" in DraftClock.tsx; v144 War Room passes commissioner={L.commish} -> DraftRoom mayChangeRules (the
+embedded full room never showed ANY commissioner draft control); v145 (9554c44aa) NextDraftDeadline wakes in
+5 s while a computer team is on the clock (Lab: hybrid snake stopped at pick 1.08 until a restart) + worker
+test TestDueWorkerRunsAuctionThenPicks + trayAction auction wording + no "Open the startup draft" once an
+auction runs. PROVEN on Lab (Claude-OS): hybrid handover "Auction done: 32 players sold. Snake rounds begin."
+(shot 26), prices fall $79M -> $46M (4-spot test league), no stuck lot.
+BIGGEST OPEN GAP (pre-existing): the commissioner draft TRAY (draftroom/DraftTray.tsx -> useChangePreview ->
+commissioner/proxy.ts readPreview; confirm = HoldToFire -> commands 'commissioner.execute' -> leagueState
+desktop proxy) is DESKTOP-ONLY: on hosted it says "The league ledger requires the desktop app." So no hosted
+commissioner can pause/skip/set/restore/close a draft from the room. Hosted route to copy:
+commissioner/HostedLeague.tsx command() -> {command, mode:'preview'|'execute', arguments:<same body>} via
+hostedRoom port; data parses with parsePreview / parseReceipt. Plan: give DraftTray a port (DraftRoom has
+`port`) used by useChangePreview and the confirm; Claude-OS check: pause+resume Auction Test from the room
+with a FRESH sign-in (cdp.py signin after SIGN OUT; sign-ins pause ~3 min after a restart).
+NEXT: (1) v145 check: Hybrid Test snake keeps moving (tomlab on clock at 1.31 now; pick for tomlab in the
+room), CHANGE-LOG v141-v145 check lines; (2) hosted draft tray (above); (3) undo last sale + end auction
+early (design note in compact 3 block); (4) Control Room side panels "Reading league jobs..." on refusal;
+(5) invalidation stream owner path; (6) REPORT.md.
+
 UPDATE 12:55 CT (compact 3): Lab v141 = 25e5e8bdf (status OK). Pushed HEAD 05813be2d (NOT on Lab: 8a188b379
 pause/resume + 05813be2d hybrid pricing) -> next hot patch is v142. Done + proven today after compact 2:
 v139 sales land 2-5 s after the bid clock hits 0 (Claude-OS); v140 lapsed-code words "Your commissioner access
