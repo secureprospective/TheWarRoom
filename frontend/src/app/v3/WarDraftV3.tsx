@@ -386,8 +386,8 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     </Panel>}
     <Splitter onDrag={drag(0)} label="Resize the draft clock and the player board" />
     <Panel title="Player board" badge={badge}
-      foot={draft ? `${rows.length} shown · ${draft.available.length} available · ${
-        made?.length ?? 0} taken${
+      foot={draft ? `${rows.length} shown · ${draft.available.length} available · ${draft.auction
+        ? `${draft.auction.sales.length} sold` : `${made?.length ?? 0} taken`}${
         !draft.values ? ' · engine values are not ready on this server' : ''}`
         : ''}
       tag={<span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap',

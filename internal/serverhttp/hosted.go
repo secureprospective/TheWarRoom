@@ -663,6 +663,11 @@ func commissionerPower(access commissioner.Access, policy governance.State, prin
 		return true
 	}
 	if access.Mode == "read" {
+		// Any owner may read their own team's lineup; other teams' unset lineups are a commissioner view.
+		if access.Operation == "lineup.read" {
+			f, ok := policy.Franchise(governance.FranchiseID(access.Franchise))
+			return access.Franchise == "" || !ok || f.Seat != principal
+		}
 		return commissionerReading(access.Operation)
 	}
 	// A change dated other than now (a backdated cut or reserve) is checked under the commissioner's role

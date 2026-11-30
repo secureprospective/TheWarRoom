@@ -91,7 +91,7 @@ export function auctionSaleRows(a: Auction, mine: string | null, name: (f: strin
   return a.sales.map((s, i) => ({ ...s, no: i + 1 }))
     .filter(s => mine === null || s.franchise === mine).reverse()
     .map(s => <div key={`${s.player}:${s.soldAt}`} className="row"
-      style={{ gridTemplateColumns: '38px minmax(0,1fr) minmax(0,1fr) auto' }}>
+      style={{ gridTemplateColumns: '30px minmax(0,0.8fr) minmax(0,1.4fr) auto' }}>
       <span className="m">{s.no}</span><span className="ell">{name(s.franchise)}</span>
       <span className="ell">{playerName(s.player)}</span>
       <span className="m">{dollars(s.salary)}</span></div>);

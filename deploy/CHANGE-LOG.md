@@ -23,6 +23,28 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-30 09:29–10:53 · lab · hot patches v134–v137 (auction build, overnight run)
+
+- **From → to:** v133 ac5ea4a17 → v134 3e4a1cfcc → v135 9f16fdfc5 → v136 5faa399cb → v137 c2752d5e7
+- **Why:** v134 computer teams nominate and bid, nomination timeout, pool check, names on the block, sales
+  column. v135 lets the hosted worker record auction steps (v134's worker was refused by due-work
+  admission). v136 paces computer spending by money left and halves depth value (one team had bought three
+  top players for $102M). v137 prices players by their place in the whole auction (v136 sold every top
+  player near $34.5M) and ADR 0009: a commissioner's fresh authenticator code only for commissioner powers
+- **Approved by:** Christopher, overnight run 11-30 ("Yes, patch freely"); ADR 0009 ruling 11-30
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129` each (background, run-watch)
+- **Took:** about 5 minutes each
+- **Checks after:** status OK each time except "Football reference backups" right after a restart, which
+  clears on its own within minutes (seen after v134, v135, v137). Claude-OS on Auction Test (tomlab):
+  computer teams nominate, bid and buy, sales land with names, prices fall as the auction goes; 13 minutes
+  after sign-in the draft room still loads and updates by itself, and a one-tap bid ($13,020,000 for Nick
+  Bosa) was accepted and won with no fresh code
+- **What broke:** v134: every computer step refused by worker admission (fixed v135). Rebuilding the test
+  league once: an authenticator step-up was refused; retrying the step worked
+- **Rollback needed:** no
+- **Next time:** a worker-level test now runs a computer auction through the real admission; add one for
+  every new worker command
+
 ### 2026-11-30 09:07 · lab · hot patch
 
 - **From → to:** v132 97e4be80f → v133 ac5ea4a17 (session/draftboard-stats-1129)
