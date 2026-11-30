@@ -265,6 +265,12 @@ func TestHybridAuctionThenPicks(t *testing.T) {
 	if !f.draftClosed() {
 		t.Fatal("the draft did not close after its last pick")
 	}
+	// The room names no draft: with no rookie draft to run it shows the closed startup draft.
+	shown, err := f.s.NativeDraft(t.Context(), commissioner.RawNativeDraftScope{League: f.league,
+		Franchise: "franchise.01", At: f.c.now}, time.UTC, f.facts)
+	if err != nil || shown.Closed == nil {
+		t.Fatalf("the room could not show the closed startup draft: %v", err)
+	}
 }
 
 // After the auction a seated owner makes a snake pick by hand, and the computer teams after him still pick.

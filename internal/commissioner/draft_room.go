@@ -204,7 +204,8 @@ func draftCheckpoints(records []Record, key DraftKey, facts nativecheck.Facts) [
 }
 
 // draftReadingKey honors an explicit draft. Otherwise it finds the next rookie draft with picks
-// waiting to be ordered, or the viewer's open startup draft if there is no rookie draft to run.
+// waiting to be ordered, or the viewer's startup draft if there is no rookie draft to run: still running, or
+// closed, so the room shows how it finished (Lab 11-30: the room failed once the startup draft closed).
 func draftReadingKey(scope RawNativeDraftScope, records []Record) (DraftKey, error) {
 	key := pickKey(records, DraftPickInput{Season: scope.Season, Startup: scope.Startup, Franchise: scope.Franchise})
 	if key.Season != 0 {
@@ -228,9 +229,7 @@ func draftReadingKey(scope RawNativeDraftScope, records []Record) (DraftKey, err
 	}
 	startup := startupKeyOf(through, scope.Franchise)
 	if _, open := startupOpened(through, startup); open {
-		if _, closed := closeRecord(through, startup); !closed {
-			return startup, nil
-		}
+		return startup, nil
 	}
 	return DraftKey{}, fmt.Errorf("this league has no rookie draft left to run")
 }
