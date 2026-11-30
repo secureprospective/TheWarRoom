@@ -66,6 +66,8 @@ type NativeDraft struct {
 	Checkpoints []DraftCheckpoint     `json:"checkpoints"`
 	// Autodraft lists the franchises whose owners turned autodraft on for this draft.
 	Autodraft []string `json:"autodraft,omitempty"`
+	// Auction is the live startup auction, when the startup draft is one.
+	Auction *DraftAuction `json:"auction,omitempty"`
 }
 
 type DraftOwner struct {
@@ -192,6 +194,9 @@ func NativeDraftReading(scope RawNativeDraftScope, records []Record, local *time
 	out.Corrections = changes.Items
 	if out.Order == nil {
 		out.Order = []rookiedraft.RoundOrder{}
+	}
+	if auctioned, err := out.addAuction(basis, records, through, scope.At, facts); err != nil || auctioned {
+		return out, err
 	}
 	if basis.words != "" {
 		out.Draft.Picks = []rookiedraft.Result{}

@@ -52,8 +52,18 @@ func TestStartupAuctionSellsThroughTheLedger(t *testing.T) {
 		t.Fatal("a bid that does not beat the high bid was accepted")
 	}
 	f.exec(owner[other], commissioner.DraftBid, auctionArgs(other, "1001", 2*minimum))
-	if d := f.draftReading(first); d.Draft.OnClock != nil {
-		t.Fatalf("a pick went on the clock during the auction: %+v", d.Draft.OnClock)
+	room := f.draftReading(first)
+	if room.Draft.OnClock != nil {
+		t.Fatalf("a pick went on the clock during the auction: %+v", room.Draft.OnClock)
+	}
+	if a := room.Auction; a == nil || a.Phase != "bidding" || a.Block == nil || a.Block.Holder != other ||
+		a.Block.High != 2*minimum || len(a.Teams) != 2 {
+		t.Fatalf("room auction: %+v", room.Auction)
+	}
+	for _, p := range room.Available {
+		if p.ID == "1001" {
+			t.Fatal("the player on the block is still on the board")
+		}
 	}
 
 	recs, _ := f.s.nativeRecords(t.Context(), f.league)
