@@ -1,9 +1,12 @@
 import { expect, it, vi } from 'vitest';
 
 const sent: unknown[] = [];
+const footballs: string[] = [];
 vi.mock('../control/nativeApi', () => ({
-  hostedWorkflow: async (request: unknown) => {
+  footballFor: (league: string) => (league === 'native.x' ? 'fb-7' : ''),
+  hostedWorkflow: async (request: unknown, football: string) => {
     sent.push(request);
+    footballs.push(football);
     return { data: { entry: 'e1', league: 'native.x', revision: 4, recordedAt: '2026-11-30T20:00:00Z',
       message: 'Paused' } };
   },
@@ -18,4 +21,6 @@ it('sends a commissioner change to the hosted server', async () => {
   const receipt = await execute(body);
   expect(receipt.message).toBe('Paused');
   expect(sent[0]).toEqual({ command: 'draft.timer', mode: 'execute', arguments: JSON.parse(body) });
+  // It carries the football evidence the league's server last answered with (Lab 11-30: refused without it).
+  expect(footballs[0]).toBe('fb-7');
 });

@@ -6,7 +6,7 @@ import { parsePeople, type People } from './people';
 import { parseRules, type Rules } from './rules';
 import { parsePreview } from './preview';
 import { createReadQuery } from '../data/query';
-import { hostedWorkflow } from '../control/nativeApi';
+import { footballFor, hostedWorkflow } from '../control/nativeApi';
 import type { NativeRequest } from '../commands/native';
 import { createReadSession } from '../data/session';
 
@@ -40,9 +40,9 @@ const unavailable = async (): Promise<never> => {
 // A change goes to the league server as a workflow request: the same body the desktop sent, previewed or
 // executed. The hosted reply's data is the preview or the receipt.
 const hostedChange = (mode: 'preview' | 'execute') => async (body: string): Promise<unknown> => {
-  const sent = JSON.parse(body) as { command: string };
+  const sent = JSON.parse(body) as { command: string; league: string };
   const request = { command: sent.command, mode, arguments: sent } as NativeRequest;
-  return (await hostedWorkflow(request)).data;
+  return (await hostedWorkflow(request, footballFor(sent.league))).data;
 };
 const live: Port = {
   execute: hostedChange('execute'), preview: hostedChange('preview'),

@@ -266,6 +266,13 @@ export function hostedWorkflow(request: NativeRequest, football = ''): Promise<H
   return shared.then(r => structuredClone(r));
 }
 
+// The football evidence each league's server last answered with, for a change whose caller holds no
+// reading of its own (the commissioner tray): the server refuses a change without the evidence it pinned.
+const footballSeen = new Map<string, string>();
+const leagueOf = (request: NativeRequest) =>
+  (request as { arguments?: { league?: unknown } }).arguments?.league;
+export function footballFor(league: string): string { return footballSeen.get(league) ?? ''; }
+
 async function sendHostedWorkflow(request: NativeRequest, football: string): Promise<HostedResponse> {
   let response: Response;
   try {
@@ -279,7 +286,7 @@ async function sendHostedWorkflow(request: NativeRequest, football: string): Pro
       + 'Refresh before retrying; check your connection, seat and authenticator.';
     // A 403 is said in plain words for any mode (e.g. a commissioner's authenticator code ran out).
     const worded = response.status === 403
-      || (request.mode === 'execute' && [400, 409, 429].includes(response.status));
+      || (request.mode !== 'read' && [400, 409, 429].includes(response.status));
     if (worded && response.headers.get('Content-Type') === 'text/plain; charset=utf-8') {
       const message = (await response.text()).trim();
       if (message.length > 0 && message.length <= 4096) {
@@ -295,6 +302,9 @@ async function sendHostedWorkflow(request: NativeRequest, football: string): Pro
     throw new Error('Unreadable app release. Refresh to try again.');
   if (r.appRelease !== undefined) recordAppRelease(Number(r.appRelease));
   const tags = r.tags == null ? undefined : parseWorkflowTags(r.tags);
+  const league = leagueOf(request);
+  if (typeof league === 'string' && typeof r.football === 'string' && r.football)
+    footballSeen.set(league, r.football);
   return {
     label: text(r.label, 'League location'), writable: r.writable,
     football: text(r.football, 'Football evidence'),

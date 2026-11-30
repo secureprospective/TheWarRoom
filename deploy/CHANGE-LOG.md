@@ -23,6 +23,26 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-30 14:35–15:40 · lab · hot patches v148–v150 (undo a sale, end an auction)
+
+- **From → to:** v147 f2cce8f0d → v148 8bcd234a9 → v149 f6760640c → v150 c50155b62
+- **Why:** v148 the commissioner undoes sales by restoring the auction to an earlier sale (the restore
+  restarts the running clock; Undo the last sale in the room). v149 End the auction early (pure closes;
+  auction then snake starts its picks); Control Room side panels say when the jobs read was refused.
+  v150 a closed startup draft shows in the room instead of failing (409 "no rookie draft left to run" in
+  every league whose startup draft had finished); auction sales keep their own label in the restore list
+- **Approved by:** Christopher, 11-30 ("we need to get to the end")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129` each (background, run-watch)
+- **Took:** about 6–13 minutes each (v149 waited on backups)
+- **Checks after:** v148, v149 status 8 of 8 OK. On Claude-OS (v149): Hybrid Test snake ran to the end and
+  closed by itself after tomlab's 3.31 pick; the room shows Pause the auction, Undo the last sale and End
+  the auction for a freshly signed-in commissioner
+- **What broke:** v148 labelled every sale "Restored the draft to an earlier point" in the undo list
+  (no restore had happened; ledger checked); fixed v150. The closed-draft read failure predates today
+- **Rollback needed:** no
+- **Next time:** when a command joins a group (here: live draft entries), grep every user of the group's
+  predicate (labels, checkpoints, previews) before shipping
+
 ### 2026-11-30 13:35–14:35 · lab · hot patches v144–v147 (commissioner controls, live snake)
 
 - **From → to:** v143 32b1b4aab → v144 ac854c638 → v145 4dc819077 → v146 e74798806 → v147 f2cce8f0d
