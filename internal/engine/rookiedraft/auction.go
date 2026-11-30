@@ -158,6 +158,10 @@ func replayAuctionTo(s AuctionSetup, opened, at time.Time, acts []AuctionAct) (*
 			break
 		}
 		r.settle(act.At)
+		// After the auction a pause or resume is the picks' clock (auction then picks), not the auction's.
+		if r.a.Done && (act.Kind == AuctionStop || act.Kind == AuctionGo) {
+			continue
+		}
 		if err := r.apply(act); err != nil {
 			return nil, fmt.Errorf("auction step %d (%s): %w", i+1, act.Kind, err)
 		}

@@ -26,8 +26,8 @@ func CheckDraftAppend(raw RawCommand, records []Record, at time.Time, standings 
 	if raw.Command == DraftAutodraft {
 		return Refused(checkAutodraft(raw, records))
 	}
-	if auctionCommand(raw.Command) {
-		return Refused(checkAuctionAppend(raw, records, at))
+	if auction, err := checkAuctionStep(raw, records, at); auction {
+		return Refused(err)
 	}
 	if raw.Command == DraftStartupOpen {
 		return Refused(checkStartupOpen(raw, records, at))

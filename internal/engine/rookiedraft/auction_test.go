@@ -153,3 +153,18 @@ func TestCheckAuctionActRefusesInPlainWords(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// After an auction then picks has finished its auction, the commissioner's pause and resume work the picks'
+// clock: the auction's replay passes over them instead of refusing "the auction is over".
+func TestAuctionPassesOverAPauseAfterItIsDone(t *testing.T) {
+	var acts []AuctionAct
+	at := 0
+	for _, team := range []string{"A", "B", "C", "A", "B", "C"} {
+		acts = append(acts, nom(at, team, "p"+team+string(rune('0'+at)), million))
+		at += 40
+	}
+	acts = append(acts, AuctionAct{Kind: AuctionStop, At: sec(at + 100)}, AuctionAct{Kind: AuctionGo, At: sec(at + 200)})
+	if a := replay(t, sec(at+300), acts...); !a.Done || a.Paused || len(a.Sales) != 6 {
+		t.Fatalf("done %v paused %v with %d sales", a.Done, a.Paused, len(a.Sales))
+	}
+}

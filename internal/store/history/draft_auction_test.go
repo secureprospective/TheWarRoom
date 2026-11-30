@@ -267,6 +267,65 @@ func TestHybridAuctionThenPicks(t *testing.T) {
 	}
 }
 
+// The commissioner pauses a running auction with the draft clock control: a bid clock that runs out while
+// paused sells nobody, and resuming gives back the time that was left. Setting a time is refused: the
+// auction's clocks are league settings.
+func TestCommissionerPausesAndResumesTheAuction(t *testing.T) {
+	f := newAutoPickFixture(t, "native.auction-pause", commissioner.PresetDefault32, 2, 2, "",
+		[]string{"franchise.02", "franchise.01"}, testFacts(13))
+	f.setRule("draft.startupMethod", `"auction"`)
+	f.openStartup()
+	key := commissioner.DraftKey{Season: 2026, Startup: true}
+	ranking := fixedDraftRanking{order: []string{"1001", "1002", "1004", "1003", "1005", "1006"}}
+	timer := func(what string, seconds int) commissioner.RawArgs {
+		return commissioner.RawArgs{Draft: &commissioner.RawDraftArgs{Season: 2026, Startup: true,
+			Act: &commissioner.RawDraftAct{Timer: what, Seconds: seconds}}}
+	}
+	peek := func() commissioner.AuctionReading {
+		t.Helper()
+		recs, err := f.s.nativeRecords(t.Context(), f.league)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _, err := commissioner.ReadAuction(recs, key, f.c.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	read := func() commissioner.AuctionReading {
+		t.Helper()
+		if err := f.s.ProcessDueAuction(t.Context(), f.league, f.facts, ranking); err != nil {
+			t.Fatalf("auction worker: %v", err)
+		}
+		return peek()
+	}
+	if b := read().Auction.Block; b == nil {
+		t.Fatal("no player on the block")
+	}
+	f.c.now = f.c.now.Add(10 * time.Second)
+	if err := f.try("creator", commissioner.DraftTimer, timer(commissioner.TimerSet, 60)); err == nil ||
+		!strings.Contains(err.Error(), "league settings") {
+		t.Fatalf("setting the auction clock: %v", err)
+	}
+	f.exec("creator", commissioner.DraftTimer, timer(commissioner.TimerPause, 0))
+	f.c.now = f.c.now.Add(5 * time.Minute)
+	if a := read(); len(a.Auction.Sales) != 0 || !a.Auction.Paused || a.Auction.Block == nil {
+		t.Fatalf("paused auction moved: sales %d paused %v", len(a.Auction.Sales), a.Auction.Paused)
+	}
+	f.exec("creator", commissioner.DraftTimer, timer(commissioner.TimerResume, 0))
+	if b := peek().Auction.Block; b == nil || !b.Deadline.Equal(f.c.now.Add(20*time.Second)) {
+		t.Fatalf("resuming did not give back the 20 seconds that were left: %+v (now %v)", b, f.c.now)
+	}
+	for range 10 {
+		if a := read(); len(a.Auction.Sales) > 0 {
+			return
+		}
+		f.c.now = f.c.now.Add(31 * time.Second)
+	}
+	t.Fatal("no sale after the auction resumed")
+}
+
 // runComputerAuction runs an auction of computer teams to its end through the worker, calling between after
 // every pass before the end, and returns the finished auction.
 func (f *autoPickFixture) runComputerAuction(between func()) commissioner.AuctionReading {
@@ -318,7 +377,7 @@ func (f *autoPickFixture) try(principal, cmd string, args commissioner.RawArgs) 
 		f.t.Fatal(err)
 	}
 	raw := commissioner.RawCommand{League: f.league, Command: cmd, Args: args, Expected: int64(len(recs)),
-		Request: fmt.Sprintf("try.%d.%s", len(recs), cmd), Effective: "now", Visibility: "league"}
+		Request: fmt.Sprintf("try.%d.%s", len(recs), cmd), Reason: "Test", Effective: "now", Visibility: "league"}
 	_, err = f.s.ExecuteCommissionerWithFacts(f.t.Context(), raw, principal, nil, f.facts, time.UTC)
 	return err
 }

@@ -191,7 +191,9 @@ func startupBasis(records []Record, key DraftKey, at time.Time) (draftBasis, boo
 // replayStartupPicks replays the startup draft's picks on its basis.
 func replayStartupPicks(records []Record, key DraftKey, at time.Time, basis draftBasis) (draftBasis, error) {
 	var err error
-	basis.draft, err = rookiedraft.ReplayActs(basis.rules.Draft, basis.order, basis.start, at, draftActs(records, key),
+	// A hybrid's picks begin when its auction ends: a pause or resume of the auction is not theirs.
+	acts := slices.DeleteFunc(draftActs(records, key), func(a rookiedraft.Act) bool { return a.At.Before(basis.start) })
+	basis.draft, err = rookiedraft.ReplayActs(basis.rules.Draft, basis.order, basis.start, at, acts,
 		holdVacantDraftTurn(records))
 	if err != nil {
 		return basis, fmt.Errorf("replay the startup draft: %w", err)

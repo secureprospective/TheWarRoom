@@ -131,6 +131,10 @@ func auctionActs(records []Record, key DraftKey, at time.Time) ([]rookiedraft.Au
 		case DraftSale:
 			sales++
 			continue
+		case DraftTimer:
+			if kind = timerAuctionAct(d.Act.Timer); kind == "" {
+				continue
+			}
 		default:
 			continue
 		}
@@ -138,6 +142,57 @@ func auctionActs(records []Record, key DraftKey, at time.Time) ([]rookiedraft.Au
 			Player: d.Act.Player, Amount: domain.Money(d.Act.Amount)})
 	}
 	return acts, sales
+}
+
+// timerAuctionAct is the auction's step for the commissioner's draft clock control: pause and resume stop
+// and restart whichever auction clock is running. Setting a time is for picks: the auction's clocks are
+// league settings.
+func timerAuctionAct(timer string) rookiedraft.AuctionActKind {
+	switch timer {
+	case TimerPause:
+		return rookiedraft.AuctionStop
+	case TimerResume:
+		return rookiedraft.AuctionGo
+	}
+	return ""
+}
+
+// checkAuctionStep checks a step of a running startup auction: a nomination, bid or sale, or the
+// commissioner pausing or resuming it. auction is false for every other draft change.
+func checkAuctionStep(raw RawCommand, records []Record, at time.Time) (bool, error) {
+	if auctionCommand(raw.Command) {
+		return true, checkAuctionAppend(raw, records, at)
+	}
+	if raw.Command == DraftTimer {
+		return checkAuctionTimer(raw, records, at)
+	}
+	return false, nil
+}
+
+// checkAuctionTimer checks a pause or resume of a running startup auction; ok is false when the startup
+// draft has no auction running (none, or its picks phase), so the clock control works the picks.
+func checkAuctionTimer(raw RawCommand, records []Record, at time.Time) (bool, error) {
+	d := raw.Args.Draft
+	if d == nil || !d.Startup || d.Act == nil {
+		return false, nil
+	}
+	key := d.key()
+	reading, ok, err := ReadAuction(records, key, at)
+	if err != nil || !ok {
+		return false, nil //nolint:nilerr // No readable auction: the picks' own check answers.
+	}
+	if _, _, finished := auctionFinished(records, key, at); finished {
+		return false, nil
+	}
+	kind := timerAuctionAct(d.Act.Timer)
+	if kind == "" {
+		return true, errors.New("the auction's bid and nomination clocks are league settings: pause or resume it here")
+	}
+	acts, _ := auctionActs(records, key, at)
+	open, _ := startupOpened(records, key)
+	//nolint:wrapcheck // The engine's words are the commissioner's: "the auction is not paused".
+	return true, rookiedraft.CheckAuctionAct(reading.Setup, open.Receipt.RecordedAt, acts,
+		rookiedraft.AuctionAct{Kind: kind, At: at})
 }
 
 // checkAuctionAppend replays the auction with the new step at its instant, so every bidding rule refuses
