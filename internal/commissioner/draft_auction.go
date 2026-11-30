@@ -283,6 +283,13 @@ func auctionLabel(command string, d *RawDraftArgs) string {
 	return fmt.Sprintf("Sold: player %s to %s for %s", d.Act.Player, d.Act.Franchise, amount)
 }
 
+// auctionRunning is whether the startup draft's auction is open and not yet finished: a restore may undo its
+// sales while it runs.
+func auctionRunning(records []Record, key DraftKey, at time.Time) bool {
+	r, ok, err := ReadAuction(records, key, at)
+	return err == nil && ok && !r.Auction.Done
+}
+
 // AuctionEpoch ends the app's request keys for an auction's steps: empty until the commissioner restores the
 // draft, then one more mark for each restore, so a lot sold again after an undo is a new request rather
 // than the set-aside one.

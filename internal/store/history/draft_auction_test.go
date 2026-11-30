@@ -560,3 +560,46 @@ func TestCommissionerEndsTheAuctionEarly(t *testing.T) {
 		}
 	}
 }
+
+// Undo while the auction is still running: the common case on draft night (Lab 11-30: refused with "the
+// draft is not ready: the startup draft is an auction").
+func TestCommissionerUndoesASaleMidAuction(t *testing.T) {
+	f := newAutoPickFixture(t, "native.auction-undo-live", commissioner.PresetDefault32, 2, 3, "",
+		[]string{"franchise.02", "franchise.01"}, testFacts(13))
+	f.setRule("draft.startupMethod", `"auction"`)
+	f.openStartup()
+	key := commissioner.DraftKey{Season: 2026, Startup: true}
+	ranking := fixedDraftRanking{order: []string{"1001", "1002", "1004", "1003", "1005", "1006"}}
+	var sales []string
+	for pass := 0; len(sales) < 2; pass++ {
+		if pass > 30 {
+			t.Fatal("no two sales")
+		}
+		if err := f.s.ProcessDueAuction(t.Context(), f.league, f.facts, ranking); err != nil {
+			t.Fatal(err)
+		}
+		f.c.now = f.c.now.Add(31 * time.Second)
+		recs, err := f.s.nativeRecords(t.Context(), f.league)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sales = sales[:0]
+		for _, r := range recs {
+			if r.Command.Command == commissioner.DraftSale {
+				sales = append(sales, r.Receipt.Entry)
+			}
+		}
+	}
+	if err := f.try("creator", commissioner.DraftRevert, commissioner.RawArgs{Draft: &commissioner.RawDraftArgs{
+		Season: 2026, Startup: true, Act: &commissioner.RawDraftAct{To: sales[0]}}}); err != nil {
+		t.Fatalf("undo the second sale mid-auction: %v", err)
+	}
+	recs, err := f.s.nativeRecords(t.Context(), f.league)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _, err := commissioner.ReadAuction(recs, key, f.c.now)
+	if err != nil || a.Recorded != 1 || len(a.Auction.Sales) != 1 || a.Auction.Done {
+		t.Fatalf("after the undo: %v, %d recorded, %d sales", err, a.Recorded, len(a.Auction.Sales))
+	}
+}

@@ -194,6 +194,10 @@ func checkLiveDraft(raw RawCommand, records []Record, at time.Time, standings Dr
 	switch {
 	case err != nil:
 		return err
+	case raw.Command == DraftRevert && auctionRunning(records, key, at):
+		// Undoing sales while the auction runs: the point must be in force; the auction replays from it.
+		_, err := checkpointOf(records, key, raw.Args.Draft.Act.To)
+		return err
 	case basis.words != "":
 		return fmt.Errorf("the draft is not ready: %s", strings.TrimSuffix(basis.words, "."))
 	case !basis.started:
