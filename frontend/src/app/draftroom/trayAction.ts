@@ -5,10 +5,10 @@ import { liveAuction, type Draft } from './draft';
 // extra pick added after it, which one.
 export type PickRef = { round: number; original: string; extra: number };
 export type TrayAction =
-  | { kind: 'skip' | 'pause' | 'resume' | 'set' | 'restore' | 'close' | 'open' }
+  | { kind: 'skip' | 'pause' | 'resume' | 'set' | 'restore' | 'close' | 'open' | 'end' }
   | { kind: 'assign' | 'insert' | 'change'; ref: PickRef };
 
-const plain = ['skip', 'pause', 'resume', 'set', 'restore', 'close', 'open'] as const;
+const plain = ['skip', 'pause', 'resume', 'set', 'restore', 'close', 'open', 'end'] as const;
 const onPick = ['assign', 'insert', 'change'] as const;
 
 // The value a launcher sends: "skip", or "assign 1 franchise.03 0".
@@ -37,6 +37,7 @@ export const trayWords = {
   restore: { title: 'Restore the draft to an earlier point', confirm: 'Restore the draft',
     close: 'Close restore' },
   close: { title: 'Close the draft', confirm: 'Close the draft', close: 'Close the draft form' },
+  end: { title: 'End the auction', confirm: 'End the auction now', close: 'Close end the auction' },
   open: { title: 'Open the startup draft', confirm: 'Open the startup draft', close: 'Close open the draft' },
 } as const;
 
@@ -67,7 +68,7 @@ export const noInputs: Inputs = { player: '', franchise: '', minutes: '', checkp
 const refOf = (r: PickRef) => ({ round: r.round, original: r.original,
   ...(r.extra > 0 ? { extra: r.extra } : {}) });
 const commands = { skip: 'draft.skip', assign: 'draft.assign', insert: 'draft.insert',
-  change: 'draft.change', pause: 'draft.timer', resume: 'draft.timer', set: 'draft.timer',
+  change: 'draft.change', pause: 'draft.timer', resume: 'draft.timer', set: 'draft.timer', end: 'draft.timer',
   restore: 'draft.revert', close: 'draft.archive', open: 'draft.startup.open' } as const;
 
 // what is still missing before the change can be sent, in words; empty once it is whole.
@@ -92,7 +93,7 @@ function actOf(a: TrayAction, draft: Draft, i: Inputs): object | undefined {
         p.extra === a.ref.extra);
       return { ...refOf(a.ref), player: i.player, replaces: held?.player ?? '' };
     }
-    case 'pause': case 'resume': return { timer: a.kind };
+    case 'pause': case 'resume': case 'end': return { timer: a.kind };
     case 'set': return { timer: 'set', seconds: Number(i.minutes) * 60 };
     case 'restore': return { to: i.checkpoint };
     case 'close': case 'open': return undefined;

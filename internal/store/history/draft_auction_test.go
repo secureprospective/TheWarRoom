@@ -491,3 +491,66 @@ func TestCommissionerRestoresTheAuctionToAnEarlierSale(t *testing.T) {
 		t.Fatalf("the auction did not finish again after the undo: %d sales", len(again.Auction.Sales))
 	}
 }
+
+// The commissioner ends an auction early: no more nominations, the player up for bids goes back unsold, and
+// the draft moves on as if the auction had run out: a pure auction closes; auction then snake starts picks.
+func TestCommissionerEndsTheAuctionEarly(t *testing.T) {
+	for _, method := range []string{`"auction"`, `"auction_then_picks"`} {
+		f := newAutoPickFixture(t, "native.auction-end", commissioner.PresetDefault32, 2, 3, "",
+			[]string{"franchise.02", "franchise.01"}, testFacts(13))
+		f.setRule("draft.startupMethod", method)
+		f.setRule("draft.auctionPlayers", "2")
+		f.openStartup()
+		key := commissioner.DraftKey{Season: 2026, Startup: true}
+		ranking := fixedDraftRanking{order: []string{"1001", "1002", "1004", "1003", "1005", "1006"}}
+		for pass := 0; ; pass++ { // run until one sale is recorded and the next player is up
+			if err := f.s.ProcessDueAuction(t.Context(), f.league, f.facts, ranking); err != nil {
+				t.Fatal(err)
+			}
+			recs, err := f.s.nativeRecords(t.Context(), f.league)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a, _, _ := commissioner.ReadAuction(recs, key, f.c.now); a.Recorded >= 1 && a.Auction.Block != nil {
+				break
+			}
+			if pass > 20 {
+				t.Fatalf("%s: no sale with a player up", method)
+			}
+			f.c.now = f.c.now.Add(31 * time.Second)
+		}
+		end := commissioner.RawArgs{Draft: &commissioner.RawDraftArgs{Season: 2026, Startup: true,
+			Act: &commissioner.RawDraftAct{Timer: commissioner.TimerEnd}}}
+		if err := f.try("creator", commissioner.DraftTimer, end); err != nil {
+			t.Fatalf("%s: end the auction: %v", method, err)
+		}
+		recs, err := f.s.nativeRecords(t.Context(), f.league)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _, err := commissioner.ReadAuction(recs, key, f.c.now)
+		if err != nil || !a.Auction.Done || a.Auction.Block != nil {
+			t.Fatalf("%s: the auction did not end: %v %+v", method, err, a.Auction)
+		}
+		if err := f.try("creator", commissioner.DraftTimer, end); err == nil {
+			t.Fatalf("%s: an ended auction was ended again", method)
+		}
+		// A lot whose clock ran out before the end is sold: the worker records it, then the draft moves on.
+		if err := f.s.ProcessDueAuction(t.Context(), f.league, f.facts, ranking); err != nil {
+			t.Fatal(err)
+		}
+		if method == `"auction"` {
+			if !f.draftClosed() {
+				t.Fatal("the pure auction did not close after it ended")
+			}
+			continue
+		}
+		if f.draftClosed() {
+			t.Fatal("auction then snake closed instead of starting its picks")
+		}
+		if d := f.draftReading("franchise.01"); len(d.Draft.Picks) != 2 || d.Draft.OnClock == nil {
+			t.Fatalf("want the 1 round the auction left for 2 teams, got %d picks, clock %+v",
+				len(d.Draft.Picks), d.Draft.OnClock)
+		}
+	}
+}

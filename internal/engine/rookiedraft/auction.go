@@ -229,6 +229,9 @@ func (r *auctionRun) apply(act AuctionAct) error {
 		r.restart(act.At)
 		return nil
 	case EndAuction:
+		if r.a.Done {
+			return fmt.Errorf("the auction is over")
+		}
 		r.a.Block, r.a.Nominator, r.a.NominateBy, r.a.Done = nil, "", time.Time{}, true
 		return nil
 	}

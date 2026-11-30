@@ -146,6 +146,11 @@ func changeWarning(v draftRoomView, a *RawDraftAct) string {
 }
 
 func (v draftRoomView) timer(a *RawDraftAct) (PreviewField, string) {
+	if a.Timer == TimerEnd {
+		return v.field("The auction", "Running", "Ended: no more nominations"),
+			"A player up for bids whose clock has not run out goes back unsold. A pure auction then closes; " +
+				"with snake rounds after it, the picks begin."
+	}
 	now := "Not running"
 	if c := v.basis.draft.OnClock; c != nil {
 		left := leaguerules.DurationWords(c.Remaining.Round(time.Second))

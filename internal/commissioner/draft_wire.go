@@ -257,11 +257,12 @@ const (
 	maxDraftClock = 14 * 24 * 3600
 )
 
-// The three ways to work the clock.
+// The ways to work the clock. End is for a running auction: it ends early, with no more nominations.
 const (
 	TimerPause  = "pause"
 	TimerResume = "resume"
 	TimerSet    = "set"
+	TimerEnd    = "end"
 )
 
 // RawDraftAct is what a person sends to work the live draft. A pick is named by its round and the franchise
@@ -379,7 +380,7 @@ func (a RawDraftAct) keptTimer() (RawDraftAct, error) {
 		return RawDraftAct{Timer: a.Timer, Seconds: a.Seconds}, nil
 	case a.Timer == TimerSet:
 		return a, fmt.Errorf("set the draft clock to between one second and 14 days")
-	case (a.Timer == TimerPause || a.Timer == TimerResume) && a.Seconds == 0:
+	case (a.Timer == TimerPause || a.Timer == TimerResume || a.Timer == TimerEnd) && a.Seconds == 0:
 		return RawDraftAct{Timer: a.Timer}, nil
 	}
 	return a, fmt.Errorf("pause the draft clock, resume it, or set the time it has left")

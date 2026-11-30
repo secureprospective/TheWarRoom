@@ -49,6 +49,7 @@ it('offers the commissioner pause and resume during an auction', async () => {
     checkpoints: [{ entry: 'sale' }, { entry: 'open' }] } as typeof base;
   await act(async () => root!.render(<DraftClock draft={sold} may now={0} />));
   expect(host.textContent).toContain('Undo the last sale');
+  expect(host.textContent).toContain('End the auction');
   await act(async () => root!.render(<DraftClock draft={auction('paused')} may now={0} />));
   expect(host.textContent).toContain('Resume the auction');
   await act(async () => root!.render(<DraftClock draft={auction('bidding')} may={false} now={0} />));

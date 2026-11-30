@@ -158,6 +158,8 @@ func timerAuctionAct(timer string) rookiedraft.AuctionActKind {
 		return rookiedraft.AuctionStop
 	case TimerResume:
 		return rookiedraft.AuctionGo
+	case TimerEnd:
+		return rookiedraft.EndAuction
 	}
 	return ""
 }
@@ -168,10 +170,14 @@ func checkAuctionStep(raw RawCommand, records []Record, at time.Time) (bool, err
 	if auctionCommand(raw.Command) {
 		return true, checkAuctionAppend(raw, records, at)
 	}
-	if raw.Command == DraftTimer {
-		return checkAuctionTimer(raw, records, at)
+	if raw.Command != DraftTimer {
+		return false, nil
 	}
-	return false, nil
+	auction, err := checkAuctionTimer(raw, records, at)
+	if !auction && raw.Args.Draft != nil && raw.Args.Draft.Act != nil && raw.Args.Draft.Act.Timer == TimerEnd {
+		return true, errors.New("only a running auction can be ended early; close the draft instead")
+	}
+	return auction, err
 }
 
 // checkAuctionTimer checks a pause or resume of a running startup auction; ok is false when the startup
