@@ -23,4 +23,34 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
-(none yet; the first is expected Sat Nov 28: the Lab release hold, then the Season server first install)
+(Lab hot patches v112–v128 of 2026-11-29 are logged on branch `session/draftboard-stats-1129`.)
+
+### 2026-11-29 20:19 · season · install
+
+- **From → to:** none → v128 (8b56f93f3, bundle `twr-server-LAB-ONLY-r11-8b56f93f.tar.gz`,
+  sha256 1626547614e7e68e9f32c89899321a64cc3f87674020f0e951354ed5e98cec95), the build on the Lab
+- **Why:** practice first install of the Season server (handoff 11-29 §7)
+- **Approved by:** Christopher ran it himself, 11-29 evening
+- **Commands:** `sh deploy/season/season-install.sh --target root@192.168.1.162 --version v128 --bundle
+  ~/fleet/runs/labrel-v128-hotpatch-11291955/release-v128/twr-server-LAB-ONLY-r11-8b56f93f.tar.gz
+  --sha256 1626547614e7… --allow-lab-artifact --christopher-ok`
+- **Took:** about 1 minute; health 404 over verified TLS (local-only, expected)
+- **Checks after:** service `twr` started at boot level; `/opt/twr/current` → v128; keys 0600 twr,
+  `/var/lib/twr` 0700 twr; live stats flowing (week 12); 49 GB disk and 3 GB memory free
+- **What broke:** server logged "server clock is untrusted: host clock is not NTP synchronized" every
+  second, so no timed work would run. Busybox ntpd keeps time but never marks the clock synchronized.
+- **Rollback needed:** no
+- **Next time:** installer now installs chrony and replaces ntpd (this branch, with test)
+
+### 2026-11-29 20:27 · season · hot patch (time service)
+
+- **From → to:** busybox ntpd → chrony; server unchanged (v128)
+- **Why:** the clock-untrusted refusal above
+- **Approved by:** Christopher, "go" (11-29 evening)
+- **Commands:** `apk add chrony; rc-service ntpd stop; rc-update del ntpd default;
+  rc-update add chronyd default; rc-service chronyd start`
+- **Took:** under 1 minute; message stopped within about 1 minute of chrony starting
+- **Checks after:** `chronyc tracking` Leap status Normal; no "untrusted" lines after 02:27:19 UTC
+- **What broke:** nothing
+- **Rollback needed:** no
+- **Next time:** done by the installer from now on

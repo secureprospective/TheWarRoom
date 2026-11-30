@@ -391,6 +391,12 @@ class SeasonInstallOfflineExecutionTest(unittest.TestCase):
         svc_lines = self.service_log.read_text(encoding="utf-8").splitlines()
         self.assertIn("rc-update add twr default", svc_lines)
         self.assertIn("rc-service twr start", svc_lines)
+        # Busybox ntpd keeps time but never marks the kernel clock synchronized,
+        # so the server refuses all timed work (pick clocks). chrony does.
+        self.assertIn("chrony", apk_calls)
+        self.assertIn("rc-update del ntpd default", svc_lines)
+        self.assertIn("rc-update add chronyd default", svc_lines)
+        self.assertIn("rc-service chronyd --ifstopped start", svc_lines)
         curl_lines = self.curl_log.read_text(encoding="utf-8")
         self.assertIn("https://127.0.0.1:5199/app/", curl_lines)
         self.assertIn(f"--cacert {self.etc}/origin.pem", curl_lines)

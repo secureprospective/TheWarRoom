@@ -274,7 +274,7 @@ echo 'Bundle SHA-256 verified on target.'"
 remote "$VERIFY_REMOTE" || die "remote bundle verification failed"
 
 step "3/7 Install Alpine packages (keeping openssh-server for Beelink admin)"
-remote "set -eu; apk add --no-cache openrc bubblewrap openssl ca-certificates curl jq logrotate busybox-openrc" \
+remote "set -eu; apk add --no-cache openrc bubblewrap openssl ca-certificates curl jq logrotate busybox-openrc chrony" \
   || die "package installation failed"
 
 step "4/7 Create service user, Season directory layout, and extract version $VERSION"
@@ -413,6 +413,12 @@ chmod 0600 '$LOGROTATE_DIR/twr'
 ln -sf /etc/periodic/daily/logrotate '$PERIODIC_DIR/twr-logrotate'
 rc-update add crond default
 rc-service crond --ifstopped start
+# Busybox ntpd keeps time but never marks the kernel clock synchronized, and the
+# server refuses timed work (pick clocks, deadlines) on an unsynchronized clock.
+rc-service ntpd --ifstarted stop 2>/dev/null || true
+rc-update del ntpd default 2>/dev/null || true
+rc-update add chronyd default
+rc-service chronyd --ifstopped start
 cat > '$APP_ROOT/install-manifest.txt' <<'MANIFEST'
 installed_at=$INSTALL_STAMP
 version=$VERSION
