@@ -259,9 +259,14 @@ func autoLineupRoster(league string, records []commissioner.Record, firstLock, a
 	}
 	assets := base.Assets
 	if !at.Before(firstLock) {
-		assets, err = commissioner.NativeAssetsAsOf(league, records, firstLock)
-		if err != nil {
+		kickoff, err := commissioner.NativeAssetsAsOf(league, records, firstLock)
+		switch {
+		case errors.Is(err, commissioner.ErrBeforeRosterHistory):
+			// The league began after the week's first kickoff: nothing was locked then.
+		case err != nil:
 			return commissioner.NativeAssets{}, nil, fmt.Errorf("read kickoff roster: %w", err)
+		default:
+			assets = kickoff
 		}
 	}
 	franchises := make([]string, 0, len(base.Directory.Franchises))

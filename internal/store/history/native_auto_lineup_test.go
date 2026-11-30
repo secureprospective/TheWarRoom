@@ -205,3 +205,18 @@ func TestProcessDueLineupsNeverStartsLockedBenchPlayer(t *testing.T) {
 		}
 	}
 }
+
+// A league created mid-week has no roster at the week's first kickoff. The later wave must still
+// set the forgetter's lineup instead of failing every pass on "before the starting observation".
+func TestProcessDueLineupsForLeagueStartedAfterFirstKickoff(t *testing.T) {
+	f, env := autoLineupFixture(t)
+	env.weeks[0].Games[0].Kickoff = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	f.at = f.nyGiants.Add(-time.Hour)
+	if err := f.s.ProcessDueLineups(t.Context(), "native.test", f.at, nil); err != nil {
+		t.Fatalf("ProcessDueLineups: %v", err)
+	}
+	got, found, err := commissioner.RecordedLineupFor(scoreRecords(t, f.s), f.b, 2026, 1)
+	if err != nil || !found || got.By != commissioner.LineupClockPrincipal {
+		t.Fatalf("forgetter lineup: found=%v by=%q err=%v", found, got.By, err)
+	}
+}
