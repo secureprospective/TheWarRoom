@@ -161,6 +161,9 @@ describe('v3 error codes with Copy button', () => {
     ));
     expectFailureAlert('TWR-JBS2-3456');
     expectFailureAlert('TWR-SNZ2-3456');
+    // The side panels say the read failed instead of waiting on it forever.
+    expect(document.body.textContent).not.toContain('Reading league jobs');
+    expect(document.body.textContent).toContain('The league jobs could not be read');
 
     const cRules = stubControlRoom(noopPort, {
       roomState: {

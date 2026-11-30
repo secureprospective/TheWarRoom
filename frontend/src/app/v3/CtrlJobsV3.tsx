@@ -50,12 +50,15 @@ export function CtrlJobsV3({ c, league, port, badge }: ControlBodyProps) {
     : job.opens ? `Opens ${when(job.opens)}` : '—';
   const clock = seasonClock(jobs);
   const counts = kindCounts(jobs);
+  // The side panels say why there is nothing to show when the jobs read was refused, as the main panel does.
+  const waiting = c.jobsState.error ? 'The league jobs could not be read; see the Jobs panel.'
+    : 'Reading league jobs…';
   return <div className="wbody scr scr-ctrl"><div className="lay" style={{
     gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,1fr)',
     gridTemplateRows: 'minmax(0,1fr) minmax(0,1fr)' }}>
     <Panel title="Jobs" badge={badge} style={{ gridRow: '1/3' }}
       tag={jobs ? <span className="tag o">{jobs.jobs.length}</span> : null}
-      foot={jobs ? `${jobs.jobs.length} from the league job read` : 'Reading league jobs…'}>
+      foot={jobs ? `${jobs.jobs.length} from the league job read` : waiting}>
       <div className="fbar">{(['All kinds', ...jobKinds] as const).map(k => <HQAct key={k}
         className="chip" selected={kind === k} onAction={() => setKind(k)}>{k}</HQAct>)}</div>
       {c.jobsState.error && <St><FailureAlert message={c.jobsState.error}
@@ -105,14 +108,14 @@ export function CtrlJobsV3({ c, league, port, badge }: ControlBodyProps) {
     </Panel>
     <Panel title="Season clock" badge={badge}
       foot="jobs with a deadline, soonest first">
-      {!jobs ? <St>Reading league jobs…</St> : !clock.length ? <St>No job has a deadline.</St>
+      {!jobs ? <St>{waiting}</St> : !clock.length ? <St>No job has a deadline.</St>
         : clock.map(job => <div key={job.id} className="row"
           style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}>
           <span className="ell">{job.name}</span>
           <span className="m">{countdown(job.closes, now)}</span></div>)}
     </Panel>
     <Panel title="League health" badge={badge} foot="counted from the same league job read">
-      {!jobs ? <St>Reading league jobs…</St> : !counts.length ? <St>No jobs to count.</St>
+      {!jobs ? <St>{waiting}</St> : !counts.length ? <St>No jobs to count.</St>
         : counts.map(r => <div key={r.kind} className="row"
           style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}>
           <span className="k">{r.kind.toUpperCase()}</span><span className="v">{r.count}</span></div>)}
