@@ -64,7 +64,9 @@ auction early (the rest goes to the snake, or for a pure auction, the computer f
   spendable room, capped by the most it may bid.
   As built (11-30, `rookiedraft/auction_computer.go`): a player's fair price is his share of the money the
   league still has to spend at auction, by his place in the league's computer ranking among the players
-  left (weights 1/(30+rank)), rounded to the minimum raise, never below the minimum salary. Each computer
+  left (weights 1/(30+rank)), rounded to the minimum raise, never below the minimum salary. The curve runs
+  over every startup spot still to fill, bought or picked, so in auction then picks the picks' players take
+  their share (Lab v141 without this: one auction player each, every one sold at the whole cap). Each computer
   team's limit is that price scaled by its money left against the average team still buying (so a team
   that spent big values the next player less), halved when its starting lineup already fills his position
   (depth), and capped by the most it may bid. First Lab run without these two (v135) let one team buy

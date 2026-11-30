@@ -16,9 +16,10 @@ func TestFairPriceFallsWithRankingAndKeepsToTheMinimum(t *testing.T) {
 	if first <= sixth || first%s.MinimumRaise != 0 {
 		t.Fatalf("prices: best %v, sixth %v", first, sixth)
 	}
-	// 27M to spend over six players: the best is worth a little over a sixth of it.
-	if first < 4*million || first > 5*million {
-		t.Fatalf("best player's price %v, want between $4,000,000 and $5,000,000 in this tiny league", first)
+	// 27M to spend over nine startup spots (two bought and one picked per team): the best is worth a little
+	// over a ninth of it.
+	if first < 3*million || first > 4*million {
+		t.Fatalf("best player's price %v, want between $3,000,000 and $4,000,000 in this tiny league", first)
 	}
 	if got := s.FairPrice(a, 6); got != s.MinimumSalary {
 		t.Fatalf("a player past the last one bought is worth the minimum, got %v", got)
@@ -109,5 +110,20 @@ func TestFairPriceFallsAsTheBestPlayersSell(t *testing.T) {
 	}
 	if next := s.FairPrice(a, 0); next >= first-first/50 {
 		t.Fatalf("the best player left after a sale is priced %v, the first sold at %v", next, first)
+	}
+}
+
+// Auction then picks: the best player is priced as the best of the whole startup draft, not as the best of
+// a few auction players sharing every team's cap. Lab 11-30: with one player each at auction, every computer
+// team paid its whole cap ($124,010,000) for its one player.
+func TestFairPriceInAHybridLeavesMoneyForThePicks(t *testing.T) {
+	s := auctionSetup()
+	s.Quota, s.Spots, s.MinimumSalary, s.MinimumRaise = 1, 40, million/10, domain.Money(10000)
+	s.Room = map[string]domain.Money{"A": 100 * million, "B": 100 * million, "C": 100 * million}
+	hybrid := s.FairPrice(Auction{}, 0)
+	s.Quota = 40
+	pure := s.FairPrice(Auction{}, 0)
+	if hybrid > 40*million || hybrid > pure+pure/5 {
+		t.Fatalf("best player in a 1-of-40 hybrid priced %v; in a pure auction %v", hybrid, pure)
 	}
 }

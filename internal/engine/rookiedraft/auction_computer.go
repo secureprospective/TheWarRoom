@@ -17,7 +17,9 @@ const valueCurve = 30
 // FairPrice is what the player ranked rank among those left (0 = best) is worth at this point of the
 // auction, rounded down to the minimum raise and never below the minimum salary. Players already sold keep
 // their places on the curve: the best player left after five sales is priced as the sixth best of the
-// auction, so prices fall as the best players go.
+// auction, so prices fall as the best players go. The curve runs over every startup spot still to fill,
+// bought or picked: in auction then picks the picks' players take their share, so the auction does not
+// pour a team's whole cap into its few auction players (Lab 11-30: one each, every one sold at the cap).
 func (s AuctionSetup) FairPrice(a Auction, rank int) domain.Money {
 	left, money, _ := s.stillToSpend(a)
 	if left <= 0 || rank < 0 || rank >= left {
@@ -25,7 +27,7 @@ func (s AuctionSetup) FairPrice(a Auction, rank int) domain.Money {
 	}
 	sold := len(a.Sales)
 	total := 0.0
-	for j := range left {
+	for j := range s.spotsToFill(a) {
 		total += 1 / float64(sold+j+valueCurve)
 	}
 	return s.onStep(float64(money) / float64(sold+rank+valueCurve) / total)
@@ -43,6 +45,17 @@ func (s AuctionSetup) stillToSpend(a Auction) (left int, money domain.Money, tea
 		teams++
 	}
 	return left, money, teams
+}
+
+// spotsToFill is how many startup spots the teams still buying have left, at auction and after it.
+func (s AuctionSetup) spotsToFill(a Auction) int {
+	n := 0
+	for _, f := range s.Order {
+		if s.MaxBid(a, f) > 0 {
+			n += max(s.Spots, s.Quota) - a.Bought(f)
+		}
+	}
+	return n
 }
 
 func (s AuctionSetup) spendable(a Auction, franchise string) domain.Money {
