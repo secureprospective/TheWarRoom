@@ -17,6 +17,8 @@ export type WarRoomNative = { league: string; mine: string; sessionFranchise?: s
   leave: (node?: Node) => void; week?: number; embedded?: boolean; tabs?: HTMLElement | null;
   workspace?: string; navigateWorkspace?: (workspace: string) => void;
   reading?: NativeHQ; owner?: boolean; inspectPlayer?: PlayerCandidate;
+  /** The viewer is this league's commissioner: the draft room offers its clock and tray controls. */
+  commissioner?: boolean;
   onPlayers?: (players: PlayerCandidate[]) => void;
   /** The league's franchises once read, for a franchise picker outside the War Room. */
   onTeams?: (teams: { id: string; name: string }[]) => void;

@@ -459,7 +459,8 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
       <div className="ph">{badge}<b className="pt">League draft room</b><span className="sp" /></div>
       <div className="pb"><Suspense fallback={<St>Opening the draft room…</St>}>
         <DraftRoom league={native.league} franchise={context.mine}
-          sessionFranchise={native.sessionFranchise ?? context.mine} port={draftPort} />
+          sessionFranchise={native.sessionFranchise ?? context.mine} port={draftPort}
+          mayChangeRules={native.commissioner} />
       </Suspense></div></section>}
   </div>{card}</div>;
 }

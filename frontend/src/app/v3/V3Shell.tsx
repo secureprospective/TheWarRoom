@@ -194,7 +194,8 @@ export default function V3Shell({ leagues: admitted, active, onOpen, onHome, onS
               <WarRoomNative key={`${L.id}:${hqTeam[L.id] || L.franchise}`} embedded league={L.id}
                 mine={hqTeam[L.id] || L.franchise || ''} sessionFranchise={L.franchise || ''}
                 port={port} tabs={warSink}
-                owner={(hqTeam[L.id] || L.franchise) === L.franchise} workspace={warTab}
+                owner={(hqTeam[L.id] || L.franchise) === L.franchise} commissioner={L.commish}
+                workspace={warTab}
                 navigateWorkspace={setWarTab} onTeams={setWarTeams} leave={home}
                 v3={{ badge: <Badge L={L} /> }} /></div></Suspense>}</>)
       : active && L && L.commish && active.entry === 'control'

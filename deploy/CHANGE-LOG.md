@@ -23,6 +23,24 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-30 12:15–13:20 · lab · hot patches v141–v143 (auction then snake)
+
+- **From → to:** v140 b20dbbfd2 → v141 25e5e8bdf → v142 fde3b3035 → v143 32b1b4aab
+- **Why:** v141 pure auction closes when done; auction then snake (picks for the rounds the auction left).
+  v142 commissioner pause/resume of an auction (draft.timer); hybrid prices over every startup spot (v141
+  sold every auction player at a team's whole cap, $124,010,000); computer teams settle a player in two
+  bids (v141: two computer teams traded single raises on Aidan Hutchinson for over ten minutes). v143 the
+  room offers the commissioner "Pause the auction" / "Resume the auction"
+- **Approved by:** Christopher, 11-30 ("keep pushing", "keep going")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129` each (background, run-watch)
+- **Took:** about 5 minutes each
+- **Checks after:** PENDING (Hybrid Test rebuilt on v143)
+- **What broke:** v141's hybrid pricing and computer raise-trading (found on the Lab, fixed v142). The new
+  upload prune failed under ssh's argument joining on v142; fixed (remote command passed as one string)
+- **Rollback needed:** no
+- **Next time:** a computer-auction test with 3+ computer teams and a computer holder (now in
+  `auction_computer_test.go`)
+
 ### 2026-11-30 11:22–12:10 · lab · hot patches v138–v140 (auction build, day run)
 
 - **From → to:** v137 c2752d5e7 → v138 2ec240175 → v139 741d565aa → v140 b20dbbfd2
