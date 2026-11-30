@@ -54,3 +54,30 @@ So record what went wrong and what to change, not only what was done.
 - **What broke:** nothing
 - **Rollback needed:** no
 - **Next time:** done by the installer from now on
+
+### 2026-11-29 20:35 · season · rollback (uninstall test)
+
+- **From → to:** v128 → none
+- **Why:** practice the undo path (handoff 11-29 §7)
+- **Approved by:** Christopher, "do the next steps"; purge: "A - do the commands yourself"
+- **Commands:** `sh deploy/season/season-uninstall.sh --target root@192.168.1.162 --christopher-ok`, then
+  `… --purge-data --christopher-ok`
+- **Took:** under 1 minute each; undo verification OK both times
+- **Checks after:** first run left `/var/lib/twr` and user `twr` (by design); purge removed both
+- **What broke:** the plain uninstall cannot be followed by a reinstall: first install refuses an existing
+  data folder or `twr` user. Practice data only, so it was purged.
+- **Rollback needed:** no
+- **Next time:** add a reinstall-onto-kept-data path (tracker card)
+
+### 2026-11-29 20:41 · season · install (reinstall)
+
+- **From → to:** none → v128 (same bundle and sha256 as 20:19), installer at 13fd59dff (chrony)
+- **Why:** prove the fixed installer on a clean laptop
+- **Approved by:** Christopher, "A - do the commands yourself"
+- **Commands:** the 20:19 install command, unchanged
+- **Took:** about 2 minutes; all 7 steps passed; health 404 over verified TLS (expected)
+- **Checks after:** `chronyd` and `twr` started at boot level, ntpd gone; Leap status Normal; zero
+  "untrusted" lines; only ERROR is the health probe's expected 404; live stats flowing (week 12)
+- **What broke:** nothing
+- **Rollback needed:** no
+- **Next time:** nothing for the install itself
