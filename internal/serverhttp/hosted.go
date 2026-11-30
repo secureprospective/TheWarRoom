@@ -439,7 +439,11 @@ func (h Hosted) decodeNative(w http.ResponseWriter, r *http.Request, raw *RawNat
 	}
 	league, err := raw.validatedLeague(h.workflows)
 	if err != nil {
-		log.Printf("native request refused: %v", err)
+		named := ""
+		if raw.Workflow != nil {
+			named = fmt.Sprintf(" (workflow %q, mode %q)", raw.Workflow.Command, raw.Workflow.Mode)
+		}
+		log.Printf("native request refused%s: %v", named, err)
 		return "", false
 	}
 	return league, raw.matchesPath(r.URL.Path)

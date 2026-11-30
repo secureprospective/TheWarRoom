@@ -378,6 +378,9 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
       foot={saving ? 'Saving your queue…' : autoOn
         ? 'autodraft on: your pick is made from the top of this queue the moment you are on the clock'
         : 'when your clock runs out, the top of this queue is picked for you'}>
+      {problem && <St><FailureAlert message={problem} code={problemCode}
+        league={native?.league} screen="War Room · Draft room" route="war/draft-room"
+        port={native?.port} /></St>}
       {!owner ? <St>The queue is visible only to this franchise's owner.</St>
         : !queue ? <St>{reading.reading?.queueError ?? 'Reading your queue…'}</St>
           : <div style={{ minHeight: '100%' }} onDragOver={e => { e.preventDefault(); }}
@@ -403,9 +406,6 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
                 <HQAct className="btn sm"
                   onAction={() => void save(queue.filter(x => x !== id))}>✕</HQAct></span></div>; })}
           </div>}
-      {problem && <St><FailureAlert message={problem} code={problemCode}
-        league={native?.league} screen="War Room · Draft room" route="war/draft-room"
-        port={native?.port} /></St>}
       {native && <div className="tbar"><HQAct className="btn sm" onAction={() => setRoom(v => !v)}>
         {room ? 'Close the draft room' : 'Open the draft room to pick ▾'}</HQAct></div>}
     </Panel>

@@ -177,10 +177,11 @@ func workflowExemptFromFootballPin(command string) bool {
 		privateMflMovesOperation(command)
 }
 
-// workflowFootball is the evidence a workflow change is judged by. A draft pick names no evidence the
-// owner reviewed, so like the rookie-pick door it is judged by the league's own pinned football.
+// workflowFootball is the evidence a workflow change is judged by. A draft pick and the autodraft switch
+// name no evidence the owner reviewed, so like the rookie-pick door they are judged by the league's own
+// pinned football.
 func workflowFootball(raw RawWorkflow, pin LeaguePin) string {
-	if raw.Command == commissioner.DraftPick {
+	if raw.Command == commissioner.DraftPick || raw.Command == commissioner.DraftAutodraft {
 		return pin.Digest
 	}
 	return raw.Football

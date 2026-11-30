@@ -13,6 +13,9 @@ func TestWorkflowDraftPickUsesLeaguePinnedFootball(t *testing.T) {
 	if got := workflowFootball(RawWorkflow{Command: commissioner.DraftPick}, pin); got != "pinned" {
 		t.Fatalf("draft pick football = %q, want the league pin", got)
 	}
+	if got := workflowFootball(RawWorkflow{Command: commissioner.DraftAutodraft}, pin); got != "pinned" {
+		t.Fatalf("autodraft football = %q, want the league pin", got)
+	}
 	other := RawWorkflow{Command: commissioner.LineupSet, Football: "reviewed"}
 	if got := workflowFootball(other, pin); got != "reviewed" {
 		t.Fatalf("other change football = %q, want the evidence the caller reviewed", got)
