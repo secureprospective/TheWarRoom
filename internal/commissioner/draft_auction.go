@@ -141,7 +141,7 @@ func auctionActs(records []Record, key DraftKey, at time.Time) ([]rookiedraft.Au
 			}
 		case DraftRevert:
 			act.Kind, act.Since = rookiedraft.AuctionRestart, checkpointTime(records, d.Act.To)
-			act.Hold = pausedBefore(through, r, key)
+			act.Hold = r.Command.Args.DraftOutcome != nil && r.Command.Args.DraftOutcome.Held
 		default:
 			continue
 		}
@@ -150,32 +150,19 @@ func auctionActs(records []Record, key DraftKey, at time.Time) ([]rookiedraft.Au
 	return acts, sales
 }
 
-// pausedBefore is whether the commissioner had the auction paused when making this restore. The restore sets
-// that pause aside with everything after its point, yet the auction stays paused (Lab 11-30: an undo made
-// while paused started the clocks again).
-func pausedBefore(records []Record, restore Record, key DraftKey) bool {
-	var before []Record
-	for _, r := range records {
-		if r.Receipt.Entry == restore.Receipt.Entry {
-			break
-		}
-		before = append(before, r)
+// prepareAuctionRestore fixes, when a restore is recorded, whether the commissioner had the startup auction
+// paused: the restore sets that pause aside with everything after its point, yet the auction stays paused
+// (Lab 11-30: an undo made while paused started the clocks again). It is fixed in the record, not worked
+// out on replay, so restores recorded before this rule replay as they happened.
+func prepareAuctionRestore(raw *RawCommand, records []Record, now time.Time) {
+	d := raw.Args.Draft
+	if d == nil || !d.Startup {
+		return
 	}
-	active := Replay(before).Active
-	paused := false
-	for _, r := range before {
-		d := r.Command.Args.Draft
-		if r.Command.Command != DraftTimer || d == nil || d.Act == nil || d.key() != key || !active[r.Receipt.Entry] {
-			continue
-		}
-		switch d.Act.Timer {
-		case TimerPause:
-			paused = true
-		case TimerResume:
-			paused = false
-		}
+	r, ok, err := ReadAuction(records, d.key(), now)
+	if err == nil && ok && !r.Auction.Done && r.Auction.Paused {
+		raw.Args.DraftOutcome = &DraftOutcome{Held: true}
 	}
-	return paused
 }
 
 // timerAuctionAct is the auction's step for the commissioner's draft clock control: pause and resume stop

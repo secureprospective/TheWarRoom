@@ -27,6 +27,8 @@ func PrepareDraftAppend(raw *RawCommand, records []Record, now time.Time, facts 
 		return prepareClose(raw, records, now, facts, standings)
 	case DraftStartupOpen:
 		return prepareStartupOpen(raw, records, now)
+	case DraftRevert:
+		prepareAuctionRestore(raw, records, now)
 	}
 	return nil
 }

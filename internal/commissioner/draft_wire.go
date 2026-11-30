@@ -299,6 +299,8 @@ type DraftOutcome struct {
 	// from, in hexadecimal, and its rounds.
 	Seed   string `json:"seed,omitempty"`
 	Rounds int    `json:"rounds,omitempty"`
+	// Held is a restore made while the startup auction was paused: the auction stays paused after it.
+	Held bool `json:"held,omitempty"`
 }
 
 func trayCommand(command string) bool {
@@ -440,16 +442,32 @@ func (o *DraftOutcome) validate(command string) error {
 	if o == nil {
 		return nil
 	}
+	if command == DraftRevert {
+		return o.validateRestore()
+	}
 	if command == DraftStartupOpen {
 		return o.validateOpening()
 	}
-	if o.Seed != "" || o.Rounds != 0 {
+	if o.forOpenOrRestore() {
 		return fmt.Errorf("send only the details of this draft change")
 	}
 	switch {
 	case (command == DraftAssign || command == DraftInsert) && o.Terms != nil && o.Pool == nil && o.Issued == nil:
 		return o.validateContract()
 	case command == DraftArchive && o.Terms == nil && o.Franchise == "" && o.Slot == 0:
+		return nil
+	}
+	return fmt.Errorf("send only the details of this draft change")
+}
+
+// forOpenOrRestore is whether the outcome carries what only an opening (seed, rounds) or a restore (held)
+// records.
+func (o *DraftOutcome) forOpenOrRestore() bool { return o.Seed != "" || o.Rounds != 0 || o.Held }
+
+// validateRestore holds a restore to the one thing it records: that it held the auction's pause.
+func (o *DraftOutcome) validateRestore() error {
+	if o.Held && o.Terms == nil && o.Franchise == "" && o.Slot == 0 && o.Pool == nil && o.Issued == nil &&
+		o.Seed == "" && o.Rounds == 0 {
 		return nil
 	}
 	return fmt.Errorf("send only the details of this draft change")
@@ -464,7 +482,7 @@ func (o *DraftOutcome) validateContract() error {
 
 // validateOpening holds a startup draft's opening to the seed and rounds it fixed, and nothing else.
 func (o *DraftOutcome) validateOpening() error {
-	if o.Terms != nil || o.Franchise != "" || o.Slot != 0 || o.Pool != nil || o.Issued != nil {
+	if o.Terms != nil || o.Franchise != "" || o.Slot != 0 || o.Pool != nil || o.Issued != nil || o.Held {
 		return fmt.Errorf("send only the details of this draft change")
 	}
 	if _, err := startupSeed(o.Seed); err != nil || o.Rounds < 1 {
