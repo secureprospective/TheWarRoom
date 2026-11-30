@@ -23,6 +23,19 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-29 19:40 · lab · hot patch
+
+- **From → to:** v126 7f1f5a4de → v127 ff3eb9006 (session/draftboard-stats-1129)
+- **Why:** Christopher: the autodraft button flips back. draft.autodraft was refused "reread the pinned
+  football evidence" (same as picks before v119); now judged by the league pin. Queue failure notice moved
+  above the queue (it was below, out of sight). Refused workflows now log the command name (card 400s)
+- **Approved by:** Christopher ("go")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129`
+- **Took:** 19:40 → done 19:46 (6 min)
+- **Rollback needed:** no
+- **Next time:** any new owner change through /v1/native/workflow needs the league-pin rule; v126 was
+  shipped without a hosted-route test, so the refusal was found by Christopher
+
 ### 2026-11-29 18:49 · lab · hot patch
 
 - **From → to:** v125 8c9c1fe41 → v126 7f1f5a4de (session/draftboard-stats-1129)
