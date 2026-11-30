@@ -56,6 +56,13 @@ export type DraftStats = {
   ptsPerGame?: number;
 };
 
+// liveAuction is the auction the room shows: none once a finished auction has handed over to its picks
+// (auction then snake), so the room becomes the pick room with the bought players on their rosters.
+export function liveAuction(draft: { auction?: Auction; picks: readonly unknown[] }): Auction | undefined {
+  const a = draft.auction;
+  return a && !(a.phase === 'done' && draft.picks.length > 0) ? a : undefined;
+}
+
 export function oldestOwedPick(draft: Draft, franchise: string): Pick | undefined {
   if (!franchise || draft.closed || draft.onClock?.paused) return undefined;
   return draft.picks.find(p => p.owner === franchise && p.skipped && p.how === 'expired' && p.player === '');

@@ -118,14 +118,37 @@ func readStartupDraft(records []Record, key DraftKey, at time.Time) (draftBasis,
 		return basis, err
 	}
 	if words, wait := auctionHoldsPicks(records, key); wait {
-		if pureAuctionDone(records, key, at) {
+		finish, left, done := auctionFinished(records, key, at)
+		switch {
+		case !done:
+			basis.words, basis.started = words, false
+			return basis, nil
+		case left == 0:
 			basis.draft = rookiedraft.Draft{Exhausted: true}
 			return basis, nil
 		}
-		basis.words, basis.started = words, false
-		return basis, nil
+		if basis, err = picksAfterAuction(records, key, basis, finish, left); err != nil || basis.words != "" {
+			return basis, err
+		}
 	}
 	return replayStartupPicks(records, key, at, basis)
+}
+
+// picksAfterAuction is a hybrid startup draft's picks phase: the rounds the auction left, in the startup
+// draft's own order, on the clock from the moment the auction finished.
+func picksAfterAuction(records []Record, key DraftKey, basis draftBasis, finish time.Time,
+	left int) (draftBasis, error) {
+	franchises, err := draftFranchises(records, key)
+	if err != nil {
+		return basis, err
+	}
+	basis.rules.Draft.Rounds.Value = left
+	basis.start = finish
+	basis.order, err = rookiedraft.Order(basis.rules.Draft, franchises, rookiedraft.StartupPicks(franchises, left), nil)
+	if err != nil {
+		basis.words = draftWords(err)
+	}
+	return basis, nil
 }
 
 // startupBasis is the startup draft's rules, pool and order as it opened; ready is false with words when
@@ -390,16 +413,22 @@ func auctionHoldsPicks(records []Record, key DraftKey) (string, bool) {
 	return "The startup draft is an auction: players are bought in the auction room.", true
 }
 
-// pureAuctionDone reports a pure auction (no picks after it) that has finished: every team has its players,
-// none can afford another, or it was ended. Its draft then reads as used up, so it closes like a draft
-// after its last pick: by the app on its own, or by the commissioner.
-func pureAuctionDone(records []Record, key DraftKey, at time.Time) bool {
-	open, _ := startupOpened(records, key)
-	rules, err := RulesNow(records, open.Receipt.RecordedAt)
-	if err != nil || rules.Draft.StartupMethod.Value != leaguerules.AuctionMethod {
-		return false
-	}
+// auctionFinished reports a startup auction that is over (every team has its auction players, none can
+// afford another, or it was ended) with every sale a record, when it finished, and how many startup rounds
+// it left to picks. None left (a pure auction) reads as a used-up draft, so it closes like a draft after its
+// last pick: by the app on its own, or by the commissioner.
+func auctionFinished(records []Record, key DraftKey, at time.Time) (time.Time, int, bool) {
 	r, ok, err := ReadAuction(records, key, at)
-	// A clock that ran out sells in the replay before the sale is a record; closing waits for the record.
-	return err == nil && ok && r.Auction.Done && r.Recorded == len(r.Auction.Sales)
+	// A clock that ran out sells in the replay before the sale is a record; the next phase waits for it.
+	if err != nil || !ok || !r.Auction.Done || r.Recorded != len(r.Auction.Sales) {
+		return time.Time{}, 0, false
+	}
+	open, _ := startupOpened(records, key)
+	finish := open.Receipt.RecordedAt
+	for _, rec := range RecordsThrough(records, at) {
+		if rec.Command.Command == DraftSale && ofDraft(rec, key) {
+			finish = rec.Receipt.RecordedAt
+		}
+	}
+	return finish, max(r.Setup.Spots-r.Setup.Quota, 0), true
 }

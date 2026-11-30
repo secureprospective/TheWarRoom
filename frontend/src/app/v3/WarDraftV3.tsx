@@ -14,7 +14,7 @@ import { readWarRoomDraft, saveWarRoomDraftQueue, sendWarRoomAuction, setWarRoom
   from '../shell/warroomDraftReads';
 import { AuctionBlock, auctionSaleRows, auctionStatus, type AuctionSend } from './AuctionBlock';
 import { dollars } from '../draftroom/auction';
-import { oldestOwedPick, type Draft, type Player } from '../draftroom/draft';
+import { liveAuction, oldestOwedPick, type Draft, type Player } from '../draftroom/draft';
 import { HoldToFire } from '../commissioner/HoldToFire';
 import { newKey } from '../commissioner/forms';
 import { parseReceipt, refusalText } from '../commissioner/proxy';
@@ -187,7 +187,8 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
   const draft = reading.reading?.draft;
   // During a live auction the room also looks again every few seconds, so every bid shows even when the live
   // stream is down: a phone on a weak signal, or a commissioner whose authenticator code has lapsed.
-  const auctionOpen = draft?.auction?.phase === 'bidding' || draft?.auction?.phase === 'nominating';
+  const auction = draft ? liveAuction(draft) : undefined;
+  const auctionOpen = auction?.phase === 'bidding' || auction?.phase === 'nominating';
   useEffect(() => (auctionOpen ? poll(() => live.reread(), AUCTION_LOOK_MS) : undefined),
     [auctionOpen, live]);
   const owner = native?.owner !== false;
@@ -336,7 +337,7 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     setStaged(undefined);
     return 'Nominated.';
   };
-  const lane = draft?.auction ? <AuctionBlock auction={draft.auction} mine={actor} owner={owner} name={name}
+  const lane = auction ? <AuctionBlock auction={auction} mine={actor} owner={owner} name={name}
     playerName={id => playerOf(draft, id)?.name ?? id} staged={stage?.id} send={auctionSend} /> : bar;
   return <div className="wbody scr scr-war" style={{ display: 'flex', flexDirection: 'column' }}>{strip}{lane}
     <div className="lay" ref={lay} style={{ flex: 1, minHeight: 0,
@@ -347,22 +348,24 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
         ▸</HQAct></div>
       <div className="pb"><St>{clock ? `${clock.round}.${clock.slot}` : ''}</St></div></section>
     : <Panel title="Draft clock and board" badge={badge}
-      foot={draft?.auction ? view === 'mine' ? 'your buys, newest first' : 'newest sale first'
+      foot={auction ? view === 'mine' ? 'your buys, newest first' : 'newest sale first'
         : view === 'mine' ? 'your picks in draft order' : draft?.words || 'newest pick first'}
       tag={<HQAct className="btn sm" onAction={() => setCollapsed(true)}
         title="Collapse the draft clock and board">◂</HQAct>}>
-      <div className="fbar">{([['all', draft?.auction ? 'All sales' : 'All picks'],
-        ['mine', draft?.auction ? 'My buys' : 'My picks']] as const).map(([v, t]) =>
+      <div className="fbar">{([['all', auction ? 'All sales' : 'All picks'],
+        ['mine', auction ? 'My buys' : 'My picks']] as const).map(([v, t]) =>
         <HQAct key={v} className="chip" active={view === v} onAction={() => setView(v)}>{t}</HQAct>)}</div>
       {!draft ? <St>{reading.error ? `The draft could not be read. ${reading.error}`
         : 'Reading the draft…'}</St>
-        : draft.auction ? <><St>{auctionStatus(draft.auction)}</St>
+        : auction ? <><St>{auctionStatus(auction)}</St>
           {(() => {
-            const rows = auctionSaleRows(draft.auction, view === 'mine' ? actor : null, name,
+            const rows = auctionSaleRows(auction, view === 'mine' ? actor : null, name,
               id => playerOf(draft, id)?.name ?? id);
             return rows.length ? rows : view === 'mine' ? <St>You have bought no player yet.</St> : null;
           })()}</>
-        : <>{clock ? <div className="row" style={{ gridTemplateColumns: 'auto minmax(0,1fr) auto' }}>
+        : <>{draft.auction && !auction ? <St>{`Auction done: ${draft.auction.sales.length} players sold. ${
+          draft.exhausted ? 'The snake rounds are done.' : 'Snake rounds begin.'}`}</St> : null}
+          {clock ? <div className="row" style={{ gridTemplateColumns: 'auto minmax(0,1fr) auto' }}>
           <span className="tag o">ON THE CLOCK</span>
           <span className="ell">{pickNo(clock.round, clock.slot)} {name(
             clock.owner)}</span>
@@ -386,8 +389,8 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     </Panel>}
     <Splitter onDrag={drag(0)} label="Resize the draft clock and the player board" />
     <Panel title="Player board" badge={badge}
-      foot={draft ? `${rows.length} shown · ${draft.available.length} available · ${draft.auction
-        ? `${draft.auction.sales.length} sold` : `${made?.length ?? 0} taken`}${
+      foot={draft ? `${rows.length} shown · ${draft.available.length} available · ${auction
+        ? `${auction.sales.length} sold` : `${made?.length ?? 0} taken`}${
         !draft.values ? ' · engine values are not ready on this server' : ''}`
         : ''}
       tag={<span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap',
@@ -409,13 +412,13 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
       tag={owner && draft && !draft.closed ? <HQAct className={`chip autod${autoOn ? ' on' : ''}`}
         active={autoOn}
         disabled={autoBusy} onAction={() => void switchAuto()}
-        title={draft.auction ? autoOn
+        title={auction ? autoOn
           ? 'Autodraft is on: the computer nominates from this queue and bids for you'
           : 'Turn autodraft on to have the computer nominate from this queue and bid for you'
           : autoOn ? 'Autodraft is on: your pick is made from this queue as soon as you are on the clock'
           : 'Turn autodraft on to have your pick made from this queue as soon as you are on the clock'}>
         {autoOn ? '● Autodraft on' : 'Autodraft off'}</HQAct> : undefined}
-      foot={saving ? 'Saving your queue…' : draft?.auction ? autoOn
+      foot={saving ? 'Saving your queue…' : auction ? autoOn
         ? 'autodraft on: the computer nominates from the top of this queue and bids for you'
         : 'when your nomination clock runs out, the top of this queue is nominated for you'
         : autoOn

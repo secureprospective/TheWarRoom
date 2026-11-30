@@ -23,6 +23,29 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-30 11:22–12:10 · lab · hot patches v138–v140 (auction build, day run)
+
+- **From → to:** v137 c2752d5e7 → v138 2ec240175 → v139 741d565aa → v140 b20dbbfd2
+- **Why:** v138 review fixes to ADR 0009 (a backdated cut or reserve on the commissioner's own team keeps
+  the code; commissioner readings keep it by default) and an owner's own lineup read. v139 wakes the
+  worker at each auction clock (sales had waited up to a minute for the routine check). v140 closes a
+  finished pure auction like a draft after its last pick, and tells a commissioner whose code lapsed to
+  sign in with a fresh one instead of the general refusal
+- **Approved by:** Christopher, 11-30 ("Yes, patch freely"; "keep pushing")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129` each (background, run-watch)
+- **Took:** about 5 minutes each
+- **Checks after:** v139 status OK after the usual "Football reference backups" restart line cleared.
+  Claude-OS (tomlab, Auction Test): sales land 2–5 seconds after the bid clock reaches 0 (Malik Willis,
+  Anthony Richardson, Tremaine Edmunds), the next player is on the block within seconds; 57 minutes after
+  sign-in the draft room still works, while Control Room jobs and a rule-change preview are refused
+  without a fresh code (server log: privileged authentication). v140: the Control Room jobs list now says
+  "Your commissioner access needs a fresh authenticator code. Sign out, then sign in again with a new code."
+- **What broke:** the Lab container fell to 1.2 GB free: 43 spent install uploads in `/root/labrel-*`
+  (3.5 GB). Removed all but the newest 3 (4.7 GB free after v140); the hot-patch script now keeps the 3
+  newest by version number (BusyBox `ls -t` order follows the archive dates, not the upload)
+- **Rollback needed:** no
+- **Next time:** nothing new
+
 ### 2026-11-30 09:29–10:53 · lab · hot patches v134–v137 (auction build, overnight run)
 
 - **From → to:** v133 ac5ea4a17 → v134 3e4a1cfcc → v135 9f16fdfc5 → v136 5faa399cb → v137 c2752d5e7

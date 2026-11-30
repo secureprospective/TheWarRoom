@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { oldestOwedPick, parseDraft, type Draft } from './draft';
+import { liveAuction, oldestOwedPick, parseDraft, type Draft } from './draft';
 
 // A league with commissioner draft corrections sends them on the draft read. HQ reads the draft in its one
 // refresh, so refusing them left every owner's lineup read-only.
@@ -29,4 +29,16 @@ it('finds only the acting franchise’s oldest pick while it remains eligible', 
   expect(oldestOwedPick(draft, '')).toBeUndefined();
   expect(oldestOwedPick({ ...draft, onClock: { paused: true } } as Draft, 'mine')).toBeUndefined();
   expect(oldestOwedPick({ ...draft, closed: {} } as Draft, 'mine')).toBeUndefined();
+});
+
+// Auction then snake: once the auction is done and the picks begin, the room is the pick room; a pure
+// auction that is done stays the auction room, with its sales.
+it('shows the auction until a finished auction hands over to picks', () => {
+  const auction = (phase: 'bidding' | 'done') => ({ phase, nominator: '', teams: [], sales: [], quota: 1,
+    minimumRaise: 1, minimumSalary: 1, bidSeconds: 30 }) as unknown as NonNullable<Draft['auction']>;
+  const slot = { round: 1, slot: 1, owner: 'a' } as unknown as Draft['picks'][number];
+  expect(liveAuction({ auction: auction('bidding'), picks: [] })?.phase).toBe('bidding');
+  expect(liveAuction({ auction: auction('done'), picks: [] })?.phase).toBe('done');
+  expect(liveAuction({ auction: auction('done'), picks: [slot] })).toBeUndefined();
+  expect(liveAuction({ picks: [slot] })).toBeUndefined();
 });

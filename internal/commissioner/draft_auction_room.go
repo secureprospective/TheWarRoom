@@ -122,18 +122,24 @@ func (d *NativeDraft) addAuction(basis draftBasis, records, through []Record, at
 	if err != nil || !auctioned {
 		return false, err
 	}
-	d.Auction, d.Draft.Picks = auction, []rookiedraft.Result{}
-	if err := d.addRoom(basis, through, facts); err != nil {
-		return true, err
-	}
-	taken := auctionTaken(auction)
-	d.Available = withoutPlayers(d.Available, taken)
+	d.Auction = auction
 	// The block and the sales name players no longer on the board: carry their names with the reading.
 	if d.Players == nil {
 		d.Players = map[string]DraftPlayer{}
 	}
+	taken := auctionTaken(auction)
 	for _, id := range taken {
 		d.Players[id] = playerNamed(id, facts)
 	}
+	// After a hybrid's auction the room is the picks phase: the bought players are on their rosters, so the
+	// board the picks read already leaves them out.
+	if auction.Phase == "done" && len(basis.draft.Picks) > 0 {
+		return false, nil
+	}
+	d.Draft.Picks = []rookiedraft.Result{}
+	if err := d.addRoom(basis, through, facts); err != nil {
+		return true, err
+	}
+	d.Available = withoutPlayers(d.Available, taken)
 	return true, nil
 }

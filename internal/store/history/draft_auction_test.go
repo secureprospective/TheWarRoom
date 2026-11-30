@@ -201,53 +201,113 @@ func TestStartupAuctionComputerTeamsNominateAndBid(t *testing.T) {
 // A pure auction that has sold every team its players is finished: the app closes it like a draft after its
 // last pick, and not a moment before.
 func TestPureAuctionClosesWhenEveryTeamHasItsPlayers(t *testing.T) {
-	facts := testFacts(13)
 	f := newAutoPickFixture(t, "native.auction-close", commissioner.PresetDefault32, 2, 2, "",
-		[]string{"franchise.02", "franchise.01"}, facts)
+		[]string{"franchise.02", "franchise.01"}, testFacts(13))
 	f.setRule("draft.startupMethod", `"auction"`)
 	f.openStartup()
+	a := f.runComputerAuction(func() {
+		if f.draftClosed() {
+			t.Fatal("the auction closed before every sale was recorded")
+		}
+	})
+	if len(a.Auction.Sales) != 4 {
+		t.Fatalf("the auction did not sell every team its 2 players: %d sales", len(a.Auction.Sales))
+	}
+	if !f.draftClosed() {
+		t.Fatal("a finished pure auction was not closed")
+	}
+}
+
+// Auction then picks: the picks wait for the auction, then run the rounds it left in the startup order, on
+// the clock from when it finished, from the players nobody bought; the draft closes after the last pick.
+func TestHybridAuctionThenPicks(t *testing.T) {
+	f := newAutoPickFixture(t, "native.auction-hybrid", commissioner.PresetDefault32, 2, 3, "",
+		[]string{"franchise.02", "franchise.01"}, testFacts(13))
+	f.setRule("draft.startupMethod", `"auction_then_picks"`)
+	f.setRule("draft.auctionPlayers", "1")
+	f.openStartup()
+	ranking := fixedDraftRanking{order: []string{"1001", "1002", "1004", "1003", "1005", "1006"}}
+	picks := func() int {
+		t.Helper()
+		if err := f.s.ProcessDueAutoPicks(t.Context(), f.league, f.c.now, f.facts, ranking); err != nil {
+			t.Fatalf("auto picks: %v", err)
+		}
+		return len(f.draftReading("franchise.01").Draft.Picks)
+	}
+	a := f.runComputerAuction(func() {
+		if n := picks(); n != 0 || f.draftClosed() {
+			t.Fatalf("the picks began during the auction: %d", n)
+		}
+	})
+	if len(a.Auction.Sales) != 2 {
+		t.Fatalf("the auction did not sell each team its 1 player: %d sales", len(a.Auction.Sales))
+	}
+	sold := map[string]bool{}
+	for _, s := range a.Auction.Sales {
+		sold[s.Player] = true
+	}
+	if f.draftClosed() {
+		t.Fatal("the draft closed before its picks")
+	}
+	picks()
+	d := f.draftReading("franchise.01")
+	if len(d.Draft.Picks) != 4 {
+		t.Fatalf("want the 2 rounds the auction left for 2 teams, got %d picks: %+v", len(d.Draft.Picks), d.Draft.Picks)
+	}
+	for _, p := range d.Draft.Picks {
+		if sold[p.Player] || p.Player == "" {
+			t.Fatalf("pick %+v took a player bought at auction or none", p)
+		}
+	}
+	if d.Draft.Picks[0].Owner != "franchise.02" {
+		t.Fatalf("picks are not in the startup order: %+v", d.Draft.Picks[0])
+	}
+	if !f.draftClosed() {
+		t.Fatal("the draft did not close after its last pick")
+	}
+}
+
+// runComputerAuction runs an auction of computer teams to its end through the worker, calling between after
+// every pass before the end, and returns the finished auction.
+func (f *autoPickFixture) runComputerAuction(between func()) commissioner.AuctionReading {
+	f.t.Helper()
 	key := commissioner.DraftKey{Season: 2026, Startup: true}
 	ranking := fixedDraftRanking{order: []string{"1001", "1002", "1004", "1003", "1005", "1006"}}
-	closed := func() bool {
-		t.Helper()
-		if err := f.s.CloseFinishedDrafts(t.Context(), f.league, facts); err != nil {
-			t.Fatalf("CloseFinishedDrafts: %v", err)
-		}
-		recs, err := f.s.nativeRecords(t.Context(), f.league)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return slices.ContainsFunc(recs, func(r commissioner.Record) bool {
-			return r.Command.Command == commissioner.DraftArchive
-		})
-	}
-	var a commissioner.AuctionReading
 	for range 40 {
-		if closed() {
-			t.Fatalf("the auction closed before it finished: %d sales", len(a.Auction.Sales))
+		between()
+		if err := f.s.ProcessDueAuction(f.t.Context(), f.league, f.facts, ranking); err != nil {
+			f.t.Fatalf("auction worker: %v", err)
 		}
-		if err := f.s.ProcessDueAuction(t.Context(), f.league, facts, ranking); err != nil {
-			t.Fatalf("auction worker: %v", err)
-		}
-		recs, err := f.s.nativeRecords(t.Context(), f.league)
+		recs, err := f.s.nativeRecords(f.t.Context(), f.league)
 		if err != nil {
-			t.Fatal(err)
+			f.t.Fatal(err)
 		}
-		if a, _, err = commissioner.ReadAuction(recs, key, f.c.now); err != nil {
-			t.Fatal(err)
+		a, _, err := commissioner.ReadAuction(recs, key, f.c.now)
+		if err != nil {
+			f.t.Fatal(err)
 		}
-		if a.Auction.Done {
-			break
+		if a.Auction.Done && a.Recorded == len(a.Auction.Sales) {
+			return a
 		}
 		f.c.now = f.c.now.Add(31 * time.Second)
 	}
-	if !a.Auction.Done || len(a.Auction.Sales) != 4 {
-		t.Fatalf("the auction did not finish with every team's 2 players: done %v, %d sales",
-			a.Auction.Done, len(a.Auction.Sales))
+	f.t.Fatal("the auction did not finish in 40 passes")
+	return commissioner.AuctionReading{}
+}
+
+// draftClosed closes every finished draft as the worker does and reports whether the startup draft closed.
+func (f *autoPickFixture) draftClosed() bool {
+	f.t.Helper()
+	if err := f.s.CloseFinishedDrafts(f.t.Context(), f.league, f.facts); err != nil {
+		f.t.Fatalf("CloseFinishedDrafts: %v", err)
 	}
-	if !closed() {
-		t.Fatal("a finished pure auction was not closed")
+	recs, err := f.s.nativeRecords(f.t.Context(), f.league)
+	if err != nil {
+		f.t.Fatal(err)
 	}
+	return slices.ContainsFunc(recs, func(r commissioner.Record) bool {
+		return r.Command.Command == commissioner.DraftArchive
+	})
 }
 
 // try sends one command and returns its refusal.
