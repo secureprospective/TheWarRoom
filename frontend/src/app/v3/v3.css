@@ -990,3 +990,21 @@ table.perm{width:100%;table-layout:auto}table.perm td,table.perm th{padding:4px 
 .chip.autod.on[aria-pressed=true],.scr-war .ph .chip.autod.on[aria-pressed=true]{background-color:var(--amber)!important;
   background-image:none!important;border-color:var(--amber)!important;color:#111!important}
 .dstrip .autot{font:700 10px var(--mono);letter-spacing:.1em;padding:2px 5px;border:1px solid var(--ink3);color:var(--ink2)}
+
+/* The commissioner change tray (SideTray) inside the v3 shell: a right-hand panel over a shade. */
+#app .tray-shade{position:fixed;inset:0;z-index:60;display:flex;justify-content:flex-end;background:rgb(0 0 0 / 55%)}
+#app .side-tray{position:relative;width:min(100%,560px);height:100%;overflow-y:auto;box-sizing:border-box;background:var(--canvas);color:var(--ink);border-left:3px solid var(--black);box-shadow:-3px 0 0 var(--edge);padding:22px 22px 28px;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px}
+#app .side-tray::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:var(--hazard)}
+#app .tray-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:6px;border-bottom:1px solid var(--rule);padding-bottom:12px}
+#app .tray-heading h3{margin:0;font:700 15px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+#app .tray-heading button{border:2px solid var(--edge);padding:6px 11px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;background:var(--tile);color:var(--ink)}
+#app .side-tray .league-form{display:flex;flex-direction:column;gap:12px}
+#app .side-tray .league-form>*{margin:0}
+#app .side-tray label{display:flex;flex-direction:column;gap:6px;font:600 11px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--ink2)}
+#app .side-tray label input,#app .side-tray label select,#app .side-tray label textarea{font:14px var(--sans,inherit);text-transform:none;letter-spacing:0;color:var(--ink);width:100%;box-sizing:border-box}
+#app .side-tray textarea{min-height:70px;resize:vertical}
+#app .side-tray p{overflow-wrap:anywhere;color:var(--ink2);font-size:13px;line-height:1.45}
+#app .side-tray h4,#app .side-tray h5{margin:6px 0 0;font:700 12px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+#app .side-tray button{align-self:flex-start;border:2px solid var(--edge);padding:8px 14px;font:600 12px var(--mono);letter-spacing:.06em;text-transform:uppercase;background:var(--raised);color:var(--ink);cursor:pointer}
+#app .side-tray button:disabled{opacity:.45;cursor:not-allowed}
+#app .side-tray :focus-visible{outline:2px solid var(--edge-hi);outline-offset:2px}
