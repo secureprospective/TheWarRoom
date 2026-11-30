@@ -9,7 +9,10 @@ import { FailureAlert } from '../data/FailureAlert';
 import { errorCodeFor } from '../data/errorCodes';
 import { HQAct } from '../shell/HQAct';
 import { useWarRoomRead, type WarRoomContext } from '../shell/warroomReads';
-import { readWarRoomDraft, saveWarRoomDraftQueue, setWarRoomAutodraft } from '../shell/warroomDraftReads';
+import { readWarRoomDraft, saveWarRoomDraftQueue, sendWarRoomAuction, setWarRoomAutodraft }
+  from '../shell/warroomDraftReads';
+import { AuctionBlock, type AuctionSend } from './AuctionBlock';
+import { dollars } from '../draftroom/auction';
 import { oldestOwedPick, type Draft, type Player } from '../draftroom/draft';
 import { HoldToFire } from '../commissioner/HoldToFire';
 import { newKey } from '../commissioner/forms';
@@ -315,7 +318,18 @@ export function WarDraftV3({ context, badge }: { context: WarRoomContext; badge:
     league={native.league} mine={context.mine} port={native.port} rank={rankOf(cardP.id)}
     slot={owner ? slotNow : ''} picking={picking} close={closeCard} stage={setStaged}
     draft={id => { setCardId(undefined); void draftNow(id); }} /> : null;
-  return <div className="wbody scr scr-war" style={{ display: 'flex', flexDirection: 'column' }}>{strip}{bar}
+  const auctionSend: AuctionSend = async (step, player, amount) => {
+    if (!native || !draft) throw new Error('The draft is not loaded yet.');
+    try { await sendWarRoomAuction(native, draft, step, actor, player, amount); }
+    catch (cause) { throw new Error(refusalText(cause)); }
+    finally { live.reread(); }
+    if (step === 'draft.bid') return `Bid ${dollars(amount)} sent.`;
+    setStaged(undefined);
+    return 'Nominated.';
+  };
+  const lane = draft?.auction ? <AuctionBlock auction={draft.auction} mine={actor} owner={owner} name={name}
+    playerName={id => playerOf(draft, id)?.name ?? id} staged={stage?.id} send={auctionSend} /> : bar;
+  return <div className="wbody scr scr-war" style={{ display: 'flex', flexDirection: 'column' }}>{strip}{lane}
     <div className="lay" ref={lay} style={{ flex: 1, minHeight: 0,
     gridTemplateColumns: `${collapsed ? '44px' : col(0)} 6px ${col(1)} 6px ${col(2)}`, columnGap: 0,
     gridTemplateRows: room ? 'minmax(0,1fr) minmax(0,1.2fr)' : 'minmax(0,1fr)' }}>

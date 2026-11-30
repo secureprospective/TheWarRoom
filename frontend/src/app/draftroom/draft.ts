@@ -1,4 +1,5 @@
 import { array, choice, integer, object, text, timestamp } from '../data/parseValues';
+import { parseAuction, type Auction } from './auction';
 
 // The rookie draft as Go reads it (TargetNativeDraft). Go orders the rounds, replays every pick and the
 // clock, and words every refusal; this only parses what it sent and writes it for a GM.
@@ -40,6 +41,8 @@ export type Draft = {
   stats?: Record<string, DraftStats>;
   // autodraft lists the franchises whose owners turned autodraft on for this draft.
   autodraft?: string[];
+  // auction is the live startup auction, when the startup draft is one.
+  auction?: Auction;
 };
 export type DraftValue = { season: number; dynasty: number; scouting: number; games: number };
 export type DraftDepth = { pos: string; rank: number };
@@ -164,7 +167,8 @@ function ranksOf(value: unknown): { season: string[]; dynasty: string[] } {
 export function parseDraft(value: unknown): Draft {
   const r = object(value, 'Rookie draft', ['league', 'season', 'startup', 'side', 'revision', 'rules',
     'owners', 'order', 'words', 'draft', 'nextOwnedPick', 'closed', 'players', 'available', 'checkpoints',
-    'corrections', 'ranks', 'values', 'depth', 'statsSeason', 'stats', 'autodraft']);
+    'corrections', 'ranks', 'values', 'depth', 'statsSeason', 'stats', 'autodraft',
+    'auction']);
   const d = object(r.draft, 'Draft', ['start', 'started', 'exhausted', 'picks', 'onClock']);
   const players = object(r.players, 'Players', Object.keys(Object(r.players) as object));
   return {
@@ -200,6 +204,7 @@ export function parseDraft(value: unknown): Draft {
     ...(r.stats === undefined || r.stats === null ? {} : { stats: statsOf(r.stats) }),
     ...(r.autodraft === undefined || r.autodraft === null ? {}
       : { autodraft: array(r.autodraft, 'Autodraft', (v, p) => text(v, p)) }),
+    ...(r.auction === undefined || r.auction === null ? {} : { auction: parseAuction(r.auction) }),
     checkpoints: array(r.checkpoints, 'Checkpoints', (v, p) => {
       const c = object(v, p, ['entry', 'words', 'at']);
       return { entry: text(c.entry, p), words: text(c.words, p), at: timestamp(c.at, p) };

@@ -56,3 +56,21 @@ export async function setWarRoomAutodraft(native: WarRoomNative, draft: Draft, f
     expected: draft.revision, request: newKey(), effective: 'now', visibility: 'league',
     reason: on ? 'Autodraft on' : 'Autodraft off' } });
 }
+
+/** Puts a player up for auction (nominate, with the opening bid) or bids on the player up, for the owner's
+ * franchise. Amount is in cents; the server refuses any bid the auction rules forbid, in plain words. */
+export async function sendWarRoomAuction(native: WarRoomNative, draft: Draft,
+  step: 'draft.nominate' | 'draft.bid', franchise: string, player: string, amount: number): Promise<void> {
+  const port = native.port ?? hostedWorkflow;
+  const args = { draft: { season: draft.season, startup: true, ...(draft.side ? { side: draft.side } : {}),
+    act: { franchise, player, amount } } };
+  const send = { expected: draft.revision, request: newKey(), effective: 'now',
+    visibility: 'league' } as const;
+  if (step === 'draft.nominate') {
+    await port({ command: 'draft.nominate', mode: 'execute', arguments: {
+      league: native.league, command: 'draft.nominate', args, ...send, reason: 'Auction nomination' } });
+    return;
+  }
+  await port({ command: 'draft.bid', mode: 'execute', arguments: {
+    league: native.league, command: 'draft.bid', args, ...send, reason: 'Auction bid' } });
+}

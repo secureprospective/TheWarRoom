@@ -1008,3 +1008,20 @@ table.perm{width:100%;table-layout:auto}table.perm td,table.perm th{padding:4px 
 #app .side-tray button{align-self:flex-start;border:2px solid var(--edge);padding:8px 14px;font:600 12px var(--mono);letter-spacing:.06em;text-transform:uppercase;background:var(--raised);color:var(--ink);cursor:pointer}
 #app .side-tray button:disabled{opacity:.45;cursor:not-allowed}
 #app .side-tray :focus-visible{outline:2px solid var(--edge-hi);outline-offset:2px}
+
+/* Live auction block in the draft room (2026-11-30, docs/specs/auction-draft.md). */
+.auction{margin:6px 6px 0;padding:10px 14px;border:2px solid var(--black);display:flex;flex-direction:column;gap:8px;
+  background:linear-gradient(90deg,hsla(38,92%,58%,.14),var(--tile) 70%)}
+.auction .ahead{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.auction .ahead b{font:700 13px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.auction .amoney{font:12px var(--mono);color:var(--ink2)}
+.auction .alot{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+.auction .anm{font:700 20px var(--sans,inherit);min-width:0;max-width:28ch}
+.auction .ahigh{font:700 22px var(--mono);font-variant-numeric:tabular-nums}
+.auction .ahigh span{font:12px var(--mono);color:var(--ink2);margin-left:6px}
+.auction .abids{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.auction .abids input{width:13ch}
+.auction .said{font:12px var(--mono);color:var(--ink2)}
+.auction .said.bad{color:var(--amber,hsl(38,92%,58%))}
+.auction .asold{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 16px;font:11px var(--mono);color:var(--ink2)}
+.auction .mute{font:12px var(--mono);color:var(--ink3)}
