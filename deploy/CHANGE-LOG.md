@@ -23,6 +23,21 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-29 20:51 · lab · hot patch
+
+- **From → to:** v128 8b56f93f3 → v129 049ee2965 (session/draftboard-stats-1129)
+- **Why:** (1) T1858: leagues created mid-week (rehtest-*) failed every lineup read at the week's first
+  kickoff ("roster history before the starting observation"), blocking automatic and owner lineups.
+  (2) Handoff 9.1: right after a restart the backup pause now says "a couple of minutes", not "your
+  commissioner needs to check backup settings"
+- **Approved by:** Christopher ("go")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129`
+- **Took:** 20:51 → done 20:56 (5 min)
+- **Checks after:** status all OK (sign-in backup 02:56 UTC, history, clock synchronised); no new
+  "starting observation" lines. Live proof waits for the next lineup window (Monday night kickoff)
+- **What broke:** nothing. Note: Lab disk 2.4 GB free of 8.4 GB
+- **Rollback needed:** no
+
 ### 2026-11-29 19:55 · lab · hot patch
 
 - **From → to:** v127 ff3eb9006 → v128 8b56f93f3 (session/draftboard-stats-1129)
