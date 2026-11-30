@@ -48,7 +48,17 @@ export function wordsFor(action: TrayAction, draft: Draft) {
     const verb = action.kind === 'pause' ? 'Pause' : 'Resume';
     return { title: `${verb} the auction`, confirm: `${verb} the auction`, close: `Close ${action.kind}` };
   }
+  // In an auction a restore undoes the sales after the chosen one: the players go back on the board.
+  if (action.kind === 'restore' && liveAuction(draft))
+    return { title: 'Undo sales', confirm: 'Undo the sales after this point', close: 'Close undo sales' };
   return trayWords[action.kind];
+}
+
+// firstInputs starts an auction's undo at the point before its latest sale, the usual undo; the commissioner
+// may choose an earlier one.
+export function firstInputs(action: TrayAction, draft: Draft): Inputs {
+  if (action.kind !== 'restore' || !liveAuction(draft)) return noInputs;
+  return { ...noInputs, checkpoint: draft.checkpoints[1]?.entry ?? '' };
 }
 
 export type Inputs = { player: string; franchise: string; minutes: string; checkpoint: string };

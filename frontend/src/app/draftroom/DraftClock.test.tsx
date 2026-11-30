@@ -39,10 +39,16 @@ it('offers the commissioner pause and resume during an auction', async () => {
   const base = parseDraft({ league: 'native.test', season: 2026, revision: 2, rules: [], owners: [],
     order: [], words: '', nextOwnedPick: null, closed: null, players: {}, available: [], checkpoints: [],
     draft: { start: '2026-05-01T00:00:00Z', started: false, exhausted: false, picks: [], onClock: null } });
-  const auction = (phase: string) => ({ ...base, auction: { phase } }) as unknown as typeof base;
+  const auction = (phase: string, sales: unknown[] = []) =>
+    ({ ...base, auction: { phase, sales } }) as unknown as typeof base;
   await act(async () => root!.render(<DraftClock draft={auction('bidding')} may now={0} />));
   expect(host.textContent).toContain('Pause the auction');
   expect(host.textContent).not.toContain('Skip this pick');
+  expect(host.textContent).not.toContain('Undo the last sale');
+  const sold = { ...auction('bidding', [{}]),
+    checkpoints: [{ entry: 'sale' }, { entry: 'open' }] } as typeof base;
+  await act(async () => root!.render(<DraftClock draft={sold} may now={0} />));
+  expect(host.textContent).toContain('Undo the last sale');
   await act(async () => root!.render(<DraftClock draft={auction('paused')} may now={0} />));
   expect(host.textContent).toContain('Resume the auction');
   await act(async () => root!.render(<DraftClock draft={auction('bidding')} may={false} now={0} />));

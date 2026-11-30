@@ -64,9 +64,11 @@ export function DraftClock({ draft, now, may }: { draft: Draft; now: number; may
         </div>
       )}
       {may && auctionPhase && auctionPhase !== 'done' && draft.closed === null && (
-        <div className="draft-launchers" role="group" aria-label="Pause or resume the auction">
+        <div className="draft-launchers" role="group" aria-label="Work the auction">
           <DraftLauncher action={{ kind: auctionPhase === 'paused' ? 'resume' : 'pause' }}
             text={auctionPhase === 'paused' ? 'Resume the auction' : 'Pause the auction'} />
+          {(draft.auction?.sales.length ?? 0) > 0 && draft.checkpoints.length > 1 &&
+            <DraftLauncher action={{ kind: 'restore' }} text="Undo the last sale" />}
         </div>
       )}
     </section>

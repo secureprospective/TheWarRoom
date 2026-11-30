@@ -6,7 +6,7 @@ import SideTray from '../commissioner/SideTray';
 import { useChangePreview } from '../commissioner/useChangePreview';
 import type { Draft } from './draft';
 import { checkpointWords, franchiseName, pickWords, playerLine } from './draftWords';
-import { changeOf, missing, noInputs, trayValue, wordsFor, type Inputs, type TrayAction }
+import { changeOf, firstInputs, missing, trayValue, wordsFor, type Inputs, type TrayAction }
   from './trayAction';
 
 function Choose<K extends keyof Inputs>({ label, field, inputs, set, options }: {
@@ -35,7 +35,7 @@ function PickLine({ draft, action }: { draft: Draft; action: TrayAction }) {
 // DraftForm is the body of every live-draft change: Go's preview of exactly what would be sent, the inputs
 // the change needs, and the shared confirm. Go decides who may act and how firmly to confirm.
 export function DraftForm({ action, draft }: { action: TrayAction; draft: Draft }) {
-  const [inputs, setInputs] = useState<Inputs>(noInputs);
+  const [inputs, setInputs] = useState<Inputs>(() => firstInputs(action, draft));
   const [reason, setReason] = useState('');
   const words = wordsFor(action, draft);
   const change = changeOf(action, draft, inputs, reason);
