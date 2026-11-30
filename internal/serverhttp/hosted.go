@@ -665,6 +665,11 @@ func commissionerPower(access commissioner.Access, policy governance.State, prin
 	if access.Mode == "read" {
 		return commissionerReading(access.Operation)
 	}
+	// A change dated other than now (a backdated cut or reserve) is checked under the commissioner's role
+	// later in the write, so it is a commissioner power even on their own team.
+	if e := access.Raw.Effective; e != "" && e != "now" {
+		return true
+	}
 	var franchise string
 	switch {
 	case privateOwnerPersonalOperation(access.Operation):
@@ -678,17 +683,19 @@ func commissionerPower(access commissioner.Access, policy governance.State, prin
 	return franchise == "" || !ok || f.Seat != principal
 }
 
-// commissionerReading names the readings that show a commissioner or co-commissioner more than an owner, or
-// refuse owners: they keep the authenticator proof (inventory 2026-11-30, ADR 0009). stats.queue.read is
-// kept until its "statistics.manage" label is settled.
+// commissionerReading names the readings that keep the authenticator proof (inventory 2026-11-30, ADR 0009):
+// every commish.* reading except the few that read the same for everyone, and the other readings that show
+// a commissioner more than an owner. stats.queue.read is kept until its "statistics.manage" label is
+// settled. A new commish.* reading keeps the proof until it is listed here as the same for everyone.
 func commissionerReading(operation string) bool {
 	switch operation {
-	case "commish.ledger.read", "commish.ledger.filtered.read", "commish.people.read", "commish.digests.read",
-		"lineup.read", "franchise.moves.history.read", "commish.jobs.read", "commish.schedule.read",
-		"commish.market.read", "commish.feedback.read", "stats.queue.read":
+	case "commish.rules.read", "commish.rules.preset.read", "commish.corrections.read", "commish.notices.read",
+		"commish.controls.read", "commish.leagues.read", "commish.actor.read":
+		return false
+	case "lineup.read", "franchise.moves.history.read", "stats.queue.read":
 		return true
 	}
-	return false
+	return strings.HasPrefix(operation, "commish.")
 }
 
 type unknownRoleTarget struct{}

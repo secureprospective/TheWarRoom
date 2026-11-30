@@ -1,8 +1,8 @@
 package commissioner
 
 // OwnerActionFranchise is the franchise an own-team command acts for: the commands any seated owner runs on
-// their own team (lineup, draft pick, auction nomination and bid, autodraft, waiver and bid market moves,
-// contract decisions, trades), or "" for every other command. Admission uses it to tell an owner acting for
+// their own team (lineup, direction, draft pick, auction nomination and bid, autodraft, waiver and bid
+// market moves, contract decisions, trades), or "" for every other command. Admission uses it to tell an owner acting for
 // their own team from a commissioner using commissioner powers (ADR 0009); the command's own authorization
 // still decides whether the owner may act.
 func OwnerActionFranchise(raw RawCommand) string {
@@ -11,6 +11,9 @@ func OwnerActionFranchise(raw RawCommand) string {
 	}
 	if f := ownerDraftFranchise(raw); f != "" {
 		return f
+	}
+	if raw.Command == FranchiseDirection && raw.Args.People != nil {
+		return raw.Args.People.Franchise
 	}
 	if raw.Command == LineupSet {
 		if change, err := DecodeLineupChange(raw.Args, raw.Command); err == nil {

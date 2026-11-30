@@ -49,6 +49,10 @@ refused without their commissioner or co-commissioner role:
   keep it are listed in `commissionerReading` (from a code inventory of every hosted read); the own-team
   commands come from `commissioner.OwnerActionFranchise`. Test:
   `internal/serverhttp/commissioner_power_internal_test.go`.
+- Review 11-30 (second model, told to assume it wrong) found a hole, fixed the same day: a backdated cut or
+  reserve on the commissioner's own team is upgraded to commissioner authority later in the write, so any
+  change dated other than "now" keeps the proof. Also from the review: commish.* readings keep the proof by
+  default unless listed as the same for everyone, and setting your own team's direction is an owner action.
 - **Left:** the live-update stream (`/v1/native/invalidations`) is still opened through the commissioner
   ledger reading, so a commissioner's stream stops when the code lapses. Until it gets an owner-view path,
   the draft room re-reads itself every 5 seconds during an open auction (`AUCTION_LOOK_MS`), so bids still

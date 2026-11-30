@@ -61,6 +61,14 @@ func TestAuthenticatorProofOnlyForCommissionerPowers(t *testing.T) {
 		{"rule change", owner, commissioner.Access{Mode: "execute", Operation: commissioner.RulesSet,
 			Raw: commissioner.RawCommand{Command: commissioner.RulesSet}}, true},
 		{"commissioner with no team reads", solo, read("draft.read"), true},
+		{"backdated cut on own team", owner, commissioner.Access{Mode: "execute", Operation: commissioner.RosterCut,
+			Raw: commissioner.RawCommand{Command: commissioner.RosterCut, Effective: "2026-01-01T00:00:00Z",
+				Args: commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Franchise: "f1", Player: "1001"}}}}, true},
+		{"cut on own team now", owner, commissioner.Access{Mode: "execute", Operation: commissioner.RosterCut,
+			Raw: commissioner.RawCommand{Command: commissioner.RosterCut, Effective: "now",
+				Args: commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Franchise: "f1", Player: "1001"}}}}, false},
+		{"rules read the same for everyone", owner, read("commish.rules.read"), false},
+		{"a new commissioner reading keeps the proof", owner, read("commish.someday.read"), true},
 	} {
 		if got := commissionerPower(tc.access, tc.policy, "boss"); got != tc.proof {
 			t.Errorf("%s: proof needed = %v, want %v", tc.name, got, tc.proof)
