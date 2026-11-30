@@ -275,11 +275,12 @@ func auctionLabel(command string, d *RawDraftArgs) string {
 	amount := domain.Money(d.Act.Amount).String()
 	switch command {
 	case DraftNominate:
-		return fmt.Sprintf("%s put %s up for auction at %s", d.Act.Franchise, d.Act.Player, amount)
+		return fmt.Sprintf("%s put player %s up for auction at %s", d.Act.Franchise, d.Act.Player, amount)
 	case DraftBid:
-		return fmt.Sprintf("%s bid %s for %s", d.Act.Franchise, amount, d.Act.Player)
+		return fmt.Sprintf("%s bid %s for player %s", d.Act.Franchise, amount, d.Act.Player)
 	}
-	return fmt.Sprintf("Sold: %s to %s for %s", d.Act.Player, d.Act.Franchise, amount)
+	// "player <id>" is swapped for the name where the reader knows it (namedLabel).
+	return fmt.Sprintf("Sold: player %s to %s for %s", d.Act.Player, d.Act.Franchise, amount)
 }
 
 // AuctionEpoch ends the app's request keys for an auction's steps: empty until the commissioner restores the

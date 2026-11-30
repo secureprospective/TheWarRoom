@@ -189,7 +189,7 @@ func blank(s string) bool { return strings.TrimSpace(s) == "" || strings.TrimSpa
 
 func draftLabel(r Record) string {
 	d := r.Command.Args.Draft
-	if liveDraftEntry(r.Command.Command) && r.Command.Command != DraftPick {
+	if liveDraftEntry(r.Command.Command) && r.Command.Command != DraftPick && !auctionCommand(r.Command.Command) {
 		return trayLabel(r)
 	}
 	switch r.Command.Command {
@@ -427,6 +427,8 @@ func timerLabel(d *RawDraftArgs) string {
 		return fmt.Sprintf("Paused the %s clock", d.noun())
 	case TimerResume:
 		return fmt.Sprintf("Resumed the %s clock", d.noun())
+	case TimerEnd:
+		return fmt.Sprintf("Ended the auction in the %s early", d.noun())
 	}
 	return fmt.Sprintf("Set the %s clock to %s", d.noun(), (time.Duration(d.Act.Seconds) * time.Second))
 }
