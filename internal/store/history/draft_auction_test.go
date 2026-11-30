@@ -90,6 +90,11 @@ func TestStartupAuctionSellsThroughTheLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.c.now = f.c.now.Add(time.Second)
+	next := read().Auction.Nominator
+	if err := f.try(owner[next], commissioner.DraftNominate, auctionArgs(next, "1001", minimum)); err == nil {
+		t.Fatal("a sold player was nominated again")
+	}
 	for _, p := range assets.Snapshot.Players {
 		if p.ID == "1001" {
 			if p.Franchise != other || p.Salary != 2*minimum {

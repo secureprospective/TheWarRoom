@@ -8,6 +8,7 @@ import (
 	"github.com/secureprospective/TheWarRoom/internal/domain"
 	"github.com/secureprospective/TheWarRoom/internal/engine/rookiedraft"
 	"github.com/secureprospective/TheWarRoom/internal/governance"
+	"github.com/secureprospective/TheWarRoom/internal/playerid"
 )
 
 // The live startup auction (docs/specs/auction-draft.md). Owners nominate and bid as league records; the
@@ -169,6 +170,9 @@ func checkAuctionAppend(raw RawCommand, records []Record, at time.Time) error {
 	kind := rookiedraft.Bid
 	if raw.Command == DraftNominate {
 		kind = rookiedraft.Nominate
+		if err := nominable(records, key, d.Act.Player, at); err != nil {
+			return err
+		}
 	}
 	acts, _ := auctionActs(records, key, at)
 	open, _ := startupOpened(records, key)
@@ -245,3 +249,20 @@ func startupYears(records []Record, at time.Time) int {
 
 // StartupDraftKeys are the league's startup drafts, one per side, for the worker to visit.
 func StartupDraftKeys(records []Record) []DraftKey { return startupKeys(records) }
+
+// nominable refuses a player who is not a valid player id or already belongs to a team on this side.
+func nominable(records []Record, key DraftKey, player string, at time.Time) error {
+	if id, err := playerid.New(player); err != nil || id.String() != player {
+		return errors.New("choose a player from this draft's pool")
+	}
+	assets, err := NativeAssetsReading(records[0].Command.League, RecordsThrough(records, at))
+	if err != nil || !assets.Seeded {
+		return err
+	}
+	for _, p := range assets.Snapshot.Players {
+		if p.ID == player && assets.Snapshot.SideOf(p.Franchise) == key.Side {
+			return errors.New("this player already belongs to a team")
+		}
+	}
+	return nil
+}
