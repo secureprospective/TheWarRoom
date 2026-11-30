@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/secureprospective/TheWarRoom/internal/accounts"
 	catalog "github.com/secureprospective/TheWarRoom/internal/commandcatalog"
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
 	"github.com/secureprospective/TheWarRoom/internal/leagueservice"
@@ -55,7 +56,7 @@ func (h Hosted) workflow(w http.ResponseWriter, r *http.Request, service *league
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			workflowRefusal(w, r, err)
 		} else {
-			http.Error(w, "league access refused; sign in and check your seat", http.StatusForbidden)
+			http.Error(w, locationRefusal(err), http.StatusForbidden)
 		}
 		return
 	}
@@ -227,4 +228,17 @@ func missingFootball(digest string) string {
 	return "This league's football data (version " + digest + ") is not on this server right now, " +
 		"so changes wait until it is back. Rosters, contracts and the ledger can still be viewed; " +
 		"changes open again by themselves once the football data returns."
+}
+
+// lapsedAuthenticator is what a commissioner reads when their authenticator proof has run out: the
+// browser app takes a fresh code only at sign-in, so say exactly that instead of a general refusal.
+const lapsedAuthenticator = "Your commissioner access needs a fresh authenticator code. " +
+	"Sign out, then sign in again with a new code."
+
+// locationRefusal words a refused league reading for the person signed in.
+func locationRefusal(err error) string {
+	if errors.Is(err, accounts.ErrTOTPRequired) {
+		return lapsedAuthenticator
+	}
+	return "league access refused; sign in and check your seat"
 }

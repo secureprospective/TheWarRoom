@@ -82,8 +82,10 @@ function createRoom<R extends HostedLeagueReading>(
     retainErrorWhilePending: true,
     read: (_league: string, _franchise: string, week: number, _at: string) => readBundle(week),
     accept: reading => ({ reading, stale: false }),
-    failure: () => {
+    failure: cause => {
       query.set({ stale: true, message: '' });
+      const said = cause instanceof Error ? cause.message : '';
+      if (said.includes('fresh authenticator code')) return said;
       return 'Could not refresh your league. Saved readings are read-only. ' +
         'Check your connection, seat and authenticator, then refresh.';
     },

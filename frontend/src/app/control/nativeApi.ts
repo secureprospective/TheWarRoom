@@ -277,8 +277,10 @@ async function sendHostedWorkflow(request: NativeRequest, football: string): Pro
     const serverCode = responseErrorCode(response);
     const fallback = 'The league could not accept this action. '
       + 'Refresh before retrying; check your connection, seat and authenticator.';
-    if (request.mode === 'execute' && [400, 409, 429].includes(response.status)
-      && response.headers.get('Content-Type') === 'text/plain; charset=utf-8') {
+    // A 403 is said in plain words for any mode (e.g. a commissioner's authenticator code ran out).
+    const worded = response.status === 403
+      || (request.mode === 'execute' && [400, 409, 429].includes(response.status));
+    if (worded && response.headers.get('Content-Type') === 'text/plain; charset=utf-8') {
       const message = (await response.text()).trim();
       if (message.length > 0 && message.length <= 4096) {
         throw createFailureError(message, serverCode);
