@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { parseAuction, leastBid, type Auction } from '../draftroom/auction';
-import { AuctionBlock, quickBids } from './AuctionBlock';
+import { AuctionBlock, BID_STEPS, bidProblem, quickBids, typedCents } from './AuctionBlock';
 
 const wire = {
   phase: 'bidding', nominator: 'f2', nominateBy: '2026-12-01T19:01:00Z',
@@ -35,5 +35,33 @@ describe('auction reading and block', () => {
     expect(html).toContain('Bid $3,010,000');
     expect(html).toContain('SOLD: P1002 to Team One for $500,000');
     expect(html).toContain('most you can bid $4,000,000');
+  });
+  it('reads typed amounts and says what is wrong in plain words', () => {
+    expect(typedCents('$3,050,000')).toBe(305000000);
+    expect(typedCents('3050000.5')).toBe(305000050);
+    expect(typedCents('abc')).toBeNaN();
+    expect(typedCents('')).toBeNaN();
+    expect(bidProblem(300000000, 301000000, 400000000)).toBe('The least you can bid is $3,010,000.');
+    expect(bidProblem(500000000, 301000000, 400000000)).toBe('The most you can bid is $4,000,000.');
+    expect(bidProblem(NaN, 1, 2)).toBe('Type an amount in dollars.');
+    expect(bidProblem(350000000, 301000000, 400000000)).toBe('');
+  });
+  it('shows the raise steps, Max and the amount box on the bid pad', () => {
+    const html = renderToStaticMarkup(createElement(AuctionBlock, { auction: parseAuction(wire), mine: 'f1',
+      owner: true, name: () => 'T', playerName: id => `P${id}`, send: async () => '' }));
+    for (const s of BID_STEPS) expect(html).toContain(`+$${(s / 100).toLocaleString('en-US')}`);
+    expect(html).toContain('Max');
+    expect(html).toContain('aria-label="Your bid in dollars"');
+  });
+  it('tells a team that cannot afford the next bid, and the high bidder that they hold it', () => {
+    const poor = { ...wire, teams: wire.teams.map(t => ({ ...t, maxBid: 100000000 })) };
+    const html = renderToStaticMarkup(createElement(AuctionBlock, { auction: parseAuction(poor), mine: 'f1',
+      owner: true, name: () => 'T', playerName: id => `P${id}`, send: async () => '' }));
+    expect(html).toContain('You cannot afford the next bid');
+    expect(html).not.toContain('+$10,000');
+    const held = renderToStaticMarkup(createElement(AuctionBlock, { auction: parseAuction(wire), mine: 'f2',
+      owner: true, name: () => 'T', playerName: id => `P${id}`, send: async () => '' }));
+    expect(held).toContain('You hold the high bid.');
+    expect(held).not.toContain('Max');
   });
 });

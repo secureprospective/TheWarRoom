@@ -23,6 +23,20 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-30 08:42 · lab · hot patch
+
+- **From → to:** v131 3dedf97ea → v132 97e4be80f (session/draftboard-stats-1129)
+- **Why:** first auction build: auction engine, draft.nominate / draft.bid commands, the app records the
+  sale when the bid clock runs out (due worker), sold player on the roster at the winning bid, auction
+  block in the draft room
+- **Approved by:** Christopher, overnight run 11-30 07:15 ("Yes, patch freely")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/draftboard-stats-1129` (background, run-watch)
+- **Took:** 08:42 → done 08:47 (5 min)
+- **Checks after:** status all OK; Claude-OS auction click-through is logged with v133
+- **What broke:** nothing
+- **Rollback needed:** no
+- **Next time:** nothing new
+
 ### 2026-11-30 07:32 · lab · hot patch
 
 - **From → to:** v130 12ffb7acd → v131 3dedf97ea (session/draftboard-stats-1129)

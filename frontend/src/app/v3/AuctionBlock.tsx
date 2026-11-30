@@ -4,7 +4,7 @@ import { HQAct } from '../shell/HQAct';
 import { useNow } from '../draftroom/useDraftReading';
 
 // The live auction in the draft room (docs/specs/auction-draft.md): whose turn to nominate, the player on
-// the block with the high bid and a clock that restarts on every bid, quick bid buttons, and every team's
+// the block with the high bid and a clock that restarts on every bid, the bid pad, and every team's
 // money. It replaces the pick bar for an auction; the board, queue and scouting card stay as they are.
 
 export type AuctionStep = 'draft.nominate' | 'draft.bid';
@@ -14,6 +14,9 @@ type Props = {
   auction: Auction; mine: string; owner: boolean; name: (franchise: string) => string;
   playerName: (id: string) => string; staged?: string; send: AuctionSend;
 };
+
+/** The raises on the bid pad, in cents: each adds to the amount being built. */
+export const BID_STEPS = [1000000, 5000000, 10000000, 50000000, 100000000];
 
 function secondsLeft(deadline: string | null, now: number): number {
   return deadline ? Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000)) : 0;
@@ -25,22 +28,76 @@ export function quickBids(a: Auction, most: number): number[] {
   return [least, least + 10000000, least + 50000000].filter(v => v <= most);
 }
 
+/** Cents from what the owner typed ("$3,050,000", "3050000"); NaN when it is not an amount. */
+export function typedCents(typed: string): number {
+  const clean = typed.replace(/[$,\s]/g, '');
+  return clean === '' || !/^\d+(\.\d{0,2})?$/.test(clean) ? NaN : Math.round(Number(clean) * 100);
+}
+
+/** What is wrong with an amount, in plain words, or '' when it can be sent. */
+export function bidProblem(cents: number, least: number, most: number): string {
+  if (!Number.isFinite(cents)) return 'Type an amount in dollars.';
+  if (cents < least) return `The least you can bid is ${dollars(least)}.`;
+  if (cents > most) return `The most you can bid is ${dollars(most)}.`;
+  return '';
+}
+
+type PadProps = {
+  least: number; most: number; base: number; verb: string; busy: boolean; inputLabel: string;
+  quick: number[]; fire: (cents: number) => void;
+};
+
+// The bid pad: one-tap buttons for common bids, raise steps that build an amount, a typed amount, Max,
+// and one send button. Enter in the amount box sends it (a form, so no key handler).
+function BidPad({ least, most, base, verb, busy, inputLabel, quick, fire }: PadProps) {
+  const [typed, setTyped] = useState('');
+  const cents = typedCents(typed);
+  const problem = typed ? bidProblem(cents, least, most) : '';
+  const build = (step: number) => {
+    const from = Number.isFinite(cents) ? cents : base;
+    setTyped(String(Math.round(Math.min(from + step, Math.max(most, least)) / 100)));
+  };
+  const send = () => { if (!busy && !problem && Number.isFinite(cents)) { fire(cents); setTyped(''); } };
+  if (most < least) return <div className="abids"><span className="mute">You cannot afford the next bid
+    ({dollars(least)}; the most you can bid is {dollars(most)}).</span></div>;
+  return <div className="apad">
+    <div className="abids">
+      {quick.map((v, i) => <HQAct key={v} className={`btn${i === 0 ? ' go' : ''}`} disabled={busy}
+        label={`${verb} ${dollars(v)}`} onAction={() => fire(v)}>{verb} {dollars(v)}</HQAct>)}
+    </div>
+    <div className="abids">
+      {BID_STEPS.map(s => <HQAct key={s} className="btn sm" disabled={busy}
+        label={`Add ${dollars(s)} to your amount`} onAction={() => build(s)}>+{dollars(s)}</HQAct>)}
+      <HQAct className="btn sm" disabled={busy}
+        label={`Set your amount to the most you can bid, ${dollars(most)}`}
+        onAction={() => setTyped(String(Math.round(most / 100)))}>Max</HQAct>
+    </div>
+    <form className="abids" onSubmit={e => { e.preventDefault(); send(); }}>
+      <input aria-label={inputLabel} inputMode="numeric" placeholder={dollars(least)} value={typed}
+        aria-invalid={!!problem} onChange={e => setTyped(e.target.value)} />
+      <HQAct className="btn solid" disabled={busy || !typed || !!problem} submit
+        label={`${verb} the amount typed`}>
+        {verb}{Number.isFinite(cents) && !problem ? ` ${dollars(cents)}` : ''}</HQAct>
+      {typed && <HQAct className="btn sm" disabled={busy} label="Clear your amount"
+        onAction={() => setTyped('')}>Clear</HQAct>}
+      {problem && <span className="said bad">{problem}</span>}
+    </form>
+  </div>;
+}
+
 export function AuctionBlock({ auction: a, mine, owner, name, playerName, staged, send }: Props) {
   const now = useNow(a.phase === 'bidding' || a.phase === 'nominating');
   const me = a.teams.find(t => t.franchise === mine);
   const most = owner && me ? me.maxBid : 0;
-  const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ bad: boolean; text: string }>();
-  const go = async (step: 'draft.nominate' | 'draft.bid', player: string, amount: number) => {
+  const go = async (step: AuctionStep, player: string, amount: number) => {
     if (busy) return;
     setBusy(true); setSaid(undefined);
-    try { setSaid({ bad: false, text: await send(step, player, amount) }); setTyped(''); }
+    try { setSaid({ bad: false, text: await send(step, player, amount) }); }
     catch (cause) { setSaid({ bad: true, text: cause instanceof Error ? cause.message : String(cause) }); }
     finally { setBusy(false); }
   };
-  const typedCents = Math.round(Number(typed.replace(/[$,\s]/g, '')) * 100);
-  const typedOk = Number.isFinite(typedCents) && typedCents >= leastBid(a) && typedCents <= most;
   const myNomination = a.phase === 'nominating' && a.nominator === mine && owner;
   const block = a.block;
   const holding = !!block && block.holder === mine;
@@ -62,28 +119,17 @@ export function AuctionBlock({ auction: a, mine, owner, name, playerName, staged
       <div className="anm ell">{playerName(block.player)}</div>
       <div className="ahigh">{dollars(block.high)}
         {' '}<span>{holding ? 'your bid' : name(block.holder)}</span></div>
-      {owner && !holding && a.phase === 'bidding' && <div className="abids">
-        {quickBids(a, most).map(v => <HQAct key={v} className="btn" disabled={busy}
-          label={`Bid ${dollars(v)} for ${playerName(block.player)}`}
-          onAction={() => go('draft.bid', block.player, v)}>Bid {dollars(v)}</HQAct>)}
-        <input aria-label="Your bid in dollars" inputMode="numeric" placeholder={dollars(leastBid(a))}
-          value={typed} onChange={e => setTyped(e.target.value)} />
-        <HQAct className="btn" disabled={busy || !typedOk} label="Bid the amount typed"
-          onAction={() => go('draft.bid', block.player, typedCents)}>Bid</HQAct>
-        {most < leastBid(a) && <span className="mute">You cannot afford the next bid.</span>}
-      </div>}
+      {owner && holding && a.phase === 'bidding' && <span className="mute">You hold the high bid.</span>}
+      {owner && !holding && a.phase === 'bidding' && <BidPad least={leastBid(a)} most={most} base={block.high}
+        verb="Bid" busy={busy} inputLabel="Your bid in dollars" quick={quickBids(a, most)}
+        fire={v => void go('draft.bid', block.player, v)} />}
     </div> : myNomination ? <div className="alot">
       {staged ? <>
         <div className="anm ell">{playerName(staged)}</div>
-        <div className="abids">
-          <input aria-label="Opening bid in dollars" inputMode="numeric"
-            placeholder={dollars(a.minimumSalary)}
-            value={typed} onChange={e => setTyped(e.target.value)} />
-          <HQAct className="btn" disabled={busy}
-            label={`Nominate ${playerName(staged)}`}
-            onAction={() => go('draft.nominate', staged,
-              typed && typedOk ? typedCents : a.minimumSalary)}>Nominate</HQAct>
-        </div></> : <div className="mute">Stage a player from the board or your queue to nominate him.</div>}
+        <BidPad least={a.minimumSalary} most={most} base={a.minimumSalary} verb="Nominate at" busy={busy}
+          inputLabel="Opening bid in dollars" quick={[a.minimumSalary].filter(v => v <= most)}
+          fire={v => void go('draft.nominate', staged, v)} />
+      </> : <div className="mute">Stage a player from the board or your queue to nominate him.</div>}
     </div> : null}
     {said && <div className={`said${said.bad ? ' bad' : ''}`} role="status">{said.text}</div>}
     {last.length > 0 && <ol className="asold" aria-label="Recent sales">

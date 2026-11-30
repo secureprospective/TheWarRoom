@@ -1021,6 +1021,8 @@ table.perm{width:100%;table-layout:auto}table.perm td,table.perm th{padding:4px 
 .auction .ahigh span{font:12px var(--mono);color:var(--ink2);margin-left:6px}
 .auction .abids{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .auction .abids input{width:13ch}
+.auction .apad{display:flex;flex-direction:column;gap:6px}
+.auction .abids input[aria-invalid=true]{border-color:var(--amber,hsl(38,92%,58%))}
 .auction .said{font:12px var(--mono);color:var(--ink2)}
 .auction .said.bad{color:var(--amber,hsl(38,92%,58%))}
 .auction .asold{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 16px;font:11px var(--mono);color:var(--ink2)}
