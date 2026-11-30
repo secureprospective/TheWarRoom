@@ -27,6 +27,20 @@ on-block), c41d8e993 nominate refuses rostered players, 81b32893c+next UI: front
 leastBid, dollars), shell/warroomDraftReads.ts sendWarRoomAuction, v3/AuctionBlock.tsx (+test, styles .auction in
 v3.css) replaces the stage bar in WarDraftV3 when draft.auction; staged player = nominee; uses draftroom useNow
 (setInterval is banned by performance.test). ALL PUSHED. NOT YET ON LAB.
+UPDATE 15:00 CT (after compact 5): "stuck snake" was the SCREEN: a copy of the Lab league
+(~/scratch/auction-1130/hyb, opened with history.LeagueSchemaVersion) showed 1.32 + 2.1 picked 14:03:06. Room
+re-reads every 5 s while a pick clock runs (draftMoving in draftroom/draft.ts) = v146 e74798806. v147 f2cce8f0d:
+commissioner proxy preview/execute go over hostedWorkflow (proxy.ts hostedChange). v148 0f8c332af+8bcd234a9: undo
+sales = draft.revert to a sale (auction steps are liveDraftEntry; auctionActs honours Active, DraftRevert ->
+engine AuctionRestart settled to Since; checkpoints list sales not bids; request keys + AuctionEpoch); room
+"Undo the last sale". v149 7b27f8526: draft.timer "end" (TimerEnd -> EndAuction; picks start from the end;
+refused once done). f6760640c (Control Room side panels show refusal) pushed, rides next patch. CHANGE-LOG has
+v144-v147. Stream for a lapsed-code commissioner still Left (ADR 0009); polling covers the room.
+NEXT: Claude-OS checks on v149: (1) Hybrid Test 3.31 pick -> 3.32 computer pick shows without reopening, draft
+closes; (2) fresh sign-in, Auction Test: Undo the last sale (tray preview + confirm, sales -1); (3) rebuild Hybrid
+Test (make-hybrid-league.sh), End the auction mid-way -> snake begins; (4) v150 patch, CHANGE-LOG v148-v150,
+REPORT Needs Christopher, tidy-check, stop the test browser + 9333 tunnel at close.
+
 UPDATE 14:10 CT (compact 5): Lab v145 = 4dc819077 installed, status OK. PROVEN: tomlab drafted Drake London
 at 1.31 (hold-to-draft, no fresh code = ADR 0009 works for owner picks). OPEN BUG (top of NEXT): Hybrid Test
 snake STUCK at 1.32 Franchise 21 (computer, no seat) since 14:03 CT, though the worker is alive (Auction Test
