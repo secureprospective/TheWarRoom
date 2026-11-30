@@ -91,3 +91,23 @@ func TestComputerLimitFollowsMoneyLeftAndNeed(t *testing.T) {
 		t.Fatalf("a team that does not need the position: %v, one that does: %v", depth, fresh)
 	}
 }
+
+// Prices fall as the best players go: after a sale at his price, the best player left is worth less than
+// the one just sold (by more than 2%, so a flat price cannot pass).
+func TestFairPriceFallsAsTheBestPlayersSell(t *testing.T) {
+	// A big auction, as on draft day: three teams buy 40 players each from $100,000,000 of room.
+	s := auctionSetup()
+	s.Quota, s.Spots, s.MinimumSalary, s.MinimumRaise = 40, 40, million/10, domain.Money(10000)
+	s.Room = map[string]domain.Money{"A": 100 * million, "B": 100 * million, "C": 100 * million}
+	first := s.FairPrice(Auction{}, 0)
+	a, err := ReplayAuction(s, t0(), sec(100), []AuctionAct{nom(5, "A", "p1", first)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.Sales) != 1 {
+		t.Fatalf("set-up: %+v", a.Sales)
+	}
+	if next := s.FairPrice(a, 0); next >= first-first/50 {
+		t.Fatalf("the best player left after a sale is priced %v, the first sold at %v", next, first)
+	}
+}

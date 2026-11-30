@@ -15,17 +15,20 @@ import (
 const valueCurve = 30
 
 // FairPrice is what the player ranked rank among those left (0 = best) is worth at this point of the
-// auction, rounded down to the minimum raise and never below the minimum salary.
+// auction, rounded down to the minimum raise and never below the minimum salary. Players already sold keep
+// their places on the curve: the best player left after five sales is priced as the sixth best of the
+// auction, so prices fall as the best players go.
 func (s AuctionSetup) FairPrice(a Auction, rank int) domain.Money {
 	left, money, _ := s.stillToSpend(a)
 	if left <= 0 || rank < 0 || rank >= left {
 		return s.MinimumSalary
 	}
+	sold := len(a.Sales)
 	total := 0.0
 	for j := range left {
-		total += 1 / float64(j+valueCurve)
+		total += 1 / float64(sold+j+valueCurve)
 	}
-	return s.onStep(float64(money) / float64(rank+valueCurve) / total)
+	return s.onStep(float64(money) / float64(sold+rank+valueCurve) / total)
 }
 
 // stillToSpend is how many players the teams still buying must buy, the money they have for them (cap room
