@@ -310,7 +310,7 @@ func enableTrading(t *testing.T, h *refreshHarness) {
 		{"cap.enforcement", `"hard"`},
 		{"cap.quantum", `100000`},
 		{"calendar.timezone", `"UTC"`},
-		{"calendar.tradeDeadline", `"2026-12-01T00:00:00Z"`},
+		{"calendar.tradeDeadline", `"2099-12-01T00:00:00Z"`}, // far ahead: these tests run on the real clock
 	} {
 		h.exec(t, commissioner.RawCommand{
 			Command: commissioner.RulesSet, Request: "rule-" + rule[0],
