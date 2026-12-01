@@ -121,8 +121,10 @@ type SleeperMiss struct {
 
 // SleeperAccuracyReport summarizes projections for players with actual scores.
 type SleeperAccuracyReport struct {
-	Players      int
-	NoActual     int
+	Players  int
+	NoActual int
+	// NoActualWhy counts the scorer's own words for each player with no actual points (status: words).
+	NoActualWhy  map[string]int
 	MeanAbsError float64
 	Bias         float64
 	Misses       []SleeperMiss
@@ -139,27 +141,29 @@ func (s *Store) SleeperAccuracy(ctx context.Context, league string, season, week
 		return SleeperAccuracyReport{}, err
 	}
 	src := s.nativeSources(league, season)
-	return sleeperAccuracy(projected, func(player string) (*leaguerules.Decimal, error) {
+	return sleeperAccuracy(projected, func(player string) (*leaguerules.Decimal, string, error) {
 		score, err := src.PlayerScore(ctx, records, player, week)
 		if err != nil {
-			return nil, fmt.Errorf("sleeper accuracy score: %w", err)
+			return nil, "", fmt.Errorf("sleeper accuracy score: %w", err)
 		}
-		return score.Points, nil
+		return score.Points, strings.TrimSpace(score.Status + ": " + score.Words), nil
 	})
 }
 
-// sleeperAccuracy compares each projection with actual(player); a nil actual means the player did not play.
+// sleeperAccuracy compares each projection with actual(player); a nil actual (the player did not play, or the
+// league cannot score that week) is counted under the scorer's words for why.
 func sleeperAccuracy(projected map[string]leaguerules.Decimal,
-	actual func(string) (*leaguerules.Decimal, error)) (SleeperAccuracyReport, error) {
-	report := SleeperAccuracyReport{}
+	actual func(string) (*leaguerules.Decimal, string, error)) (SleeperAccuracyReport, error) {
+	report := SleeperAccuracyReport{NoActualWhy: map[string]int{}}
 	var absTotal, biasTotal float64
 	for player, points := range projected {
-		got, err := actual(player)
+		got, why, err := actual(player)
 		if err != nil {
 			return SleeperAccuracyReport{}, err
 		}
 		if got == nil {
 			report.NoActual++
+			report.NoActualWhy[why]++
 			continue
 		}
 		p, a := float64(points)/10000, float64(*got)/10000

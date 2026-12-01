@@ -117,12 +117,20 @@ func TestSleeperAccuracyMeanMissAndBias(t *testing.T) {
 	pts := func(v int64) *leaguerules.Decimal { d := leaguerules.Decimal(v * 10000); return &d }
 	actual := map[string]*leaguerules.Decimal{"p1": pts(10), "p2": pts(9)}
 	got, err := sleeperAccuracy(map[string]leaguerules.Decimal{"p1": *pts(12), "p2": *pts(5), "p3": *pts(7)},
-		func(player string) (*leaguerules.Decimal, error) { return actual[player], nil })
+		func(player string) (*leaguerules.Decimal, string, error) {
+			if actual[player] == nil {
+				return nil, "Not played: no game this week", nil
+			}
+			return actual[player], "", nil
+		})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Players != 2 || got.NoActual != 1 || got.MeanAbsError != 3 || got.Bias != -1 {
 		t.Fatalf("report = %+v, want players 2, no actual 1, mean miss 3, bias -1", got)
+	}
+	if got.NoActualWhy["Not played: no game this week"] != 1 {
+		t.Fatalf("why = %+v, want the scorer's words for p3", got.NoActualWhy)
 	}
 	if len(got.Misses) != 2 || got.Misses[0].Player != "p2" {
 		t.Fatalf("misses = %+v, want p2 (miss 4) first", got.Misses)

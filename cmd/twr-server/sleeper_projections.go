@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/secureprospective/TheWarRoom/internal/app/now"
@@ -62,6 +63,16 @@ func printSleeperAccuracy(output io.Writer, report history.SleeperAccuracyReport
 	_, err := fmt.Fprintf(output, "Players: %d\nNo actual: %d\nMean miss: %.2f\nBias: %.2f\n", report.Players, report.NoActual, report.MeanAbsError, report.Bias)
 	if err != nil {
 		return fmt.Errorf("write sleeper accuracy report: %w", err)
+	}
+	whys := make([]string, 0, len(report.NoActualWhy))
+	for why := range report.NoActualWhy {
+		whys = append(whys, why)
+	}
+	sort.Slice(whys, func(i, j int) bool { return report.NoActualWhy[whys[i]] > report.NoActualWhy[whys[j]] })
+	for _, why := range whys {
+		if _, err := fmt.Fprintf(output, "No actual, %d players: %s\n", report.NoActualWhy[why], why); err != nil {
+			return fmt.Errorf("write sleeper accuracy reason: %w", err)
+		}
 	}
 	for _, miss := range report.Misses {
 		if _, err := fmt.Fprintf(output, "%s: projected %.2f actual %.2f\n", miss.Player, miss.Projected, miss.Actual); err != nil {
