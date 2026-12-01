@@ -36,7 +36,7 @@ Join page asks optional Team name + Short name; claim seats owner then records c
 issuer; bad name refused before account (400); name failure after seat -> owner stays seated, response.note.
 Tests: serverhttp TestJoinClaimNamesTheTeam, accounts TestJoinClaimTeamName; serverhttp full pkg ok.
 IN FLIGHT: bg join click-through (~/scratch/auction-1130/join.sh -> join.log, shots join-form/join-done).
-First two tries hit the after-restart sign-in pause (empty team grid, AFC/NFC tabs).
+THIRD try (21:45) also: empty team grid, "start: not found", no claim. Do not assume the pause: check twr-status, then the /v1/auth/join/franchises reply in the browser (fetch hook) before rerunning.
 NEXT: (1) read join.log; if pause still on, rerun join.sh; expect done "You now own Gotham Rogues." and list
 shows Gotham. (2) ROTATE the Hybrid join link after (tidy-check printed it from process args): run
 ~/scratch/auction-1130/mint-hybrid-link.sh; fix join.sh to pass the link via a file, not argv. (3) check the
