@@ -11,6 +11,8 @@ import ControlRoomV3 from './ControlRoomV3';
 import { CtrlLeagueV3 } from './CtrlLeagueV3';
 import { CtrlPeopleV3 } from './CtrlPeopleV3';
 import { CtrlSeasonV3 } from './CtrlSeasonV3';
+import { CtrlServerV3 } from './CtrlServerV3';
+import { CtrlFeedbackV3 } from './CtrlFeedbackV3';
 
 const league = 'native.test';
 
@@ -100,6 +102,22 @@ function stubRoomState(port: HostedPort): HostedControlRoomState {
 }
 
 describe('ControlRoomV3 rendered tabs', () => {
+  // 12-01 Lab soak: a refused read showed its error, but the footer still said "Reading…", so the
+  // screen looked stuck forever.
+  it('a refused Server or Feedback read stops saying Reading', async () => {
+    const port = vi.fn<HostedPort>(async () => {
+      throw new Error('Your commissioner access needs a fresh code.');
+    });
+    for (const Tab of [CtrlServerV3, CtrlFeedbackV3]) {
+      const Wrapper = () => <Tab c={stubRoomState(port)} league={league} port={port}
+        badge={null} people={peopleFixture()} />;
+      await act(async () => root.render(<Wrapper />));
+      await vi.waitFor(() => expect(host.textContent).toContain('fresh code'));
+      expect(host.textContent).not.toContain('Reading');
+      expect(host.textContent).toContain('could not be read');
+    }
+  });
+
   it('renders member names in People deputies/roles, plain copy, refresh via shell', async () => {
     const port = vi.fn<HostedPort>(async (request: NativeRequest) => {
       throw new Error(`Unexpected read ${request.command}`);

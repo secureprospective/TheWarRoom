@@ -31,7 +31,7 @@ export function CtrlFeedbackV3({ c, league, port = hostedWorkflow, badge, people
 
   const foot = reports
     ? (reports.length ? 'Showing up to 100 newest reports.' : 'No reports have been sent.')
-    : 'Reading reports…';
+    : error ? 'The reports could not be read.' : 'Reading reports…';
 
   return <div className="wbody scr scr-ctrl"><div className="lay"
     style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
