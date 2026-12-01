@@ -171,6 +171,16 @@
     <h1>Set your password.</h1>
     <div class="claiming"><span class="ab" id="pickAb"></span><span class="nm" id="pickName"></span><button type="button" id="back">Change</button></div>
     <form id="claimForm" novalidate>
+      <div class="field" id="teamField">
+        <label for="teamName">Team name</label>
+        <input id="teamName" autocomplete="off" maxlength="40" placeholder="Keep the current name">
+        <span class="hint">Optional. 2 to 40 characters; your commissioner can change it later</span>
+      </div>
+      <div class="field" id="shortField">
+        <label for="teamShort">Short name</label>
+        <input id="teamShort" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="4" placeholder="Made from the team name">
+        <span class="hint">2 to 4 letters or digits, shown in tight spots</span>
+      </div>
       <div class="field">
         <label for="username">Sign-in name</label>
         <input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="64" required placeholder="mike">
@@ -275,8 +285,11 @@
     $("pickName").textContent = t.name;
     $("claim").textContent = t.id === "commissioner" ? "Claim my seat" : "Claim my team";
     $("claimError").textContent = "";
+    // The commissioner's seat is not a team: nothing to name.
+    $("teamField").hidden = $("shortField").hidden = t.id === "commissioner";
+    $("teamName").value = $("teamShort").value = "";
     show(2);
-    $("username").focus();
+    (t.id === "commissioner" ? $("username") : $("teamName")).focus();
   }
   function spent() {
     $("welcomeHead").textContent = "This link no longer works.";
@@ -347,11 +360,17 @@
     var username = $("username").value.trim(), password = $("password").value;
     if (username.length < 3) { $("claimError").textContent = "Sign-in name needs at least 3 characters."; return; }
     if (password.length < 10) { $("claimError").textContent = "Password needs at least 10 characters."; return; }
+    var teamName = picked.id === "commissioner" ? "" : $("teamName").value.trim().replace(/\s+/g, " ");
+    var teamShort = picked.id === "commissioner" ? "" : $("teamShort").value.trim().toUpperCase();
+    if (teamName && (teamName.length < 2 || teamName.length > 40)) { $("claimError").textContent = "Team name needs 2 to 40 characters."; return; }
+    if (teamShort && !/^[A-Z0-9]{2,4}$/.test(teamShort)) { $("claimError").textContent = "Short name needs 2 to 4 letters or digits."; return; }
+    if (teamShort && !teamName) { $("claimError").textContent = "Add a team name to go with the short name."; return; }
     $("claimError").textContent = "";
     $("claim").disabled = true;
     api("/v1/auth/join/claim", {
       protocol: 1,
-      claim: { league: league, code: code, franchise: picked.id, username: username, password: password }
+      claim: { league: league, code: code, franchise: picked.id, username: username, password: password,
+        teamName: teamName, teamAbbreviation: teamShort }
     }).then(function (data) {
       var lede = $("doneLede");
       lede.textContent = "";
@@ -360,8 +379,9 @@
         name.textContent = "commissioner's seat";
         lede.append("You now hold the ", name, ".");
       } else {
-        name.textContent = picked.name;
+        name.textContent = teamName && !data.note ? teamName : picked.name;
         lede.append("You now own ", name, ".");
+        if (data.note) lede.append(" ", data.note.charAt(0).toUpperCase() + data.note.slice(1) + ".");
       }
       $("doneUser").textContent = username;
       var codes = data.recoveryCodes || [];

@@ -23,6 +23,31 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-11-30 21:15 – 2026-12-01 06:00 · lab · hot patches v159–v161 (team name on join, desktop soak fixes)
+
+- **From → to:** v158 6787159e3 → v159 2ad21efa0 → v160 6db5329e8 → v161 0ef37364e (on Claude-OS: Server tab footer says "The server ledger could not be read." under the refusal)
+- **Why:** v159 an owner names the team when claiming it through the join link. v160 comes from the
+  12-01 desktop soak: a Haiku agent clicked through 95 screens in 14 leagues while the server log was
+  read alongside. The log showed 1,622 "server busy" refusals in 22 minutes: Home reads about 10 things
+  per league at once, and the server holds 64 requests. The app now keeps at most 12 reads open (changes
+  never wait). A change that succeeds now logs an INFO "change recorded" line (command, league, account,
+  ms); before this, only failures and slow requests were logged. A busy refusal names the command the
+  browser asked for (asked=). v161 Control Room Server and Feedback no longer say "Reading…" in the
+  footer after the read was refused, which made them look stuck
+- **Approved by:** Christopher, 12-01 ("go ahead, all three")
+- **Commands:** `~/fleet/bin/twr-lab-hotpatch.sh session/team-name-claim` each (background, run-watch)
+- **Took:** about 5 minutes each
+- **Checks after:** v160 on Claude-OS: Home opened with 0 × 503 (100 × 200, 50 × 403 from the lapsed
+  commissioner code), against bursts of about 70 × 503 per league opened before. One player note
+  (player.note.set) logged `INFO change recorded … command=player.note.set league=native.rehtest-auction
+  ms=126`
+- **What broke:** nothing new. Still open: the v159 join click-through shows an empty team list; the
+  commissioner's high-security code lapses, so Control Room Jobs/Server/Feedback refuse until the
+  commissioner signs in again with a fresh code
+- **Rollback needed:** no
+- **Next time:** read the server log alongside every click-through. Screens retry quietly, so a flood of
+  refusals never shows on screen
+
 ### 2026-11-30 16:00–17:45 · lab · hot patches v151–v158 (the commissioner's undo during a live auction)
 
 - **From → to:** v150 c50155b62 → v151 03c45f65c → v152 d2baf3148 → v153 2ec913065 → v154 d49da5486 →

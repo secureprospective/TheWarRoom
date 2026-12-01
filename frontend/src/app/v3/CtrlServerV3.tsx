@@ -39,7 +39,8 @@ export function CtrlServerV3({ league, port = hostedWorkflow, badge, people }: C
     gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr)' }}>
     <Panel title="League ledger" badge={badge}
       tag={ledger ? <span className="tag o">{ledger.entries.length}</span> : null}
-      foot={ledger ? `${ledger.entries.length} from the league ledger` : 'Reading server ledger…'}>
+      foot={ledger ? `${ledger.entries.length} from the league ledger`
+        : error ? 'The server ledger could not be read.' : 'Reading server ledger…'}>
       {error && <St><FailureAlert message={error} code={ledgerState.errorCode} league={league}
         screen="Control Room · Server" route="control/server" port={port} /></St>}
       {!ledger && !error && <St><span role="status">Reading server ledger…</span></St>}

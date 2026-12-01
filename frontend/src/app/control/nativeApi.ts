@@ -10,6 +10,7 @@ import type { NativeRequest } from '../commands/native';
 import { object, text } from '../data/parseValues';
 import type { ReadTags } from '../data/session';
 import { nativeTransport } from './transport';
+import { createReadGate } from './readGate';
 export type NativeAction = 'update' | 'retry' | 'status' | 'recover' | 'enroll' | 'login' | 'enter' | 'forget'
   | 'revoke-device' | 'revoke-all' | 'totp-begin' | 'totp-confirm' | 'totp-step-up' | 'recovery-codes';
 export type NativeSeat = { franchise: string; name: string };
@@ -255,12 +256,13 @@ export function hostedPlayerReadingUnavailable(data: unknown): HostedPlayerReadi
 // the same thing at once, and a 2-core server queued ~160 reads so the lineup took 50 s to unlock.
 // Each caller gets its own copy; nothing is kept once the reply lands, so no answer goes stale.
 const readsInFlight = new Map<string, Promise<HostedResponse>>();
+const gateRead = createReadGate();
 export function hostedWorkflow(request: NativeRequest, football = ''): Promise<HostedResponse> {
   if (request.mode !== 'read') return sendHostedWorkflow(request, football);
   const key = JSON.stringify([request, football]);
   let shared = readsInFlight.get(key);
   if (!shared) {
-    shared = sendHostedWorkflow(request, football).finally(() => readsInFlight.delete(key));
+    shared = gateRead(() => sendHostedWorkflow(request, football)).finally(() => readsInFlight.delete(key));
     readsInFlight.set(key, shared);
   }
   return shared.then(r => structuredClone(r));

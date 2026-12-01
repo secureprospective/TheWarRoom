@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	catalog "github.com/secureprospective/TheWarRoom/internal/commandcatalog"
 )
 
 const (
@@ -72,6 +74,12 @@ type failureMeta struct {
 	command string
 	league  string
 	account string
+	// change is true for a request that asks to change the league (execute, a commissioner command,
+	// a draft pick); a change that succeeds gets an INFO line so the log shows who did what, when.
+	change bool
+	// asked is the command the browser said it was sending (X-TWR-Command), for requests refused
+	// before their body is read (server busy). Client-claimed: logged as asked=, never as command=.
+	asked string
 }
 
 func (m *failureMeta) snapshot() (command, league, account string) {
@@ -130,8 +138,40 @@ func setFailureCommand(ctx context.Context, command string) {
 	meta.mu.Unlock()
 }
 
+func (m *failureMeta) extra() (change bool, asked string) {
+	if m == nil {
+		return false, ""
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.change, m.asked
+}
+
+// AskedCommandHeader carries the command name the browser is sending, so a busy refusal (which
+// never reads the body) can still say what was refused.
+const AskedCommandHeader = "X-TWR-Command"
+
+func validAskedCommand(name string) bool {
+	if name == "" || len(name) > 64 {
+		return false
+	}
+	for i := range len(name) {
+		c := name[i]
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '.' && c != '_' {
+			return false
+		}
+	}
+	return true
+}
+
 func recordNativeFailureMeta(ctx context.Context, raw RawNativeRequest, league string) {
 	setFailureLeague(ctx, league)
+	if meta, ok := ctx.Value(failureMetaKey{}).(*failureMeta); ok && meta != nil {
+		meta.mu.Lock()
+		meta.change = raw.Command != nil || raw.Pick != nil ||
+			(raw.Workflow != nil && raw.Workflow.Mode == string(catalog.Execute))
+		meta.mu.Unlock()
+	}
 	if raw.Workflow != nil {
 		setFailureCommand(ctx, raw.Workflow.Command)
 	} else if raw.Command != nil {
@@ -146,6 +186,9 @@ func (h Hosted) withErrorCodes(next http.Handler) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		meta := &failureMeta{}
+		if asked := r.Header.Get(AskedCommandHeader); validAskedCommand(asked) {
+			meta.asked = asked
+		}
 		ctx := context.WithValue(r.Context(), failureMetaKey{}, meta)
 		now := h.now
 		if now == nil {
@@ -182,36 +225,40 @@ func (w *errorCodeWriter) WriteHeader(status int) {
 		w.wrote = true
 		elapsed := w.now().Sub(w.start)
 		w.Header().Set("Server-Timing", serverTimingValue(elapsed))
-		// Only league commands: sign-in is slow on purpose (password hashing) and would flood the log.
-		if command, league, _ := w.meta.snapshot(); command != "" && elapsed >= 250*time.Millisecond {
-			w.logger.WarnContext(
-				w.req.Context(), "slow request",
-				slog.Int("status", status),
-				slog.String("route", safeErrorRoute(w.req.URL.Path)),
-				slog.String("command", command),
-				slog.String("league", league),
-				slog.Float64("ms", float64(elapsed)/float64(time.Millisecond)),
-			)
-		}
-		if status >= http.StatusBadRequest {
-			code := w.Header().Get(ErrorCodeHeader)
-			if !ValidErrorCode(code) {
-				code = NewServerErrorCode()
-				w.Header().Set(ErrorCodeHeader, code)
-			}
-			command, league, account := w.meta.snapshot()
-			w.logger.ErrorContext(
-				w.req.Context(), "request failed",
-				slog.String("code", code),
-				slog.Int("status", status),
-				slog.String("route", safeErrorRoute(w.req.URL.Path)),
-				slog.String("command", command),
-				slog.String("league", league),
-				slog.String("account", account),
-			)
-		}
+		w.logOutcome(status, elapsed)
 	}
 	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *errorCodeWriter) logOutcome(status int, elapsed time.Duration) {
+	command, league, account := w.meta.snapshot()
+	change, asked := w.meta.extra()
+	ms := slog.Float64("ms", float64(elapsed)/float64(time.Millisecond))
+	route := slog.String("route", safeErrorRoute(w.req.URL.Path))
+	// Only league commands: sign-in is slow on purpose (password hashing) and would flood the log.
+	if command != "" && elapsed >= 250*time.Millisecond {
+		w.logger.WarnContext(w.req.Context(), "slow request", slog.Int("status", status), route,
+			slog.String("command", command), slog.String("league", league), ms)
+	}
+	if status < http.StatusBadRequest {
+		if change && command != "" {
+			w.logger.InfoContext(w.req.Context(), "change recorded", slog.Int("status", status), route,
+				slog.String("command", command), slog.String("league", league),
+				slog.String("account", account), ms)
+		}
+		return
+	}
+	code := w.Header().Get(ErrorCodeHeader)
+	if !ValidErrorCode(code) {
+		code = NewServerErrorCode()
+		w.Header().Set(ErrorCodeHeader, code)
+	}
+	attrs := []any{slog.String("code", code), slog.Int("status", status), route,
+		slog.String("command", command), slog.String("league", league), slog.String("account", account)}
+	if command == "" && asked != "" {
+		attrs = append(attrs, slog.String("asked", asked))
+	}
+	w.logger.ErrorContext(w.req.Context(), "request failed", attrs...)
 }
 
 func (w *errorCodeWriter) Write(p []byte) (int, error) {

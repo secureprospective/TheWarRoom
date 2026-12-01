@@ -45,6 +45,9 @@ func (joinSeats) Claim(context.Context, string, string, governance.Principal, go
 	return nil
 }
 func (joinSeats) Release(context.Context, string, string, governance.Principal) error { return nil }
+func (joinSeats) Name(context.Context, string, string, string, string, governance.Principal) error {
+	return nil
+}
 
 // A league moved or restored onto a server can keep a seat whose account is not on it. The join
 // list must still answer: that franchise stays taken with no name, and the rest list as usual.

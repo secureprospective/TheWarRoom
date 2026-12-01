@@ -152,6 +152,19 @@ func (j JoinSeats) Claim(ctx context.Context, league, franchise string, owner, i
 		records[len(records)-1].Receipt.Revision)
 }
 
+// Name records the name the new owner gave the franchise they claimed, as the link's issuer, so it reads in
+// the ledger like any rename.
+func (j JoinSeats) Name(ctx context.Context, league, franchise, name, abbreviation string, issuer governance.Principal) error {
+	records, _, err := j.policy(ctx, league)
+	if err != nil {
+		return err
+	}
+	head := records[len(records)-1].Receipt.Revision
+	return j.record(ctx, league, "commish.franchise.edit", fmt.Sprintf("join.name.%s.%d", franchise, head),
+		"Owner named the team when claiming it through the join link",
+		commissioner.RawPeople{Franchise: franchise, Name: name, Abbreviation: abbreviation}, issuer, head)
+}
+
 // Release removes franchise's owner so the franchise can be claimed again.
 func (j JoinSeats) Release(ctx context.Context, league, franchise string, by governance.Principal) error {
 	records, _, err := j.policy(ctx, league)

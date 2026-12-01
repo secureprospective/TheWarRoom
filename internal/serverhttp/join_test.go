@@ -300,3 +300,37 @@ func TestJoinedOwnerReadsOwnLineup(t *testing.T) {
 		t.Fatalf("other lineup readable: body=%s", result)
 	}
 }
+
+// The owner names the team when claiming it (ruling 11-29): the seat and then the rename are recorded as the
+// link's issuer, the join list shows the new name, and a name that does not fit is refused before any account
+// is made. A blank name keeps the team's name.
+func TestJoinClaimNamesTheTeam(t *testing.T) {
+	f := newHostedFixture(t, true)
+	code, err := f.join.Rotate(t.Context(), "native.hosted", governance.Principal(f.principal))
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := func(franchise, username, team, short string) string {
+		return fmt.Sprintf(`{"protocol":1,"claim":{"league":"native.hosted","code":%q,"franchise":%q,"username":%q,`+
+			`"password":"private-password","teamName":%q,"teamAbbreviation":%q}}`, code.Code, franchise, username, team, short)
+	}
+	f.post(t, serverhttp.JoinClaimPath, named("franchise.04", "toolong", strings.Repeat("x", 41), ""), "", "", http.StatusBadRequest)
+	f.post(t, serverhttp.JoinClaimPath, named("franchise.04", "badshort", "Gotham Rogues", "G!"), "", "", http.StatusBadRequest)
+	if f.openFranchises(t, code.Code)["franchise.04"] {
+		t.Fatal("a refused name still seated the owner")
+	}
+	f.post(t, serverhttp.JoinClaimPath, named("franchise.04", "fourth", "  Gotham   Rogues ", ""), "", "", http.StatusCreated)
+	rename := f.lastCommissionerEvent(t)
+	p := rename.Command.Args.People
+	if rename.Command.Command != "commish.franchise.edit" || p.Franchise != "franchise.04" || p.Name != "Gotham Rogues" ||
+		p.Abbreviation != "GR" || rename.Principal != f.principal {
+		t.Fatalf("rename event = %s %+v by %s", rename.Command.Command, p, rename.Principal)
+	}
+	if got := f.franchises(t, code.Code)["franchise.04"]; got.Name != "Gotham Rogues" || !got.Taken {
+		t.Fatalf("join list after naming = %+v", got)
+	}
+	f.post(t, serverhttp.JoinClaimPath, named("franchise.05", "fifth", "", ""), "", "", http.StatusCreated)
+	if kept := f.lastCommissionerEvent(t); kept.Command.Command != "commish.seat.replace" {
+		t.Fatalf("a blank name recorded %s", kept.Command.Command)
+	}
+}
