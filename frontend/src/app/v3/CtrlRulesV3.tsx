@@ -110,8 +110,9 @@ export function CtrlRulesV3({ c, league, port, badge }: ControlBodyProps) {
             {r.state === 'Needs a ruling' ? <span className="tag am">{r.state}</span> : <span />}
             <span className="acts">
               {hostedRule(r.field) && <HQAct className="btn sm" disabled={!c.room.canChange()}
+                label={`Change ${r.label}`}
                 onAction={() => open(r.field, document.activeElement as HTMLElement)}>
-                Change {r.label}</HQAct>}
+                Change</HQAct>}
             </span>
           </div>)}
         </div>)}

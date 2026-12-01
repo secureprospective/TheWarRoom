@@ -23,6 +23,12 @@ func CheckDraftAppend(raw RawCommand, records []Record, at time.Time, standings 
 	if raw.Command == DraftPick {
 		return Refused(fmt.Errorf("a rookie pick is made by the franchise on the clock"))
 	}
+	if raw.Command == DraftAutodraft {
+		return Refused(checkAutodraft(raw, records))
+	}
+	if auction, err := checkAuctionStep(raw, records, at); auction {
+		return Refused(err)
+	}
 	if raw.Command == DraftStartupOpen {
 		return Refused(checkStartupOpen(raw, records, at))
 	}
@@ -187,6 +193,10 @@ func checkLiveDraft(raw RawCommand, records []Record, at time.Time, standings Dr
 	basis, err := readDraft(records, key, at, standings)
 	switch {
 	case err != nil:
+		return err
+	case raw.Command == DraftRevert && auctionRunning(records, key, at):
+		// Undoing sales while the auction runs: the point must be in force; the auction replays from it.
+		_, err := checkpointOf(records, key, raw.Args.Draft.Act.To)
 		return err
 	case basis.words != "":
 		return fmt.Errorf("the draft is not ready: %s", strings.TrimSuffix(basis.words, "."))

@@ -52,7 +52,7 @@ func DueAutoPick(records []Record, at time.Time, facts nativecheck.Facts,
 		}
 		clock := basis.draft.OnClock
 		f, ok := state.Franchise(governance.FranchiseID(clock.Owner))
-		if !ok || (f.Seat != "" && !humanAutoPickDue(basis, at)) {
+		if !ok || !computerTurnDue(basis, records, f.Seat, at) {
 			continue
 		}
 		pool, held, err := turnPoolAndHeld(basis, records, at, clock.Owner, facts)
@@ -76,7 +76,7 @@ func turnPoolAndHeld(basis draftBasis, records []Record, at time.Time, franchise
 	taken := draftTakenSet(basis, assets)
 	var players []DraftPlayer
 	if basis.key.Startup {
-		players = startupPool(facts, taken)
+		players = startupPool(facts, taken, basis.pool, basis.key.Season)
 	} else {
 		players = classRookies(facts, basis.key.Season, taken)
 	}
@@ -188,9 +188,15 @@ func AutomaticDraftTurn(records []Record, key DraftKey, owner string, at time.Ti
 		return false, err
 	}
 	clock := basis.draft.OnClock
-	return basis.closed == nil && basis.started && clock != nil && !clock.Paused &&
-		clock.Owner == owner && basis.rules.Draft.OnExpire.Value == leaguerules.AutoPick &&
-		!at.Before(clock.Deadline), nil
+	return basis.closed == nil && basis.started && clock != nil && !clock.Paused && clock.Owner == owner &&
+		(autodraftTurn(records, key, owner, at) ||
+			basis.rules.Draft.OnExpire.Value == leaguerules.AutoPick && !at.Before(clock.Deadline)), nil
+}
+
+// computerTurnDue is whether the app picks now for the franchise on the clock: it has no owner, its owner
+// turned autodraft on, or its owner's clock ran out under the autopick rule.
+func computerTurnDue(basis draftBasis, records []Record, seat governance.Principal, at time.Time) bool {
+	return seat == "" || humanAutoPickDue(basis, at) || autodraftTurn(records, basis.key, basis.draft.OnClock.Owner, at)
 }
 
 func humanAutoPickDue(basis draftBasis, at time.Time) bool {

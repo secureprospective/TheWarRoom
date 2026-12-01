@@ -113,41 +113,91 @@ func draftsFirstRosters(records []Record, rules leaguerules.RuleSet) bool {
 // readStartupDraft replays the startup draft. Its picks are its own, one a round for every franchise; its
 // settings are read as they stood when it opened, with the rounds and seed the open recorded.
 func readStartupDraft(records []Record, key DraftKey, at time.Time) (draftBasis, error) {
+	basis, ready, err := startupBasis(records, key, at)
+	if err != nil || !ready {
+		return basis, err
+	}
+	if words, wait := auctionHoldsPicks(records, key); wait {
+		finish, left, done := auctionFinished(records, key, at)
+		switch {
+		case !done:
+			basis.words, basis.started = words, false
+			return basis, nil
+		case left == 0:
+			basis.draft = rookiedraft.Draft{Exhausted: true}
+			return basis, nil
+		}
+		if basis, err = picksAfterAuction(records, key, basis, finish, left); err != nil || basis.words != "" {
+			return basis, err
+		}
+	}
+	return replayStartupPicks(records, key, at, basis)
+}
+
+// picksAfterAuction is a hybrid startup draft's picks phase: the rounds the auction left, in the startup
+// draft's own order, on the clock from the moment the auction finished.
+func picksAfterAuction(records []Record, key DraftKey, basis draftBasis, finish time.Time,
+	left int) (draftBasis, error) {
+	franchises, err := draftFranchises(records, key)
+	if err != nil {
+		return basis, err
+	}
+	basis.rules.Draft.Rounds.Value = left
+	basis.start = finish
+	basis.order, err = rookiedraft.Order(basis.rules.Draft, franchises, rookiedraft.StartupPicks(franchises, left), nil)
+	if err != nil {
+		basis.words = draftWords(err)
+	}
+	return basis, nil
+}
+
+// startupBasis is the startup draft's rules, pool and order as it opened; ready is false with words when
+// it cannot run yet.
+func startupBasis(records []Record, key DraftKey, at time.Time) (draftBasis, bool, error) {
 	rules, err := RulesNow(records, at)
 	if err != nil {
-		return draftBasis{}, err
+		return draftBasis{}, false, err
 	}
 	rules, closed, err := closedDraftRules(records, key, rules)
 	if err != nil {
-		return draftBasis{}, err
+		return draftBasis{}, false, err
 	}
 	basis := draftBasis{key: key, rules: rules, owners: draftOwners(records)}
 	open, ok := startupOpened(records, key)
 	if !ok {
 		basis.words = "The startup draft has not been opened."
-		return basis, nil
+		return basis, false, nil
 	}
 	franchises, err := draftFranchises(records, key)
 	if err != nil {
-		return basis, err
+		return basis, false, err
 	}
 	draft, pool, err := startupDraftRules(records, open, rules.Draft, key)
 	if err != nil {
 		basis.words = draftWords(err)
-		return basis, nil
+		return basis, false, nil
 	}
 	basis.rules.Draft, basis.pool, basis.start = draft, pool, open.Receipt.RecordedAt
 	basis.started = !at.Before(basis.start)
 	basis.order, err = rookiedraft.Order(draft, franchises, rookiedraft.StartupPicks(franchises, draft.Rounds.Value), nil)
 	if err != nil {
 		basis.words = draftWords(err)
-		return basis, nil
+		return basis, false, nil
 	}
-	basis.draft, err = rookiedraft.ReplayActs(draft, basis.order, basis.start, at, draftActs(records, key), holdVacantDraftTurn(records))
+	basis.closed = closed
+	return basis, true, nil
+}
+
+// replayStartupPicks replays the startup draft's picks on its basis.
+func replayStartupPicks(records []Record, key DraftKey, at time.Time, basis draftBasis) (draftBasis, error) {
+	var err error
+	// A hybrid's picks begin when its auction ends: a pause or resume of the auction is not theirs.
+	acts := slices.DeleteFunc(draftActs(records, key), func(a rookiedraft.Act) bool { return a.At.Before(basis.start) })
+	basis.draft, err = rookiedraft.ReplayActs(basis.rules.Draft, basis.order, basis.start, at, acts,
+		holdVacantDraftTurn(records))
 	if err != nil {
 		return basis, fmt.Errorf("replay the startup draft: %w", err)
 	}
-	basis.closed = closed
 	return basis, nil
 }
 
@@ -244,11 +294,12 @@ func checkStartupOpen(raw RawCommand, records []Record, at time.Time) error {
 		return err
 	}
 	for _, key := range startupKeys(records) {
-		basis, err := readStartupDraft(withProposed(trial, records, at), key, at)
+		// The basis (rules, pool, order) must run; an auction's held picks are not a reason to refuse.
+		basis, ready, err := startupBasis(withProposed(trial, records, at), key, at)
 		if err != nil {
 			return err
 		}
-		if basis.words != "" {
+		if !ready || basis.words != "" {
 			return errors.New(strings.TrimSuffix(basis.words, "."))
 		}
 	}
@@ -317,12 +368,19 @@ func sideNames(sides map[string]string) []string {
 }
 
 // startupPool is every held player still on no roster and undrafted; an O-Line card is never drafted.
-func startupPool(facts nativecheck.Facts, taken map[string]bool) []DraftPlayer {
-	out := []DraftPlayer{}
+// startupPool is every player the startup draft may still take, judged by the same pool rule a pick is
+// (rookiedraft's admission, e.g. no incoming rookie class in a veterans-only startup), so the board and
+// the automatic picker never offer a player the pick would refuse.
+func startupPool(facts nativecheck.Facts, taken map[string]bool, pool rookiedraft.Pool, season int) []DraftPlayer {
+	candidates := make([]rookiedraft.Candidate, 0, len(facts))
 	for id := range facts {
-		if _, card := nativecheck.LineCardTeam(id); !card && !taken[id] {
-			out = append(out, playerNamed(id, facts))
+		if !taken[id] {
+			candidates = append(candidates, candidateFrom(facts, DraftPickInput{Player: id}))
 		}
+	}
+	out := []DraftPlayer{}
+	for _, id := range rookiedraft.Available(pool, season, candidates, nil, rookiedraft.Draft{}) {
+		out = append(out, playerNamed(id, facts))
 	}
 	slices.SortFunc(out, func(a, b DraftPlayer) int {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
@@ -344,4 +402,39 @@ func checkStartupList(trial []Record, at time.Time) error {
 		return fmt.Errorf("the startup draft order must %w", err)
 	}
 	return nil
+}
+
+// auctionHoldsPicks keeps the startup draft's picks off the clock while its auction runs. A pure auction
+// has no picks; after a hybrid's auction the picks are a later phase (auction step 5), held until then.
+func auctionHoldsPicks(records []Record, key DraftKey) (string, bool) {
+	open, _ := startupOpened(records, key)
+	rules, err := RulesNow(records, open.Receipt.RecordedAt)
+	if err != nil || !rookiedraft.Auctioned(rules.Draft) {
+		return "", false
+	}
+	return "The startup draft is an auction: players are bought in the auction room.", true
+}
+
+// auctionFinished reports a startup auction that is over (every team has its auction players, none can
+// afford another, or it was ended) with every sale a record, when it finished, and how many startup rounds
+// it left to picks. None left (a pure auction) reads as a used-up draft, so it closes like a draft after its
+// last pick: by the app on its own, or by the commissioner.
+func auctionFinished(records []Record, key DraftKey, at time.Time) (time.Time, int, bool) {
+	r, ok, err := ReadAuction(records, key, at)
+	// A clock that ran out sells in the replay before the sale is a record; the next phase waits for it.
+	if err != nil || !ok || !r.Auction.Done || r.Recorded != len(r.Auction.Sales) {
+		return time.Time{}, 0, false
+	}
+	open, _ := startupOpened(records, key)
+	finish := open.Receipt.RecordedAt
+	through := RecordsThrough(records, at)
+	active := Replay(through).Active
+	for _, rec := range through {
+		d := rec.Command.Args.Draft
+		ended := rec.Command.Command == DraftTimer && d != nil && d.Act != nil && d.Act.Timer == TimerEnd
+		if (rec.Command.Command == DraftSale || ended) && ofDraft(rec, key) && active[rec.Receipt.Entry] {
+			finish = rec.Receipt.RecordedAt
+		}
+	}
+	return finish, max(r.Setup.Spots-r.Setup.Quota, 0), true
 }

@@ -1,0 +1,1 @@
+Draft room board fixes for the Sun 11-29 practice drafts (Christopher, live): Season/Dynasty sort from the autopicker ranking, position chips, My picks as a filter, collapsible clock, draggable panel widths. Server adds the ranks to draft.read.

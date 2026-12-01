@@ -115,7 +115,7 @@ export default function DraftRoom({ league, franchise: viewFranchise, sessionFra
                 </select>
               </label>
             )}
-            {may && draft.startup && !draft.started && draft.closed === null && (
+            {may && draft.startup && !draft.started && draft.closed === null && !draft.auction && (
               <DraftLauncher action={{ kind: 'open' }} text="Open the startup draft" />
             )}
             <DraftClock draft={draft} now={now} may={may} />

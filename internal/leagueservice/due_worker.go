@@ -59,6 +59,7 @@ type DueWorker struct {
 	clock      DueClock
 	ranking    history.DraftRanking
 	injuryFeed NFLInjuryFeedSource
+	queues     history.DraftQueues
 	wake       chan struct{}
 	reconcile  time.Duration
 }
@@ -75,6 +76,12 @@ func NewDueWorkerWithRanking(leagues history.LeagueResolver, facts func() native
 	clock DueClock, ranking history.DraftRanking) *DueWorker {
 	return &DueWorker{leagues: leagues, facts: facts, clock: clock, ranking: ranking,
 		wake: make(chan struct{}, 1), reconcile: time.Minute}
+}
+
+// WithDraftQueues lets automatic picks for seated owners take their queued players first.
+func (w *DueWorker) WithDraftQueues(queues history.DraftQueues) *DueWorker {
+	w.queues = queues
+	return w
 }
 
 // WithNFLInjuryFeed supplies the hosted live injury source read by automatic lineups.
@@ -193,10 +200,16 @@ func (w *DueWorker) factsFor(store *history.Store) nativecheck.Facts {
 // recordDueWork runs the league's due processors in order and says whether more automatic picks are due.
 func (w *DueWorker) recordDueWork(ctx context.Context, store *history.Store, league string, at time.Time) (bool, error) {
 	facts := w.factsFor(store)
+	if w.queues != nil {
+		store.SetDraftQueues(w.queues)
+	}
 	morePicks := false
 	// Waivers clear before bids are evaluated; automatic draft picks run before finished drafts close.
 	for _, process := range []func(context.Context, string, nativecheck.Facts) error{
 		store.ProcessDueReserves, store.ProcessDueWaivers, store.ProcessDueBids, store.ProcessDueOLines,
+		func(ctx context.Context, league string, facts nativecheck.Facts) error {
+			return store.ProcessDueAuction(ctx, league, facts, w.ranking)
+		},
 		func(ctx context.Context, league string, facts nativecheck.Facts) error {
 			var err error
 			morePicks, err = store.ProcessDueAutoPicksUpTo(ctx, league, at, facts, w.ranking, autoPicksPerPass)
@@ -247,17 +260,26 @@ func (w *DueWorker) processLeague(ctx context.Context, league string) (time.Time
 	if err != nil {
 		return time.Time{}, fmt.Errorf("read next draft deadline: %w", err)
 	}
-	if !draft.IsZero() && (next.IsZero() || draft.Before(next)) {
-		next = draft
+	next = sooner(next, draft)
+	auction, err := commissioner.NextAuctionDeadline(records, at)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read next auction deadline: %w", err)
 	}
+	next = sooner(next, auction)
 	lineup, err := store.NextLineupDeadline(ctx, league, at)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("read next lineup deadline: %w", err)
 	}
-	if !lineup.IsZero() && (next.IsZero() || lineup.Before(next)) {
-		next = lineup
-	}
+	next = sooner(next, lineup)
 	return next, nil
+}
+
+// sooner is the earlier of two deadlines, where zero means none.
+func sooner(a, b time.Time) time.Time {
+	if b.IsZero() || (!a.IsZero() && a.Before(b)) {
+		return a
+	}
+	return b
 }
 
 func (w *DueWorker) liveInjuries() history.LiveInjurySource {

@@ -45,6 +45,9 @@ type StartupOrderSource string
 // (unset reads as dynasty) or this season's value.
 type AutoPickRanking string
 
+// StartupMethod is how a startup draft fills rosters: picks in order, an auction, or an auction then picks.
+type StartupMethod string
+
 const (
 	QB Position = "QB"
 	RB Position = "RB"
@@ -118,6 +121,9 @@ const (
 	CommissionerOrder StartupOrderSource = "commissioner"
 	DynastyRanking    AutoPickRanking    = "dynasty"
 	SeasonRanking     AutoPickRanking    = "season"
+	PicksMethod       StartupMethod      = "picks"
+	AuctionMethod     StartupMethod      = "auction"
+	AuctionThenPicks  StartupMethod      = "auction_then_picks"
 )
 
 type Bounds struct {

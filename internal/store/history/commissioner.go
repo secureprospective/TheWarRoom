@@ -306,6 +306,13 @@ func (s *Store) checkAppend(ctx context.Context, raw commissioner.RawCommand, pr
 			if principal == commissioner.DraftAutoPickPrincipal && raw.Command == commissioner.DraftPick {
 				return commissioner.CheckAutoDraftPickAppend(raw, records, now, facts.players, facts.draft)
 			}
+			if principal == commissioner.DraftAutoPickPrincipal &&
+				(raw.Command == commissioner.DraftNominate || raw.Command == commissioner.DraftBid) {
+				return commissioner.CheckAutoAuctionAppend(raw, records, now, facts.players)
+			}
+			if err := commissioner.CheckAuctionPoolAppend(raw, records, now, facts.players); err != nil {
+				return fmt.Errorf("auction pool: %w", err)
+			}
 			return commissioner.CheckDraftAppend(raw, records, now, facts.draft)
 		}},
 		{"league schedule", func() error { return commissioner.CheckScheduleAppend(raw, records) }},

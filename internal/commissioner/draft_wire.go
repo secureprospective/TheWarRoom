@@ -63,7 +63,8 @@ type RawDraftSelection struct {
 
 func draftCommand(command string) bool {
 	switch command {
-	case DraftOrderAuto, DraftOrderSet, DraftOrderPattern, DraftOrderTiebreak, DraftStart, DraftPick, DraftStartupOpen:
+	case DraftOrderAuto, DraftOrderSet, DraftOrderPattern, DraftOrderTiebreak, DraftStart, DraftPick, DraftStartupOpen,
+		DraftAutodraft, DraftNominate, DraftBid, DraftSale:
 		return true
 	}
 	return trayCommand(command) || command == DraftRevert || command == DraftArchive
@@ -95,7 +96,7 @@ func (a RawArgs) validateDraft(command string) error {
 		return fmt.Errorf("a startup draft takes its order and start from its settings")
 	}
 	kept.Startup = d.Startup
-	if liveDraftEntry(command) {
+	if liveDraftEntry(command) || command == DraftAutodraft {
 		kept.Side = d.Side
 	}
 	if !reflect.DeepEqual(d, kept) {
@@ -107,7 +108,8 @@ func (a RawArgs) validateDraft(command string) error {
 // startupCommand is a draft command a startup draft takes: its opening, its picks, the tray, the restore and
 // the close.
 func startupCommand(command string) bool {
-	return command == DraftStartupOpen || liveDraftEntry(command)
+	return command == DraftStartupOpen || command == DraftAutodraft || auctionCommand(command) ||
+		liveDraftEntry(command)
 }
 
 // kept is the command's own details, validated; anything else sent with it is refused by the caller.
@@ -115,6 +117,18 @@ func (d RawDraftArgs) kept(command string) (RawDraftArgs, error) {
 	switch command {
 	case DraftPick:
 		return d.keptPick()
+	case DraftNominate, DraftBid, DraftSale:
+		if d.Act == nil || d.Running {
+			return RawDraftArgs{Season: d.Season}, fmt.Errorf("choose your franchise, a player and an amount")
+		}
+		act, err := d.Act.keptAuction(command)
+		return RawDraftArgs{Season: d.Season, Startup: true, Side: d.Side, Act: &act}, err
+	case DraftAutodraft:
+		if d.Act == nil || d.Running {
+			return RawDraftArgs{Season: d.Season}, fmt.Errorf("choose your franchise and turn autodraft on or off")
+		}
+		act, err := d.Act.keptAutodraft()
+		return RawDraftArgs{Season: d.Season, Act: &act}, err
 	case DraftStartupOpen:
 		if !d.Startup || d.Running {
 			return d, fmt.Errorf("open the startup draft for its season")
@@ -175,10 +189,14 @@ func blank(s string) bool { return strings.TrimSpace(s) == "" || strings.TrimSpa
 
 func draftLabel(r Record) string {
 	d := r.Command.Args.Draft
-	if liveDraftEntry(r.Command.Command) && r.Command.Command != DraftPick {
+	if liveDraftEntry(r.Command.Command) && r.Command.Command != DraftPick && !auctionCommand(r.Command.Command) {
 		return trayLabel(r)
 	}
 	switch r.Command.Command {
+	case DraftAutodraft:
+		return autodraftLabel(d)
+	case DraftNominate, DraftBid, DraftSale:
+		return auctionLabel(r.Command.Command, d)
 	case DraftStartupOpen:
 		return fmt.Sprintf("Opened the %s", d.noun())
 	case DraftStart:
@@ -239,11 +257,12 @@ const (
 	maxDraftClock = 14 * 24 * 3600
 )
 
-// The three ways to work the clock.
+// The ways to work the clock. End is for a running auction: it ends early, with no more nominations.
 const (
 	TimerPause  = "pause"
 	TimerResume = "resume"
 	TimerSet    = "set"
+	TimerEnd    = "end"
 )
 
 // RawDraftAct is what a person sends to work the live draft. A pick is named by its round and the franchise
@@ -259,6 +278,12 @@ type RawDraftAct struct {
 	Timer     string `json:"timer,omitempty"`
 	Seconds   int    `json:"seconds,omitempty"`
 	To        string `json:"to,omitempty"`
+	// Auto is autodraft's new state, "on" or "off", with Franchise the owner's franchise.
+	Auto string `json:"auto,omitempty"`
+	// Amount is an auction nomination's opening bid, a bid, or a sale's price, in cents; Years is a sale's
+	// contract length, fixed by the app when it records the sale.
+	Amount int64 `json:"amount,omitempty"`
+	Years  int   `json:"years,omitempty"`
 }
 
 // DraftOutcome is what Go fixed when the act was recorded: the contract a rookie signed, or the rookies a
@@ -274,6 +299,8 @@ type DraftOutcome struct {
 	// from, in hexadecimal, and its rounds.
 	Seed   string `json:"seed,omitempty"`
 	Rounds int    `json:"rounds,omitempty"`
+	// Held is a restore made while the startup auction was paused: the auction stays paused after it.
+	Held bool `json:"held,omitempty"`
 }
 
 func trayCommand(command string) bool {
@@ -284,9 +311,11 @@ func trayCommand(command string) bool {
 	return false
 }
 
-// liveDraftEntry is a record that changes a draft once it runs: the picks, the tray, the restore and the close.
+// liveDraftEntry is a record that changes a draft once it runs: the picks, the auction's steps, the tray,
+// the restore and the close. A restore sets aside the ones after its point.
 func liveDraftEntry(command string) bool {
-	return trayCommand(command) || command == DraftPick || command == DraftRevert || command == DraftArchive
+	return trayCommand(command) || auctionCommand(command) || command == DraftPick || command == DraftRevert ||
+		command == DraftArchive
 }
 
 func rookieID(player string) error {
@@ -353,7 +382,7 @@ func (a RawDraftAct) keptTimer() (RawDraftAct, error) {
 		return RawDraftAct{Timer: a.Timer, Seconds: a.Seconds}, nil
 	case a.Timer == TimerSet:
 		return a, fmt.Errorf("set the draft clock to between one second and 14 days")
-	case (a.Timer == TimerPause || a.Timer == TimerResume) && a.Seconds == 0:
+	case (a.Timer == TimerPause || a.Timer == TimerResume || a.Timer == TimerEnd) && a.Seconds == 0:
 		return RawDraftAct{Timer: a.Timer}, nil
 	}
 	return a, fmt.Errorf("pause the draft clock, resume it, or set the time it has left")
@@ -400,6 +429,8 @@ func timerLabel(d *RawDraftArgs) string {
 		return fmt.Sprintf("Paused the %s clock", d.noun())
 	case TimerResume:
 		return fmt.Sprintf("Resumed the %s clock", d.noun())
+	case TimerEnd:
+		return fmt.Sprintf("Ended the auction in the %s early", d.noun())
 	}
 	return fmt.Sprintf("Set the %s clock to %s", d.noun(), (time.Duration(d.Act.Seconds) * time.Second))
 }
@@ -411,16 +442,32 @@ func (o *DraftOutcome) validate(command string) error {
 	if o == nil {
 		return nil
 	}
+	if command == DraftRevert {
+		return o.validateRestore()
+	}
 	if command == DraftStartupOpen {
 		return o.validateOpening()
 	}
-	if o.Seed != "" || o.Rounds != 0 {
+	if o.forOpenOrRestore() {
 		return fmt.Errorf("send only the details of this draft change")
 	}
 	switch {
 	case (command == DraftAssign || command == DraftInsert) && o.Terms != nil && o.Pool == nil && o.Issued == nil:
 		return o.validateContract()
 	case command == DraftArchive && o.Terms == nil && o.Franchise == "" && o.Slot == 0:
+		return nil
+	}
+	return fmt.Errorf("send only the details of this draft change")
+}
+
+// forOpenOrRestore is whether the outcome carries what only an opening (seed, rounds) or a restore (held)
+// records.
+func (o *DraftOutcome) forOpenOrRestore() bool { return o.Seed != "" || o.Rounds != 0 || o.Held }
+
+// validateRestore holds a restore to the one thing it records: that it held the auction's pause.
+func (o *DraftOutcome) validateRestore() error {
+	if o.Held && o.Terms == nil && o.Franchise == "" && o.Slot == 0 && o.Pool == nil && o.Issued == nil &&
+		o.Seed == "" && o.Rounds == 0 {
 		return nil
 	}
 	return fmt.Errorf("send only the details of this draft change")
@@ -435,7 +482,7 @@ func (o *DraftOutcome) validateContract() error {
 
 // validateOpening holds a startup draft's opening to the seed and rounds it fixed, and nothing else.
 func (o *DraftOutcome) validateOpening() error {
-	if o.Terms != nil || o.Franchise != "" || o.Slot != 0 || o.Pool != nil || o.Issued != nil {
+	if o.Terms != nil || o.Franchise != "" || o.Slot != 0 || o.Pool != nil || o.Issued != nil || o.Held {
 		return fmt.Errorf("send only the details of this draft change")
 	}
 	if _, err := startupSeed(o.Seed); err != nil || o.Rounds < 1 {

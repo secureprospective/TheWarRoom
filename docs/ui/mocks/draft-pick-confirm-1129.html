@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Draft room: pick + confirm, 3 options (mock 2026-11-29)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--canvas:hsl(28,9%,6%);--sunken:hsl(28,10%,4%);--tile:hsl(28,8%,8.5%);--raised:hsl(28,8%,11.5%);
+--ink:hsl(36,18%,90%);--ink2:hsl(32,9%,70%);--ink3:hsl(30,6%,52%);--edge:hsl(30,6%,27%);--edge-hi:hsl(36,12%,80%);
+--black:hsl(28,20%,2%);--rule:hsl(28,10%,12.5%);--green:hsl(145,50%,58%);--blue:hsl(210,80%,66%);
+--amber:hsl(38,92%,58%);--red:hsl(358,75%,62%);
+--mono:"JetBrains Mono","DejaVu Sans Mono",ui-monospace,Menlo,Consolas,monospace;
+--sans:"Inter","Noto Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+--knurl:repeating-linear-gradient(45deg,hsla(0,0%,100%,.035) 0 1px,transparent 1px 4px)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--canvas);color:var(--ink);font:13px/1.35 var(--sans);font-feature-settings:"tnum" 1}
+.m{font-family:var(--mono)}
+/* mock switcher (not part of the product) */
+.sw{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#000;border-bottom:2px solid var(--amber);font:600 11px var(--mono)}
+.sw b{color:var(--amber);letter-spacing:.1em}.sw span{color:var(--ink3);margin-left:auto;font-weight:400}
+.btn,.chip{font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:6px 12px;border:2px solid var(--edge);
+background:var(--tile);background-image:var(--knurl);color:var(--ink2);cursor:pointer;white-space:nowrap;user-select:none}
+.btn:hover,.chip:hover{color:var(--ink);border-color:var(--edge-hi)}
+.chip.on,.btn.on{background:var(--edge-hi);color:#000;border-color:var(--edge-hi);background-image:none}
+.btn.sm{padding:3px 8px;font-size:10px}
+.btn.go{border-color:var(--amber);color:var(--amber)}.btn.go:hover{background:var(--amber);color:#000}
+.btn.ghost{background:none;border-color:transparent}
+/* app frame */
+.tabs{display:flex;gap:0;border-bottom:2px solid var(--black);background:var(--tile);height:38px;align-items:stretch}
+.tabs div{padding:0 16px;display:flex;align-items:center;font:700 11px var(--mono);letter-spacing:.12em;color:var(--ink3)}
+.tabs .on{color:var(--ink);border-top:3px solid var(--edge-hi);background:var(--canvas)}
+.clockbar{display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:2px solid var(--black);background:var(--sunken)}
+.clockbar .lamp{width:10px;height:10px;background:var(--amber);border:2px solid var(--black)}
+.clockbar.me{background:linear-gradient(90deg,hsla(38,92%,58%,.16),transparent 60%)}
+.clockbar .big{font:700 15px var(--mono);letter-spacing:.06em}
+.clockbar .t{font:700 15px var(--mono);color:var(--amber)}
+.clockbar .s{color:var(--ink2);font-size:12px}
+.lay{display:grid;grid-template-columns:410px 1fr 320px;gap:6px;padding:6px;height:calc(100vh - 38px - 46px - 37px)}
+.panel{background:var(--tile);border:2px solid var(--black);display:flex;flex-direction:column;min-height:0;box-shadow:inset 0 0 0 1px var(--rule)}
+.ph{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--edge);flex-wrap:wrap}
+.ph .pt{font:700 11px var(--mono);letter-spacing:.12em;text-transform:uppercase}.sp{flex:1}
+.pb{overflow:auto;flex:1;min-height:0}.pf{padding:6px 10px;border-top:1px solid var(--edge);font:10px var(--mono);color:var(--ink3)}
+.row{display:grid;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid var(--rule);min-height:32px}
+.row:hover{background:var(--raised)}
+.row.pickable{cursor:pointer}
+.pos{font:700 10px var(--mono);border:1px solid var(--edge);text-align:center;padding:1px 0;color:var(--ink2)}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mute{color:var(--ink3);font:11px var(--mono)}
+.srch{background:var(--sunken);border:2px solid var(--edge);color:var(--ink);font:12px var(--sans);padding:5px 8px;width:170px}
+select{background:var(--sunken);border:2px solid var(--edge);color:var(--ink);font:12px var(--sans);padding:4px}
+.shape{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid var(--edge);flex-wrap:wrap}
+.shape span{font:700 10px var(--mono);padding:2px 6px;border:1px solid var(--edge);color:var(--ink2)}
+.shape span b{color:var(--ink);margin-left:3px}
+.next{padding:8px 10px;border-bottom:1px solid var(--edge);font:11px var(--mono);color:var(--ink2)}
+.next b{color:var(--amber)}
+.tag{font:700 9px var(--mono);letter-spacing:.08em;padding:2px 5px;border:1px solid var(--edge-hi);color:var(--ink)}
+.tag.o{border-color:var(--amber);color:var(--amber)}.tag.r{border-color:var(--red);color:var(--red)}
+/* the player card */
+.scrim{position:fixed;inset:0;background:hsla(28,20%,2%,.72);display:none;align-items:center;justify-content:center;z-index:50}
+.scrim.open{display:flex}
+.card{background:var(--tile);border:3px solid var(--edge-hi);box-shadow:8px 8px 0 var(--black);width:620px;max-width:94vw;animation:drop 160ms cubic-bezier(.2,1.4,.4,1)}
+@keyframes drop{from{transform:translateY(-10px);opacity:0}}
+.card .top{display:grid;grid-template-columns:200px 1fr;border-bottom:2px solid var(--black)}
+.photo{background:radial-gradient(circle at 50% 70%,var(--raised),var(--sunken));height:170px;display:flex;align-items:flex-end;justify-content:center;overflow:hidden;position:relative;border-right:2px solid var(--black)}
+.photo img{height:160px;object-fit:contain}
+.photo .ini{position:absolute;right:8px;top:8px;font:700 11px var(--mono);color:var(--ink2);background:#000;padding:2px 6px}
+.photo .teamc{position:absolute;left:8px;top:8px;font:700 11px var(--mono);background:#000;padding:2px 6px}
+.who{padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.who h2{font:700 24px var(--sans);letter-spacing:-.01em}
+.who .sub{color:var(--ink2);font:12px var(--mono)}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:6px;border:1px solid var(--edge)}
+.facts div{padding:6px 8px;border-right:1px solid var(--edge)}.facts div:last-child{border-right:0}
+.facts small{display:block;font:9px var(--mono);color:var(--ink3);letter-spacing:.1em;text-transform:uppercase}
+.facts b{font:700 13px var(--mono)}
+.stats{width:100%;border-collapse:collapse;font:12px var(--mono)}
+.stats th{font:600 9px var(--mono);letter-spacing:.1em;color:var(--ink3);text-align:right;padding:6px 8px;border-bottom:1px solid var(--edge)}
+.stats td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--rule)}.stats th:first-child,.stats td:first-child{text-align:left}
+.sec{padding:10px 16px;border-bottom:1px solid var(--edge)}
+.sec h4{font:700 10px var(--mono);letter-spacing:.12em;color:var(--ink3);text-transform:uppercase;margin-bottom:6px}
+.vals{display:flex;gap:16px;font:12px var(--mono)}.vals b{color:var(--ink);font-size:14px}
+.note{font-size:12px;color:var(--ink2)}
+.confirm{padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;background:var(--sunken)}
+.confirm .what{font:13px/1.5 var(--sans);color:var(--ink2);flex:1 1 100%}.confirm .what b{color:var(--ink)}
+/* hold-to-draft */
+.hold{position:relative;overflow:hidden;font:700 12px var(--mono);letter-spacing:.08em;padding:12px 18px;border:2px solid var(--amber);
+color:var(--amber);background:var(--tile);cursor:pointer;user-select:none;min-width:220px;text-align:center}
+.hold i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--amber);transition:none}
+.hold span{position:relative;mix-blend-mode:difference;color:var(--amber)}
+.hold.done{background:var(--green);border-color:var(--green)}.hold.done span{color:#000;mix-blend-mode:normal}
+/* option B: drawer */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:440px;background:var(--tile);border-left:3px solid var(--edge-hi);box-shadow:-8px 0 0 var(--black);
+transform:translateX(110%);transition:transform 180ms cubic-bezier(.2,1.2,.4,1);z-index:40;display:flex;flex-direction:column}
+.drawer.open{transform:none}
+.drawer .photo{height:210px;border-right:0;border-bottom:2px solid var(--black)}.drawer .photo img{height:200px}
+.drawer .body{overflow:auto;flex:1}.drawer .confirm{flex-wrap:nowrap}
+.step2{display:none;border:2px solid var(--amber);margin:10px 16px;padding:10px;background:hsla(38,92%,58%,.08)}
+.step2.show{display:block}
+.step2 p{font-size:12px;color:var(--ink2);margin-bottom:8px}
+/* option C: staged pick bar */
+.stage{display:grid;grid-template-columns:64px 1fr auto auto;gap:12px;align-items:center;padding:8px 14px;border-bottom:2px solid var(--black);
+background:linear-gradient(90deg,hsla(38,92%,58%,.14),var(--tile) 70%)}
+.stage .mini{width:64px;height:46px;background:var(--sunken);overflow:hidden;display:flex;align-items:flex-end;justify-content:center;border:1px solid var(--edge)}
+.stage .mini img{height:46px}
+.stage .nm{font:700 15px var(--sans)}.stage .sub{font:11px var(--mono);color:var(--ink2)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000;border:2px solid var(--green);color:var(--green);
+font:700 12px var(--mono);padding:10px 16px;display:none;z-index:99}
+.toast.show{display:block}
+.opt{display:none}.opt.on{display:block}
+.legend{position:fixed;left:12px;bottom:44px;max-width:440px;background:#000;border:1px dashed var(--amber);padding:10px 12px;font:11px/1.5 var(--mono);color:var(--ink2);z-index:30}
+.legend b{color:var(--amber)}
+</style></head>
+<body>
+<div class="sw"><b>MOCK · PICK + CONFIRM</b>
+  <div class="chip on" data-opt="A">A · Scout card popup</div>
+  <div class="chip" data-opt="B">B · Side drawer, two-step</div>
+  <div class="chip" data-opt="C">C · Staged pick bar</div>
+  <span>sample stats · photos from ESPN · nothing here talks to a server</span></div>
+<div class="tabs"><div>⚔ WAR ROOM</div><div>VALUATIONS AND POOL</div><div>TRADE DESK</div><div class="on">DRAFT ROOM</div><div>PLANS</div></div>
+<div class="clockbar me"><span class="lamp"></span><span class="big">YOU ARE ON THE CLOCK · 1.03</span>
+  <span class="t" id="clk">12d 23:58:12</span><span class="s">closes Sat Dec 12, 10:41 AM your time · next after you: 1.04 Franchise 07</span>
+  <span class="sp"></span><span class="s">Startup draft · 43 rounds · every pick signs a 1-year minimum contract</span></div>
+
+<div id="app"></div>
+
+<div class="scrim" id="scrim"></div>
+<div class="drawer" id="drawer"></div>
+<div class="toast" id="toast"></div>
+<div class="legend" id="legend"></div>
+
+<script>
+const H=id=>`https://a.espncdn.com/i/headshots/nfl/players/full/${id}.png`;
+const P=[
+ {id:'p1',n:"Ja'Marr Chase",pos:'WR',tm:'CIN',espn:4362628,age:25,ht:'6-0',wt:201,col:'LSU',exp:5,dr:'2021 R1 #5',
+  s:[['2025',17,'128 rec','1,612 yds','14 TD'],['2024',17,'127 rec','1,708 yds','17 TD']],sv:1,dv:2,need:'You have 0 WR. Starting lineup needs 3.',news:'Full practice all week. No injury designation.'},
+ {id:'p2',n:'Justin Jefferson',pos:'WR',tm:'MIN',espn:4262921,age:26,ht:'6-1',wt:195,col:'LSU',exp:6,dr:'2020 R1 #22',
+  s:[['2025',17,'104 rec','1,401 yds','8 TD'],['2024',17,'103 rec','1,533 yds','10 TD']],sv:2,dv:4,need:'You have 0 WR. Starting lineup needs 3.',news:'No injury designation.'},
+ {id:'p3',n:'Puka Nacua',pos:'WR',tm:'LAR',espn:4426515,age:24,ht:'6-2',wt:212,col:'BYU',exp:3,dr:'2023 R5 #177',
+  s:[['2025',16,'112 rec','1,480 yds','9 TD'],['2024',11,'79 rec','990 yds','3 TD']],sv:3,dv:1,need:'You have 0 WR. Starting lineup needs 3.',news:'No injury designation.'},
+ {id:'p4',n:'CeeDee Lamb',pos:'WR',tm:'DAL',espn:4241389,age:26,ht:'6-2',wt:198,col:'Oklahoma',exp:6,dr:'2020 R1 #17',
+  s:[['2025',16,'98 rec','1,310 yds','8 TD'],['2024',15,'101 rec','1,194 yds','6 TD']],sv:4,dv:5,need:'You have 0 WR. Starting lineup needs 3.',news:'Limited Wednesday (ankle), full Friday.'},
+ {id:'p5',n:'Josh Allen',pos:'QB',tm:'BUF',espn:3918298,age:29,ht:'6-5',wt:237,col:'Wyoming',exp:8,dr:'2018 R1 #7',
+  s:[['2025',17,'3,920 yds','29 pass TD','12 rush TD'],['2024',17,'3,731 yds','28 pass TD','12 rush TD']],sv:5,dv:9,need:'You have 0 QB. Starting lineup needs 1 (2 with superflex).',news:'No injury designation.'},
+ {id:'p6',n:'Lamar Jackson',pos:'QB',tm:'BAL',espn:3916387,age:28,ht:'6-2',wt:205,col:'Louisville',exp:8,dr:'2018 R1 #32',
+  s:[['2025',16,'3,610 yds','30 pass TD','6 rush TD'],['2024',17,'4,172 yds','41 pass TD','4 rush TD']],sv:6,dv:10,need:'You have 0 QB.',news:'No injury designation.'},
+ {id:'p7',n:'Micah Parsons',pos:'LB',tm:'GB',espn:4361423,age:26,ht:'6-3',wt:245,col:'Penn State',exp:5,dr:'2021 R1 #12',
+  s:[['2025',16,'52 tkl','14.0 sacks','3 FF'],['2024',13,'43 tkl','12.0 sacks','1 FF']],sv:7,dv:6,need:'You have 0 LB (IDP). Lineup needs 3.',news:'No injury designation.'},
+ {id:'p8',n:'Brock Bowers',pos:'TE',tm:'LV',espn:4432665,age:23,ht:'6-3',wt:230,col:'Georgia',exp:2,dr:'2024 R1 #13',
+  s:[['2025',15,'96 rec','1,050 yds','6 TD'],['2024',17,'112 rec','1,194 yds','5 TD']],sv:8,dv:3,need:'You have 0 TE. Lineup needs 1.',news:'No injury designation.'},
+];
+const taken=[['1.02','Franchise 03','Bijan Robinson','RB'],['1.01','Franchise 18','Jahmyr Gibbs','RB']];
+let opt='A',queue=['p3','p8'],staged='p3',pos='ALL';
+const $=s=>document.querySelector(s), esc=s=>s;
+const photo=(p,cls='')=>`<div class="photo ${cls}"><span class="ini">${p.n.split(' ').map(w=>w[0]).join('')}</span>
+  <img src="${H(p.espn)}" alt="${p.n}" onerror="this.remove()"><span class="teamc">${p.tm} · ${p.pos}</span></div>`;
+const facts=p=>`<div class="facts"><div><small>Age</small><b>${p.age}</b></div><div><small>Ht / Wt</small><b>${p.ht} · ${p.wt}</b></div>
+  <div><small>College</small><b>${p.col}</b></div><div><small>NFL yrs</small><b>${p.exp}</b></div></div>`;
+const HD={QB:['PASS YDS','PASS TD','RUSH TD'],LB:['TACKLES','SACKS','FORCED FUM'],WR:['REC','YDS','TD'],TE:['REC','YDS','TD'],RB:['RUSH YDS','REC','TD']};
+const statT=p=>`<table class="stats"><tr><th>SEASON</th><th>G</th>${(HD[p.pos]||['','','']).map(h=>`<th>${h}</th>`).join('')}</tr>${p.s.map(r=>`<tr>${r.map(c=>`<td>${String(c).replace(/ (pass TD|rush TD|rec|yds|TD|tkl|sacks|FF)$/,'')}</td>`).join('')}</tr>`).join('')}</table>`;
+const valueSec=p=>`<div class="sec"><h4>Value and fit</h4><div class="vals"><span>Season rank <b>#${p.sv}</b></span><span>Dynasty rank <b>#${p.dv}</b></span><span>Drafted ${p.dr}</span></div>
+  <p class="note" style="margin-top:6px">${p.need}</p></div><div class="sec"><h4>Latest news</h4><p class="note">${p.news}</p></div>`;
+const holdBtn=(label,id)=>`<div class="hold" id="${id}"><i></i><span>${label}</span></div>`;
+function wireHold(id,onDone){const el=document.getElementById(id);if(!el)return;let t0,raf;const bar=el.querySelector('i');
+ const stop=()=>{cancelAnimationFrame(raf);if(!el.classList.contains('done'))bar.style.width='0'};
+ const tick=()=>{const k=Math.min(1,(performance.now()-t0)/900);bar.style.width=k*100+'%';if(k<1)raf=requestAnimationFrame(tick);
+   else{el.classList.add('done');el.querySelector('span').textContent='PICK IN · 1.03';setTimeout(onDone,500)}};
+ el.onpointerdown=()=>{t0=performance.now();raf=requestAnimationFrame(tick)};el.onpointerup=stop;el.onpointerleave=stop;
+ el.onkeydown=e=>{if(e.key===' '&&!e.repeat){t0=performance.now();raf=requestAnimationFrame(tick)}};el.onkeyup=stop;el.tabIndex=0}
+function drafted(p){closeAll();toast(`Drafted ${p.n} · 1.03 · 1-year minimum contract`);taken.unshift(['1.03','Franchise 32 (you)',p.n,p.pos]);
+ P.splice(P.indexOf(p),1);queue=queue.filter(q=>q!==p.id);if(staged===p.id)staged=queue[0];render()}
+function toast(s){const t=$('#toast');t.textContent=s;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3000)}
+function closeAll(){$('#scrim').classList.remove('open');$('#drawer').classList.remove('open')}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAll()});
+$('#scrim').onclick=e=>{if(e.target.id==='scrim')closeAll()};
+
+/* ---------- option A: centred scout card with hold-to-draft ---------- */
+function openA(p){$('#scrim').innerHTML=`<div class="card" role="dialog" aria-label="${p.n}">
+  <div class="top">${photo(p)}<div class="who"><span class="tag o" style="align-self:flex-start">ON THE CLOCK · PICK 1.03</span>
+  <h2>${p.n}</h2><div class="sub">${p.pos} · ${p.tm} · drafted ${p.dr}</div>${facts(p)}</div></div>
+  <div class="sec">${statT(p)}</div>${valueSec(p)}
+  <div class="confirm"><div class="what">Draft <b>${p.n}</b> with pick <b>1.03</b>. Signs a 1-year minimum contract. <b>A pick cannot be taken back</b> without the commissioner.</div>
+  <span class="btn ghost" onclick="closeAll()">Cancel · Esc</span>${holdBtn('HOLD TO DRAFT','holdA')}</div></div>`;
+ $('#scrim').classList.add('open');wireHold('holdA',()=>drafted(p))}
+
+/* ---------- option B: side drawer, scout first, then a deliberate second step ---------- */
+function openB(p){const d=$('#drawer');d.innerHTML=`<div class="ph"><span class="pt">Scouting card</span><span class="sp"></span><span class="btn sm" onclick="closeAll()">✕ Close</span></div>
+  <div class="body">${photo(p)}<div class="who"><h2>${p.n}</h2><div class="sub">${p.pos} · ${p.tm} · drafted ${p.dr}</div>${facts(p)}</div>
+  <div class="sec">${statT(p)}</div>${valueSec(p)}
+  <div class="step2" id="s2"><p>Pick <b>1.03</b> · <b>${p.n}</b> · ${p.pos} ${p.tm} · 1-year minimum contract.<br>This is final unless the commissioner changes it.</p>
+  <div style="display:flex;gap:8px"><span class="btn go" id="yesB">YES, DRAFT ${p.n.split(' ').pop().toUpperCase()}</span><span class="btn" onclick="document.getElementById('s2').classList.remove('show')">Not yet</span></div></div></div>
+  <div class="confirm"><span class="btn" onclick="addQ('${p.id}')">+ Queue</span><span class="sp"></span><span class="btn go" id="pickB">DRAFT AT 1.03 ▸</span></div>`;
+ d.classList.add('open');$('#pickB').onclick=()=>{$('#s2').classList.add('show');$('#s2').scrollIntoView({behavior:'smooth'})};
+ $('#yesB').onclick=()=>drafted(p)}
+
+/* ---------- option C: the queue's top player is staged in a bar; card opens from the bar ---------- */
+function openC(p){openA(p)}
+function addQ(id){if(!queue.includes(id))queue.push(id);if(!staged)staged=id;render();toast('Added to your queue')}
+
+function board(){const list=P.filter(p=>pos==='ALL'||p.pos===pos||(pos==='IDP'&&['LB','DL','DB'].includes(p.pos)));
+ const act=p=>opt==='C'?`<span class="btn sm" onclick="event.stopPropagation();staged='${p.id}';render()">Stage</span>`
+   :`<span class="btn sm go" onclick="event.stopPropagation();open${opt}(P.find(x=>x.id==='${p.id}'))">Draft ▸</span>`;
+ return list.map(p=>`<div class="row pickable" style="grid-template-columns:28px 30px 1fr 40px auto auto" onclick="open${opt}(P.find(x=>x.id==='${p.id}'))">
+  <span class="mute">${p.sv}</span><span class="pos">${p.pos}</span><span class="ell">${p.n}</span><span class="mute">${p.tm}</span>
+  ${queue.includes(p.id)?'<span class="tag">QUEUED</span>':`<span class="btn sm" onclick="event.stopPropagation();addQ('${p.id}')">+ Queue</span>`}${act(p)}</div>`).join('')}
+function render(){
+ const s=P.find(p=>p.id===staged);
+ const stage=opt==='C'&&s?`<div class="stage"><div class="mini"><img src="${H(s.espn)}" onerror="this.remove()"></div>
+  <div><div class="nm">${s.n}</div><div class="sub">${s.pos} · ${s.tm} · Season #${s.sv} · Dynasty #${s.dv} · staged from ${queue[0]===s.id?'the top of your queue':'the board'}</div></div>
+  <span class="btn" onclick="openA(P.find(x=>x.id==='${s.id}'))">Scouting card</span>${holdBtn('HOLD TO DRAFT AT 1.03','holdC')}</div>`:'';
+ $('#app').innerHTML=stage+`<div class="lay" style="${stage?'height:calc(100vh - 38px - 46px - 37px - 64px)':''}">
+ <section class="panel"><div class="ph"><span class="pt">Draft clock and board</span><span class="sp"></span><span class="chip on">All picks</span><span class="chip">My picks</span></div>
+  <div class="next">Your picks: <b>1.03</b> now · 2.30 (in 59 picks) · 3.03 (in 65)</div>
+  <div class="pb">${taken.map(t=>`<div class="row" style="grid-template-columns:38px 1fr 1fr"><span class="mute">${t[0]}</span><span class="ell">${t[1]}</span><span class="ell">${t[2]} · ${t[3]}</span></div>`).join('')}</div>
+  <div class="pf">newest pick first</div></section>
+ <section class="panel"><div class="ph"><span class="pt">Player board</span><span class="sp"></span>
+  ${['ALL','QB','RB','WR','TE','IDP'].map(c=>`<span class="chip ${pos===c?'on':''}" onclick="pos='${c}';render()">${c}</span>`).join('')}
+  <input class="srch" placeholder="Search player or team"><select><option>Season value</option><option>Dynasty value</option><option>Name</option></select></div>
+  <div class="shape"><span>QB<b>0/2</b></span><span>RB<b>0/3</b></span><span>WR<b>0/3</b></span><span>TE<b>0/1</b></span><span>DL<b>0/2</b></span><span>LB<b>0/3</b></span><span>DB<b>0/3</b></span><span>K<b>0/1</b></span><span>OL<b>auction</b></span></div>
+  <div class="pb">${board()}</div><div class="pf">${P.length} shown · click a player for the scouting card</div></section>
+ <section class="panel"><div class="ph"><span class="pt">My queue</span><span class="sp"></span><span class="mute">auto-picks at 0:00</span></div>
+  <div class="pb">${queue.map((id,i)=>{const p=P.find(x=>x.id===id);return p?`<div class="row pickable" style="grid-template-columns:16px 30px 1fr auto" onclick="open${opt}(P.find(x=>x.id==='${id}'))">
+   <span class="mute">${i+1}</span><span class="pos">${p.pos}</span><span class="ell">${p.n}</span>${opt==='C'?'':`<span class="btn sm go" onclick="event.stopPropagation();open${opt}(P.find(x=>x.id==='${id}'))">Draft ▸</span>`}</div>`:''}).join('')||'<div class="row mute">Queue players from the board.</div>'}</div>
+  <div class="pf">top of the queue is auto-picked when your clock runs out</div></section></div>`;
+ if(opt==='C'&&s)wireHold('holdC',()=>drafted(s));
+ $('#legend').innerHTML={A:`<b>A · Scout card popup.</b> Click any player (board or queue) or "Draft ▸". A centred card shows photo, bio, last two seasons, value ranks, roster need and news. Draft only by <b>holding</b> the button ~1 second. Esc or Cancel backs out.`,
+  B:`<b>B · Side drawer, two-step.</b> The card slides in from the right so the board stays visible. "Draft at 1.03" opens a second, plain-words confirmation: <b>Yes, draft [player]</b> / Not yet. Two deliberate clicks, no holding.`,
+  C:`<b>C · Staged pick bar.</b> The top of your queue is always staged in a bar under the clock. "Stage" on the board swaps who is staged. <b>Hold to draft</b> right from the bar; "Scouting card" opens the full card (same as A).`}[opt];}
+document.querySelectorAll('.sw .chip').forEach(c=>c.onclick=()=>{document.querySelectorAll('.sw .chip').forEach(x=>x.classList.remove('on'));c.classList.add('on');opt=c.dataset.opt;closeAll();render()});
+let left=12*86400+23*3600+58*60+12;setInterval(()=>{left--;const d=Math.floor(left/86400),h=Math.floor(left%86400/3600),m=Math.floor(left%3600/60),s=left%60;
+ $('#clk').textContent=`${d}d ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`},1000);
+const q=new URLSearchParams(location.search);if(q.get('o')){opt=q.get('o');document.querySelectorAll('.sw .chip').forEach(x=>x.classList.toggle('on',x.dataset.opt===opt))}
+render();if(q.get('card')){const p=P.find(x=>x.id===q.get('card'));window['open'+opt](p);if(q.get('step2'))$('#s2').classList.add('show')}
+</script></body></html>

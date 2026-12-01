@@ -17,6 +17,8 @@ export type WarRoomNative = { league: string; mine: string; sessionFranchise?: s
   leave: (node?: Node) => void; week?: number; embedded?: boolean; tabs?: HTMLElement | null;
   workspace?: string; navigateWorkspace?: (workspace: string) => void;
   reading?: NativeHQ; owner?: boolean; inspectPlayer?: PlayerCandidate;
+  /** The viewer is this league's commissioner: the draft room offers its clock and tray controls. */
+  commissioner?: boolean;
   onPlayers?: (players: PlayerCandidate[]) => void;
   /** The league's franchises once read, for a franchise picker outside the War Room. */
   onTeams?: (teams: { id: string; name: string }[]) => void;
@@ -29,12 +31,12 @@ export type WarRoomHeaderReading = { name?: string; record?: string; standing?: 
   valuesPreparing?: boolean;
   runway?: HQCap[]; errors: string[] };
 export function useWarRoomRead<T>(key: string,
-  read: (publish: ReadPublish<T>) => Promise<T>) {
+  read: (publish: ReadPublish<T>) => Promise<T>, events: { onChange: typeof hqEvents.onChange } = hqEvents) {
   return useContractRead<T>(key, async publish => {
     try { return await read(publish); } catch (error) {
       console.warn('War Room read failed:', error); throw error;
     }
-  }, hqEvents);
+  }, events);
 }
 export function nativeWarRoomHeader(r: NativeHQ): WarRoomHeaderReading {
   return { name: r.leagueName, record: r.record, standing: r.standing, standingsNote: r.standingsNote,

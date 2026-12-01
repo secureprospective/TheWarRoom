@@ -1,14 +1,14 @@
 import type { Change } from '../commissioner/forms';
-import type { Draft } from './draft';
+import { liveAuction, type Draft } from './draft';
 
 // What the tray can be opened for. A pick is named by its round, the franchise it began with, and for an
 // extra pick added after it, which one.
 export type PickRef = { round: number; original: string; extra: number };
 export type TrayAction =
-  | { kind: 'skip' | 'pause' | 'resume' | 'set' | 'restore' | 'close' | 'open' }
+  | { kind: 'skip' | 'pause' | 'resume' | 'set' | 'restore' | 'close' | 'open' | 'end' }
   | { kind: 'assign' | 'insert' | 'change'; ref: PickRef };
 
-const plain = ['skip', 'pause', 'resume', 'set', 'restore', 'close', 'open'] as const;
+const plain = ['skip', 'pause', 'resume', 'set', 'restore', 'close', 'open', 'end'] as const;
 const onPick = ['assign', 'insert', 'change'] as const;
 
 // The value a launcher sends: "skip", or "assign 1 franchise.03 0".
@@ -37,13 +37,29 @@ export const trayWords = {
   restore: { title: 'Restore the draft to an earlier point', confirm: 'Restore the draft',
     close: 'Close restore' },
   close: { title: 'Close the draft', confirm: 'Close the draft', close: 'Close the draft form' },
+  end: { title: 'End the auction', confirm: 'End the auction now', close: 'Close end the auction' },
   open: { title: 'Open the startup draft', confirm: 'Open the startup draft', close: 'Close open the draft' },
 } as const;
 
 export function wordsFor(action: TrayAction, draft: Draft) {
   if (action.kind === 'assign' && draft.startup) return { title: 'Choose a player for a pick',
     confirm: 'Give this player to the pick', close: 'Close choose a player' };
+  // A running auction has bid and nomination clocks, not a pick clock.
+  if ((action.kind === 'pause' || action.kind === 'resume') && liveAuction(draft)) {
+    const verb = action.kind === 'pause' ? 'Pause' : 'Resume';
+    return { title: `${verb} the auction`, confirm: `${verb} the auction`, close: `Close ${action.kind}` };
+  }
+  // In an auction a restore undoes the sales after the chosen one: the players go back on the board.
+  if (action.kind === 'restore' && liveAuction(draft))
+    return { title: 'Undo sales', confirm: 'Undo the sales after this point', close: 'Close undo sales' };
   return trayWords[action.kind];
+}
+
+// firstInputs starts an auction's undo at the point before its latest sale, the usual undo; the commissioner
+// may choose an earlier one.
+export function firstInputs(action: TrayAction, draft: Draft): Inputs {
+  if (action.kind !== 'restore' || !liveAuction(draft)) return noInputs;
+  return { ...noInputs, checkpoint: draft.checkpoints[1]?.entry ?? '' };
 }
 
 export type Inputs = { player: string; franchise: string; minutes: string; checkpoint: string };
@@ -52,7 +68,7 @@ export const noInputs: Inputs = { player: '', franchise: '', minutes: '', checkp
 const refOf = (r: PickRef) => ({ round: r.round, original: r.original,
   ...(r.extra > 0 ? { extra: r.extra } : {}) });
 const commands = { skip: 'draft.skip', assign: 'draft.assign', insert: 'draft.insert',
-  change: 'draft.change', pause: 'draft.timer', resume: 'draft.timer', set: 'draft.timer',
+  change: 'draft.change', pause: 'draft.timer', resume: 'draft.timer', set: 'draft.timer', end: 'draft.timer',
   restore: 'draft.revert', close: 'draft.archive', open: 'draft.startup.open' } as const;
 
 // what is still missing before the change can be sent, in words; empty once it is whole.
@@ -77,7 +93,7 @@ function actOf(a: TrayAction, draft: Draft, i: Inputs): object | undefined {
         p.extra === a.ref.extra);
       return { ...refOf(a.ref), player: i.player, replaces: held?.player ?? '' };
     }
-    case 'pause': case 'resume': return { timer: a.kind };
+    case 'pause': case 'resume': case 'end': return { timer: a.kind };
     case 'set': return { timer: 'set', seconds: Number(i.minutes) * 60 };
     case 'restore': return { to: i.checkpoint };
     case 'close': case 'open': return undefined;

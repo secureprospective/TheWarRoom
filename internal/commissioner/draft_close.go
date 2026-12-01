@@ -27,6 +27,8 @@ func PrepareDraftAppend(raw *RawCommand, records []Record, now time.Time, facts 
 		return prepareClose(raw, records, now, facts, standings)
 	case DraftStartupOpen:
 		return prepareStartupOpen(raw, records, now)
+	case DraftRevert:
+		prepareAuctionRestore(raw, records, now)
 	}
 	return nil
 }
@@ -198,12 +200,26 @@ func NextDraftDeadline(records []Record, at time.Time, standings DraftStandings)
 		}
 		if !basis.started {
 			next = NearerFutureDeadline(next, basis.start, at)
-		} else if clock := basis.draft.OnClock; clock != nil && !clock.Paused &&
-			basis.rules.Draft.OnExpire.Value != leaguerules.WaitPick {
-			next = NearerFutureDeadline(next, clock.Deadline, at)
+		} else if clock := basis.draft.OnClock; clock != nil && !clock.Paused {
+			// A computer team on the clock picks now; if a pass ends before its pick, come back in seconds.
+			if computerOnClock(records, basis, at) {
+				next = NearerFutureDeadline(next, at.Add(computerTurnRetry), at)
+			} else if basis.rules.Draft.OnExpire.Value != leaguerules.WaitPick {
+				next = NearerFutureDeadline(next, clock.Deadline, at)
+			}
 		}
 	}
 	return next
+}
+
+// computerTurnRetry is how soon the due worker looks again while a computer team is on the clock.
+const computerTurnRetry = 5 * time.Second
+
+// computerOnClock reports a franchise with no owner, or with autodraft on, on the draft's clock.
+func computerOnClock(records []Record, basis draftBasis, at time.Time) bool {
+	owner := basis.draft.OnClock.Owner
+	vacant, err := AutomaticFranchise(records, owner)
+	return err == nil && vacant || autodraftTurn(records, basis.key, owner, at)
 }
 
 // draftSeasonsKnown are the drafts with a start, an opening, a pick or any other live change recorded.

@@ -1,6 +1,7 @@
 package commissioner
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -54,6 +55,9 @@ type NativeAssetIdentity struct {
 	Position  string `json:"position"`
 }
 
+// ErrBeforeRosterHistory means the asked time precedes the league's first recorded roster.
+var ErrBeforeRosterHistory = errors.New("roster history before the starting observation is not recorded")
+
 // NativeAssetsAsOf projects effective-dated history from its earliest recorded roster state.
 // Entries learned later may repair earlier history; receipt times remain unchanged.
 func NativeAssetsAsOf(league string, records []Record, at time.Time) (NativeAssets, error) {
@@ -69,7 +73,7 @@ func NativeAssetsAsOf(league string, records []Record, at time.Time) (NativeAsse
 		return NativeAssets{}, err
 	}
 	if seed.Seeded && at.Before(rosterHistoryStart(seed.Snapshot.RosterAt, visible)) {
-		return NativeAssets{}, fmt.Errorf("roster history before the starting observation is not recorded")
+		return NativeAssets{}, ErrBeforeRosterHistory
 	}
 	return NativeAssetsReading(league, records, at)
 }

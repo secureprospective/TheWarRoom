@@ -1,6 +1,7 @@
 package commissioner
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -260,6 +261,10 @@ func lineupAssetsForCheck(
 	}
 	if lock, held := firstKickoff(env); held && !now.Before(lock) {
 		assets, err := NativeAssetsAsOf(raw.League, records, lock)
+		if errors.Is(err, ErrBeforeRosterHistory) {
+			// The league began after the week's first kickoff: no roster was frozen then.
+			return current, false, nil
+		}
 		if err != nil {
 			return NativeAssets{}, false, err
 		}

@@ -86,7 +86,7 @@ func projectNativeEntry(assets *NativeAssets, records []Record, i int, waivers *
 		return applyNativeRollover(assets, record)
 	case ContractDecisionSet:
 		return applyContractDecision(assets.Snapshot, records, i)
-	case DraftPick, DraftAssign, DraftInsert, DraftChange, DraftArchive:
+	case DraftPick, DraftSale, DraftAssign, DraftInsert, DraftChange, DraftArchive:
 		projectDraftEntry(assets.Snapshot, record)
 	case ContractEdit, CapAdjust, CapRelief, ReserveException:
 		if !assets.Seeded {
@@ -134,6 +134,8 @@ func projectDraftEntry(seed *RawNativeSnapshot, record Record) {
 	switch record.Command.Command {
 	case DraftPick:
 		applyDraftPick(seed, record)
+	case DraftSale:
+		applyDraftSale(seed, record)
 	case DraftAssign, DraftInsert:
 		applyDraftTray(seed, record)
 	case DraftChange:

@@ -39,6 +39,8 @@ func scoringKindPaths() []FieldPath {
 //     before them, so an older league scores exactly as it did.
 //   - version 10 (2026-11-23) records computer picks ranked by dynasty value, as they always were, for a
 //     seed recorded before the setting.
+//   - version 11 (2026-11-30) records the startup draft as picks, with the auction settings a new seed
+//     has, for a seed recorded before the auction settings: an older league drafts exactly as it did.
 //   - version 8 (2026-10-28) records the incoming rookie class out of the startup draft pool, as every
 //     new seed has it, for a seed recorded before the setting.
 func seedUpgrades() []seedUpgrade {
@@ -96,10 +98,17 @@ func seedUpgrades() []seedUpgrade {
 				return !anyRecorded(recorded, []FieldPath{"draft.autopickRanking"})
 			},
 			values: legacyValues},
+		{version: 11, fields: auctionPaths(),
+			applies: func(recorded map[FieldPath]Setting) bool { return !anyRecorded(recorded, auctionPaths()) },
+			values:  legacyValues},
 	}
 }
 
 func legacyValues(map[FieldPath]Setting) RuleSet { return LegacyNFL() }
+
+func auctionPaths() []FieldPath {
+	return []FieldPath{"draft.startupMethod", "draft.auctionPlayers", "draft.bidClock", "draft.nominationClock"}
+}
 
 func startupPaths() []FieldPath {
 	return []FieldPath{"draft.startupRounds", "draft.startupOrder", "draft.startupList", "draft.startupPattern",

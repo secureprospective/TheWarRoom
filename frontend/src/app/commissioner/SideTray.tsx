@@ -62,8 +62,8 @@ export default function SideTray({
       </section>
     </div>
   );
-  // Drawn at the app root, so no scrolling screen beneath can paint its scroll bar over the tray. Outside
-  // the app (a bare test host) there is no root to draw at, and the tray stays where it was opened.
-  const layer = opener.closest?.('.twr-app');
+  // Drawn at the app root (.twr-app, or the v3 shell's #app), so no scrolling screen beneath can paint its
+  // scroll bar over the tray. Outside the app (a bare test host) there is no root, and it stays in place.
+  const layer = opener.closest?.('.twr-app, #app');
   return layer ? createPortal(tray, layer) : tray;
 }

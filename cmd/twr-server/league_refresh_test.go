@@ -574,7 +574,7 @@ func enableServerTrading(t *testing.T, store *history.Store, league, principal s
 		{"cap.enforcement", `"hard"`},
 		{"cap.quantum", `100000`},
 		{"calendar.timezone", `"UTC"`},
-		{"calendar.tradeDeadline", `"2026-12-01T00:00:00Z"`},
+		{"calendar.tradeDeadline", `"2099-12-01T00:00:00Z"`}, // far ahead: these tests run on the real clock
 	} {
 		execOnStore(t, store, league, commissioner.RawCommand{
 			Command: commissioner.RulesSet, Request: "rule-" + rule[0],

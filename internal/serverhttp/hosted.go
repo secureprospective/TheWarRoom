@@ -397,10 +397,10 @@ func (h Hosted) authenticateNative(w http.ResponseWriter, r *http.Request) (nati
 // requestContext carries what the rest of the request reads: the football the workflow names, who
 // asks, and the league's pin, fixed once for the whole request.
 func (h Hosted) requestContext(ctx context.Context, raw RawNativeRequest, league, principal string) context.Context {
-	if raw.Workflow != nil {
-		ctx = leagueservice.WithFootballDigest(ctx, raw.Workflow.Football)
-	}
 	ctx = h.withRequestPin(withReplyPrincipal(ctx, principal), league)
+	if raw.Workflow != nil {
+		ctx = leagueservice.WithFootballDigest(ctx, workflowFootball(*raw.Workflow, h.pinFor(ctx, league)))
+	}
 	if raw.Pick != nil {
 		// A pick names no evidence the owner reviewed, so it is judged by the league's own pinned football,
 		// the same evidence its draft reading shows.
@@ -439,7 +439,11 @@ func (h Hosted) decodeNative(w http.ResponseWriter, r *http.Request, raw *RawNat
 	}
 	league, err := raw.validatedLeague(h.workflows)
 	if err != nil {
-		log.Printf("native request refused: %v", err)
+		named := ""
+		if raw.Workflow != nil {
+			named = fmt.Sprintf(" (workflow %q, mode %q)", raw.Workflow.Command, raw.Workflow.Mode)
+		}
+		log.Printf("native request refused%s: %v", named, err)
 		return "", false
 	}
 	return league, raw.matchesPath(r.URL.Path)
@@ -635,8 +639,10 @@ func (a accountAdmission) Admit(ctx context.Context, access commissioner.Access)
 		return fmt.Errorf("league policy: %w", err)
 	}
 	principal := governance.Principal(commissioner.PrincipalFor(records, access.Principal))
-	if err := a.totp.CheckPrivileged(ctx, policy, principal, a.proof); err != nil {
-		return fmt.Errorf("privileged authentication: %w", err)
+	if commissionerPower(access, policy, principal) {
+		if err := a.totp.CheckPrivileged(ctx, policy, principal, a.proof); err != nil {
+			return fmt.Errorf("privileged authentication: %w", err)
+		}
 	}
 	if err := admitLeagueAccess(access, policy, principal, records); err != nil {
 		return err
@@ -645,6 +651,56 @@ func (a accountAdmission) Admit(ctx context.Context, access commissioner.Access)
 		return a.checkRoleTarget(ctx, access.Raw.Args.People.Principal)
 	}
 	return nil
+}
+
+// commissionerPower reports whether this access uses commissioner powers, so a commissioner's recent
+// authenticator proof is needed (ADR 0009). An owner of a team reading what every member reads, or acting
+// for the team they own, needs only their session; a read that shows commissioners more, an action for a
+// team they do not own (a caretaker seat included), and everything else needs the proof. Authorization
+// still runs after this for every access.
+func commissionerPower(access commissioner.Access, policy governance.State, principal governance.Principal) bool {
+	if !policy.OwnsAFranchise(principal) {
+		return true
+	}
+	if access.Mode == "read" {
+		// Any owner may read their own team's lineup; other teams' unset lineups are a commissioner view.
+		if access.Operation == "lineup.read" {
+			f, ok := policy.Franchise(governance.FranchiseID(access.Franchise))
+			return access.Franchise == "" || !ok || f.Seat != principal
+		}
+		return commissionerReading(access.Operation)
+	}
+	// A change dated other than now (a backdated cut or reserve) is checked under the commissioner's role
+	// later in the write, so it is a commissioner power even on their own team.
+	if e := access.Raw.Effective; e != "" && e != "now" {
+		return true
+	}
+	var franchise string
+	switch {
+	case privateOwnerPersonalOperation(access.Operation):
+		franchise = access.Franchise
+	case access.DraftPick != nil:
+		franchise = access.DraftPick.Franchise
+	default:
+		franchise = commissioner.OwnerActionFranchise(access.Raw)
+	}
+	f, ok := policy.Franchise(governance.FranchiseID(franchise))
+	return franchise == "" || !ok || f.Seat != principal
+}
+
+// commissionerReading names the readings that keep the authenticator proof (inventory 2026-11-30, ADR 0009):
+// every commish.* reading except the few that read the same for everyone, and the other readings that show
+// a commissioner more than an owner. stats.queue.read is kept until its "statistics.manage" label is
+// settled. A new commish.* reading keeps the proof until it is listed here as the same for everyone.
+func commissionerReading(operation string) bool {
+	switch operation {
+	case "commish.rules.read", "commish.rules.preset.read", "commish.corrections.read", "commish.notices.read",
+		"commish.controls.read", "commish.leagues.read", "commish.actor.read":
+		return false
+	case "lineup.read", "franchise.moves.history.read", "stats.queue.read":
+		return true
+	}
+	return strings.HasPrefix(operation, "commish.")
 }
 
 type unknownRoleTarget struct{}

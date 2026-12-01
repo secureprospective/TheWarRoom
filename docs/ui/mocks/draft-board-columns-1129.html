@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Draft room player board: columns (mock 2026-11-29)</title>
+<style>
+:root{--canvas:hsl(28,9%,6%);--sunken:hsl(28,10%,4%);--tile:hsl(28,8%,8.5%);--raised:hsl(28,8%,11.5%);
+--ink:hsl(36,18%,90%);--ink2:hsl(32,9%,70%);--ink3:hsl(30,6%,52%);--edge:hsl(30,6%,27%);--edge-hi:hsl(36,12%,80%);
+--black:hsl(28,20%,2%);--rule:hsl(28,10%,12.5%);--green:hsl(145,50%,58%);--blue:hsl(210,80%,66%);--amber:hsl(38,92%,58%);
+--mono:"JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace;--sans:"Inter","Noto Sans",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0}
+body{background:var(--canvas);color:var(--ink);font:13px/1.35 var(--sans);font-feature-settings:"tnum" 1;padding:10px}
+.sw{display:flex;gap:8px;align-items:center;padding:8px 10px;background:#000;border:1px dashed var(--amber);margin-bottom:8px;font:12px var(--mono);color:var(--ink2)}
+.sw b{color:var(--amber)}
+.panel{background:var(--tile);border:2px solid var(--black);box-shadow:inset 0 0 0 1px var(--rule)}
+.ph{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--edge)}
+.pt{font:700 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;margin-right:auto}
+.chip{font:600 11px var(--mono);letter-spacing:.06em;padding:4px 9px;border:1px solid var(--edge);background:var(--sunken);color:var(--ink2);cursor:pointer}
+.chip:hover{border-color:var(--edge-hi);color:var(--ink)}.chip.on{background:var(--edge-hi);color:#000;border-color:var(--edge-hi)}
+.srch{background:var(--sunken);border:1px solid var(--edge);color:var(--ink);font:12px var(--sans);padding:5px 8px;width:170px}
+.wrap{max-height:70vh;overflow:auto}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+thead th{position:sticky;background:var(--raised);z-index:2;font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);
+  padding:6px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--edge);cursor:pointer;user-select:none}
+thead tr.grp th{top:0;cursor:default;font-size:11px;color:var(--ink3);text-align:center;border-bottom:1px solid var(--rule);background:var(--tile)}
+thead tr.grp th.g{border-left:2px solid var(--black)}
+thead tr.cols th{top:25px}
+thead th.l{text-align:left}
+thead th:hover{color:var(--ink)}
+thead th.on{color:var(--amber)}
+thead th.on::after{content:" ▼"}thead th.on.asc::after{content:" ▲"}
+thead th .i{display:inline-block;width:13px;height:13px;border:1px solid var(--ink3);border-radius:50%;font:700 10px/11px var(--mono);text-align:center;margin-left:3px;color:var(--ink3)}
+td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--rule);white-space:nowrap;font-family:var(--mono);font-size:12px}
+td.l{text-align:left;font-family:var(--sans);font-size:13px}
+td.g,th.g{border-left:2px solid var(--black)}
+tbody tr:hover td{background:var(--raised)}
+.pos{font:700 11px var(--mono);border:1px solid var(--edge);padding:1px 4px;color:var(--ink2)}
+.nm{color:var(--ink);text-decoration:underline;text-decoration-color:var(--edge);cursor:pointer}
+.dep{font:700 11px var(--mono);padding:1px 5px;border:1px solid var(--edge)}
+.dep.s1{border-color:var(--green);color:var(--green)}.dep.s2{color:var(--ink2)}.dep.s3{color:var(--ink3)}
+.mute{color:var(--ink3)}
+.bar{display:inline-block;height:6px;background:var(--amber);vertical-align:middle;margin-right:6px;opacity:.75}
+.btn{font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--edge);background:var(--sunken);color:var(--ink2);cursor:pointer}
+.legend{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:10px;border-top:1px solid var(--edge);font-size:12px;color:var(--ink2)}
+.legend b{display:block;font:700 11px var(--mono);letter-spacing:.08em;color:var(--ink);text-transform:uppercase;margin-bottom:2px}
+.pf{padding:6px 10px;border-top:1px solid var(--edge);font:11px var(--mono);color:var(--ink3)}
+.tip{position:fixed;max-width:280px;background:#000;border:1px solid var(--edge-hi);padding:8px 10px;font:12px/1.45 var(--sans);color:var(--ink);display:none;z-index:9;pointer-events:none}
+</style></head><body>
+<div class="sw"><b>MOCK · PLAYER BOARD COLUMNS</b>&nbsp;Click a column heading to sort (click again to flip). Pick a position to see that position's stat line.
+ Hover ⓘ for what a number means. Numbers are sample data.</div>
+<section class="panel">
+ <div class="ph"><span class="pt">Player board</span><span id="chips"></span><input class="srch" placeholder="Search player or team" id="q"></div>
+ <div class="wrap"><table><thead id="th"></thead><tbody id="tb"></tbody></table></div>
+ <div class="legend">
+  <div><b>Depth</b>Where he sits on his NFL team's depth chart this week. QB1 = the starter.</div>
+  <div><b>2025 stats</b>Last season's real NFL numbers. Pick a position for its full stat line; All shows fantasy points.</div>
+  <div><b>Season / Dynasty</b>Our engine's points per game for this season, and over his career from here. Higher is better.</div>
+  <div><b>Scouting</b>How the engine rates his talent before production: draft slot, athletic testing, college. 0 to 100.</div>
+ </div>
+ <div class="pf" id="pf"></div>
+</section>
+<div class="tip" id="tip"></div>
+<script>
+// sample data (shape matches what the server would send)
+const D=[
+ ['Allen, Josh','QB','BUF','QB1',29,{g:17,cmp:'64.2',pyd:3920,ptd:29,int:9,ryd:531,rtd:12,fp:24.1},25.8,23.9,88],
+ ['Burrow, Joe','QB','CIN','QB1',29,{g:17,cmp:'68.9',pyd:4620,ptd:38,int:10,ryd:62,rtd:2,fp:22.0},22.4,21.0,91],
+ ['Jackson, Lamar','QB','BAL','QB1',28,{g:16,cmp:'66.1',pyd:3610,ptd:30,int:6,ryd:812,rtd:6,fp:23.7},24.1,22.6,72],
+ ['Daniels, Jayden','QB','WAS','QB1',25,{g:15,cmp:'67.5',pyd:3480,ptd:24,int:8,ryd:690,rtd:7,fp:21.3},21.9,23.4,93],
+ ['Robinson, Bijan','RB','ATL','RB1',23,{g:17,att:304,ryd:1456,ypc:'4.8',rec:61,reyd:470,td:15,fp:21.6},20.3,22.9,95],
+ ['Gibbs, Jahmyr','RB','DET','RB1',23,{g:17,att:250,ryd:1412,ypc:'5.6',rec:52,reyd:517,td:17,fp:22.4},20.9,22.5,94],
+ ['Walker III, Kenneth','RB','KCC','RB1',25,{g:15,att:228,ryd:1004,ypc:'4.4',rec:40,reyd:301,td:9,fp:14.8},14.0,13.6,81],
+ ["Chase, Ja'Marr",'WR','CIN','WR1',25,{g:17,tgt:175,rec:128,reyd:1612,ypr:'12.6',td:14,fp:23.9},21.2,22.0,90],
+ ['Nacua, Puka','WR','LAR','WR1',24,{g:16,tgt:150,rec:112,reyd:1480,ypr:'13.2',td:9,fp:21.0},19.4,21.7,62],
+ ['Smith-Njigba, Jaxon','WR','SEA','WR1',23,{g:17,tgt:142,rec:104,reyd:1390,ypr:'13.4',td:8,fp:18.5},17.6,19.8,86],
+ ['Bowers, Brock','TE','LVR','TE1',23,{g:15,tgt:130,rec:96,reyd:1050,ypr:'10.9',td:6,fp:15.9},15.1,17.8,92],
+ ['McBride, Trey','TE','ARI','TE1',26,{g:17,tgt:140,rec:108,reyd:1146,ypr:'10.6',td:4,fp:14.6},13.9,14.2,74],
+ ['Parsons, Micah','LB','GB','LB1',26,{g:16,tkl:52,sk:'14.0',int:0,ff:3,pd:2,fp:18.2},17.0,17.4,97],
+ ['Hutchinson, Aidan','DE','DET','DE1',25,{g:17,tkl:48,sk:'13.5',int:1,ff:2,pd:4,fp:17.1},16.6,17.0,96],
+ ['Hamilton, Kyle','S','BAL','S1',25,{g:17,tkl:101,sk:'2.0',int:4,ff:1,pd:11,fp:16.0},15.2,15.5,93],
+ ['Gardner, Sauce','CB','NYJ','CB1',25,{g:16,tkl:55,sk:'0.0',int:2,ff:0,pd:14,fp:11.4},10.8,11.6,90],
+ ['Love, Jeremiyah','RB','ARI','RB2',22,{g:11,att:120,ryd:560,ypc:'4.7',rec:18,reyd:140,td:4,fp:9.8},9.1,14.4,89],
+ ['Tucker, Justin','K','BAL','K1',36,{g:17,fg:'29/33',lng:56,xp:'41/41',fp:9.1},8.6,5.2,40],
+].map(([n,p,t,d,a,s,sv,dv,sc],i)=>({n,p,t,d,a,s,sv,dv,sc}));
+const IDP=['DT','DE','LB','CB','S'];
+const STAT={ // column key, heading, plain-words tip
+ QB:[['g','G','Games played'],['cmp','Cmp%','Completion percentage'],['pyd','Pass yds','Passing yards'],['ptd','Pass TD','Passing touchdowns'],['int','INT','Interceptions thrown'],['ryd','Rush yds','Rushing yards'],['rtd','Rush TD','Rushing touchdowns'],['fp','Pts/G','Fantasy points per game under this league\'s scoring']],
+ RB:[['g','G','Games played'],['att','Att','Rushing attempts'],['ryd','Rush yds','Rushing yards'],['ypc','Y/C','Yards per carry'],['rec','Rec','Receptions'],['reyd','Rec yds','Receiving yards'],['td','TD','Total touchdowns'],['fp','Pts/G','Fantasy points per game under this league\'s scoring']],
+ WR:[['g','G','Games played'],['tgt','Tgt','Targets'],['rec','Rec','Receptions'],['reyd','Yds','Receiving yards'],['ypr','Y/R','Yards per reception'],['td','TD','Touchdowns'],['fp','Pts/G','Fantasy points per game under this league\'s scoring']],
+ IDP:[['g','G','Games played'],['tkl','Tkl','Total tackles'],['sk','Sacks','Sacks'],['int','INT','Interceptions'],['ff','FF','Forced fumbles'],['pd','PD','Passes defended'],['fp','Pts/G','Fantasy points per game under this league\'s scoring']],
+ K:[['g','G','Games played'],['fg','FG','Field goals made / tried'],['lng','Long','Longest field goal'],['xp','XP','Extra points made / tried'],['fp','Pts/G','Fantasy points per game under this league\'s scoring']],
+ All:[['g','G','Games played'],['fp','Pts/G','Fantasy points per game under this league\'s scoring']],
+};
+STAT.TE=STAT.WR; IDP.forEach(p=>STAT[p]=STAT.IDP);
+let pos='All',sort='dv',asc=false,q='';
+const chips=['All','QB','RB','WR','TE','K','DT','DE','LB','CB','S'];
+document.getElementById('chips').innerHTML=chips.map(c=>`<span class="chip ${c===pos?'on':''}" data-c="${c}">${c==='All'?'ALL':c}</span>`).join(' ');
+document.getElementById('chips').onclick=e=>{const c=e.target.dataset.c;if(!c)return;pos=c;
+ document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x.dataset.c===c));if(!['sv','dv','sc','n','d','a','t'].includes(sort))sort='dv';draw()};
+document.getElementById('q').oninput=e=>{q=e.target.value.toLowerCase();draw()};
+const num=v=>typeof v==='number'?v:parseFloat(String(v).split('/')[0])||0;
+function val(r,k){return k==='n'?r.n:k==='t'?r.t:k==='d'?(parseInt(r.d.replace(/\D/g,''))||9):k==='a'?r.a:k==='sv'?r.sv:k==='dv'?r.dv:k==='sc'?r.sc:num(r.s[k]??-1)}
+const fmt=(k,v)=>v===undefined?'<span class=mute>—</span>':k==='fp'?Number(v).toFixed(1):typeof v==='number'&&v>=1000?v.toLocaleString('en-US'):v;
+function draw(){
+ const cols=STAT[pos];
+ const fixed=[['n','Player','',1],['t','Team','NFL team'],['d','Depth','Depth chart spot on his NFL team this week'],['a','Age','Age today']];
+ const eng=[['sv','Season','Engine points per game for this season'],['dv','Dynasty','Engine points per game over his career from here'],['sc','Scouting','Talent rating before production: draft slot, testing, college (0 to 100)']];
+ const th=(c,cls='')=>`<th class="${cls} ${sort===c[0]?'on':''} ${sort===c[0]&&asc?'asc':''}" data-k="${c[0]}" data-tip="${c[2]}">${c[1]}${c[2]?'<span class="i">i</span>':''}</th>`;
+ document.getElementById('th').innerHTML=`<tr class="grp"><th colspan="2"></th><th colspan="4" class="g">PLAYER</th><th colspan="${cols.length}" class="g">2025 STATS${pos==='All'?'':' · '+pos}</th><th colspan="3" class="g">OUR ENGINE</th><th colspan="1" class="g"></th></tr>
+ <tr class="cols"><th class="l">#</th><th class="l">Pos</th>${th(fixed[0],'l g')}${fixed.slice(1).map((c,i)=>th(c,i===0?'l':'')).join('')}
+ ${cols.map((c,i)=>th(c,i===0?'g':'')).join('')}${eng.map((c,i)=>th(c,i===0?'g':'')).join('')}<th class="g"></th></tr>`;
+ let rows=D.filter(r=>(pos==='All'||r.p===pos)&&(!q||r.n.toLowerCase().includes(q)||r.t.toLowerCase()===q));
+ rows.sort((a,b)=>{const x=val(a,sort),y=val(b,sort);const c=typeof x==='string'?x.localeCompare(y):x-y;return asc?c:-c});
+ if(sort==='n'||sort==='t'||sort==='d') if(!asc) rows.reverse();
+ document.getElementById('tb').innerHTML=rows.map((r,i)=>`<tr><td class="l mute">${i+1}</td><td class="l"><span class="pos">${r.p}</span></td>
+  <td class="l g"><span class="nm">${r.n}</span></td><td class="l mute">${r.t}</td><td class="l"><span class="dep s${r.d.replace(/\D/g,'')}">${r.d}</span></td><td>${r.a}</td>
+  ${cols.map((c,j)=>`<td class="${j===0?'g':''}">${fmt(c[0],r.s[c[0]])}</td>`).join('')}
+  <td class="g">${r.sv.toFixed(1)}</td><td><span class="bar" style="width:${r.dv*2}px"></span>${r.dv.toFixed(1)}</td><td>${r.sc}</td>
+  <td class="g"><span class="btn">+ Queue</span> <span class="btn">Stage</span></td></tr>`).join('');
+ document.getElementById('pf').textContent=`${rows.length} shown · sorted by ${document.querySelector('th.on')?.firstChild.textContent||''} ${asc?'low to high':'high to low'}`;
+}
+document.getElementById('th').onclick=e=>{const k=e.target.closest('th')?.dataset.k;if(!k)return;if(sort===k)asc=!asc;else{sort=k;asc=['n','t','d','a'].includes(k)}draw()};
+const tip=document.getElementById('tip');
+document.getElementById('th').onmousemove=e=>{const t=e.target.closest('th')?.dataset.tip;if(!t){tip.style.display='none';return}
+ tip.textContent=t;tip.style.display='block';tip.style.left=e.clientX+12+'px';tip.style.top=e.clientY+16+'px'};
+document.getElementById('th').onmouseleave=()=>tip.style.display='none';
+const qp=new URLSearchParams(location.search);if(qp.get('pos')){pos=qp.get('pos');document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x.dataset.c===pos))}
+draw();
+</script></body></html>

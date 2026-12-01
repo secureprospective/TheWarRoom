@@ -94,7 +94,7 @@ func (d *NativeDraft) addRoom(basis draftBasis, records []Record, facts nativech
 			d.Players[p.ID] = p
 		}
 	case d.Startup:
-		d.Available = startupPool(facts, taken)
+		d.Available = startupPool(facts, taken, basis.pool, basis.key.Season)
 	default:
 		d.Available = classRookies(facts, d.Season, taken)
 		for _, p := range d.Available {
@@ -102,6 +102,9 @@ func (d *NativeDraft) addRoom(basis draftBasis, records []Record, facts nativech
 		}
 	}
 	d.Checkpoints = draftCheckpoints(records, basis.key, facts)
+	if on := Autodrafters(records, basis.key); len(on) > 0 {
+		d.Autodraft = on
+	}
 	return nil
 }
 
@@ -185,11 +188,15 @@ func namedLabel(r Record, facts nativecheck.Facts) string {
 // draftCheckpoints lists, newest first, the draft's start and each change in force since.
 func draftCheckpoints(records []Record, key DraftKey, facts nativecheck.Facts) []DraftCheckpoint {
 	active := Replay(records).Active
+	inAuction := auctionPhase(records, key)
 	out := []DraftCheckpoint{}
 	for _, r := range records {
 		opens := r.Command.Command == DraftStart || r.Command.Command == DraftStartupOpen
+		// An auction's points are its sales: a nomination, a bid, a pause or an earlier undo is no place to
+		// stand (Lab 11-30: a pause became the newest point, so "undo the last sale" undid nothing).
+		lot := inAuction(r) && r.Command.Command != DraftSale
 		if !draftCheckpointMatches(r, key) || !active[r.Receipt.Entry] || standingRule(r.Command.Command) ||
-			(!liveDraftEntry(r.Command.Command) && !opens) {
+			(!liveDraftEntry(r.Command.Command) && !opens) || (lot && !opens) {
 			continue
 		}
 		out = append(out, DraftCheckpoint{Entry: r.Receipt.Entry, Words: namedLabel(r, facts), At: r.Receipt.RecordedAt})
@@ -198,8 +205,24 @@ func draftCheckpoints(records []Record, key DraftKey, facts nativecheck.Facts) [
 	return out
 }
 
+// auctionPhase reports whether a record falls in the startup draft's auction: the draft is an auction, and
+// the record came before the auction finished (a hybrid's snake rounds after it keep their usual points).
+func auctionPhase(records []Record, key DraftKey) func(Record) bool {
+	never := func(Record) bool { return false }
+	if !key.Startup || len(records) == 0 {
+		return never
+	}
+	at := records[len(records)-1].Receipt.RecordedAt
+	if _, ok, err := ReadAuction(records, key, at); err != nil || !ok {
+		return never
+	}
+	finish, _, done := auctionFinished(records, key, at)
+	return func(r Record) bool { return !done || !r.Receipt.RecordedAt.After(finish) }
+}
+
 // draftReadingKey honors an explicit draft. Otherwise it finds the next rookie draft with picks
-// waiting to be ordered, or the viewer's open startup draft if there is no rookie draft to run.
+// waiting to be ordered, or the viewer's startup draft if there is no rookie draft to run: still running, or
+// closed, so the room shows how it finished (Lab 11-30: the room failed once the startup draft closed).
 func draftReadingKey(scope RawNativeDraftScope, records []Record) (DraftKey, error) {
 	key := pickKey(records, DraftPickInput{Season: scope.Season, Startup: scope.Startup, Franchise: scope.Franchise})
 	if key.Season != 0 {
@@ -223,9 +246,7 @@ func draftReadingKey(scope RawNativeDraftScope, records []Record) (DraftKey, err
 	}
 	startup := startupKeyOf(through, scope.Franchise)
 	if _, open := startupOpened(through, startup); open {
-		if _, closed := closeRecord(through, startup); !closed {
-			return startup, nil
-		}
+		return startup, nil
 	}
 	return DraftKey{}, fmt.Errorf("this league has no rookie draft left to run")
 }

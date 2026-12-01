@@ -11,3 +11,4 @@ The **technical decisions** below are for agents; each starts with an "In plain 
 - [0006-opaque-canonical-player-identity.md](0006-opaque-canonical-player-identity.md) — Opaque random canonical player IDs and side-qualified ownership decouple the ledger from MFL IDs.
 - [0007-browser-same-origin-session-cookies.md](0007-browser-same-origin-session-cookies.md) — Browser `/app/` uses same-origin `__Host-twr_session` cookies and single-league admission, forbidding bearer tokens.
 - [0008-offline-tuf-release-trust.md](0008-offline-tuf-release-trust.md) — Offline TUF release trust with a 2-of-3 Ed25519 root threshold replaces OS code-signing and TLS pinning.
+- [0009-authenticator-code-only-for-commissioner-powers.md](0009-authenticator-code-only-for-commissioner-powers.md) — A commissioner's fresh authenticator code is asked only for commissioner powers; reads every member sees and own-team owner actions need only sign-in.

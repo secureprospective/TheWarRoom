@@ -49,10 +49,25 @@ type NativeDraft struct {
 	Next        *rookiedraft.Pick        `json:"nextOwnedPick"`
 	// Closed is set once the draft is sealed. Players names every rookie the reading mentions, Available
 	// lists those still undrafted, and Checkpoints are the points the commissioner may restore the draft to.
-	Closed      *DraftClosed           `json:"closed"`
-	Players     map[string]DraftPlayer `json:"players"`
-	Available   []DraftPlayer          `json:"available"`
-	Checkpoints []DraftCheckpoint      `json:"checkpoints"`
+	Closed    *DraftClosed           `json:"closed"`
+	Players   map[string]DraftPlayer `json:"players"`
+	Available []DraftPlayer          `json:"available"`
+	// Ranks orders Available the way the computer would pick: by this season's value and by dynasty
+	// value. Nil when the host cannot rank (no model run and no projections).
+	Ranks *DraftRanks `json:"ranks,omitempty"`
+	// Values is the engine's reading of each available player the latest model run scored, by id.
+	Values map[string]DraftValue `json:"values,omitempty"`
+	// Depth is each available player's latest NFL depth chart spot, by id.
+	Depth map[string]DraftDepth `json:"depth,omitempty"`
+	// StatsSeason names the completed regular season behind Stats (for example, 2025).
+	StatsSeason int `json:"statsSeason,omitempty"`
+	// Stats is each available player's regular-season stat line for StatsSeason, by id.
+	Stats       map[string]DraftStats `json:"stats,omitempty"`
+	Checkpoints []DraftCheckpoint     `json:"checkpoints"`
+	// Autodraft lists the franchises whose owners turned autodraft on for this draft.
+	Autodraft []string `json:"autodraft,omitempty"`
+	// Auction is the live startup auction, when the startup draft is one.
+	Auction *DraftAuction `json:"auction,omitempty"`
 }
 
 type DraftOwner struct {
@@ -179,6 +194,9 @@ func NativeDraftReading(scope RawNativeDraftScope, records []Record, local *time
 	out.Corrections = changes.Items
 	if out.Order == nil {
 		out.Order = []rookiedraft.RoundOrder{}
+	}
+	if auctioned, err := out.addAuction(basis, records, through, scope.At, facts); err != nil || auctioned {
+		return out, err
 	}
 	if basis.words != "" {
 		out.Draft.Picks = []rookiedraft.Result{}
@@ -353,4 +371,55 @@ func checkpointTime(records []Record, entry string) time.Time {
 		}
 	}
 	return time.Time{}
+}
+
+// DraftValue is the engine's reading of one player: league points per game this season and over the
+// dynasty horizon, the scouting prior on a 0-100 scale, and the effective games behind it.
+type DraftValue struct {
+	Season   float64 `json:"season"`
+	Dynasty  float64 `json:"dynasty"`
+	Scouting int     `json:"scouting"`
+	Games    float64 `json:"games"`
+}
+
+// DraftRanks is the available pool's order by this season's value and by dynasty value, best first.
+type DraftRanks struct {
+	Season  []string `json:"season"`
+	Dynasty []string `json:"dynasty"`
+}
+
+// DraftDepth is where a player sits on his NFL team's latest depth chart (e.g. QB1 = starter).
+type DraftDepth struct {
+	Pos  string `json:"pos"`
+	Rank int    `json:"rank"`
+}
+
+// DraftStats is one player's completed regular-season stat line. Only fields that belong to his
+// position group and have a valid value are set; missing data stays absent, never zero-filled.
+type DraftStats struct {
+	Games          int      `json:"games"`
+	CmpPct         *float64 `json:"cmpPct,omitempty"`
+	PassYds        *int     `json:"passYds,omitempty"`
+	PassTD         *int     `json:"passTD,omitempty"`
+	IntThrown      *int     `json:"intThrown,omitempty"`
+	RushAtt        *int     `json:"rushAtt,omitempty"`
+	RushYds        *int     `json:"rushYds,omitempty"`
+	YdsPerCarry    *float64 `json:"ydsPerCarry,omitempty"`
+	RushTD         *int     `json:"rushTD,omitempty"`
+	Targets        *int     `json:"targets,omitempty"`
+	Rec            *int     `json:"rec,omitempty"`
+	RecYds         *int     `json:"recYds,omitempty"`
+	YdsPerRec      *float64 `json:"ydsPerRec,omitempty"`
+	TotalTD        *int     `json:"totalTD,omitempty"`
+	Tackles        *int     `json:"tackles,omitempty"`
+	Sacks          *float64 `json:"sacks,omitempty"`
+	DefInt         *int     `json:"defInt,omitempty"`
+	ForcedFumbles  *int     `json:"forcedFumbles,omitempty"`
+	PassesDefended *int     `json:"passesDefended,omitempty"`
+	FGMade         *int     `json:"fgMade,omitempty"`
+	FGAtt          *int     `json:"fgAtt,omitempty"`
+	FGLong         *int     `json:"fgLong,omitempty"`
+	XPMade         *int     `json:"xpMade,omitempty"`
+	XPAtt          *int     `json:"xpAtt,omitempty"`
+	PtsPerGame     *float64 `json:"ptsPerGame,omitempty"`
 }

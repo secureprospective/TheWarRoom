@@ -189,7 +189,8 @@ func catalogueChoices(kind string) []Choice {
 		"win_percentage", "head_to_head",
 		"division_percentage", "conference_percentage", "all_play_percentage", "points", "power_rank",
 		"QB", "RB", "WR", "TE", "PK", "DT", "DE", "LB", "CB", "S", "OL", "offense", "defense", "total",
-		"one", "per_side", "each_player_game", "first_kickoff", "empty", "held", "dynasty", "season"}
+		"one", "per_side", "each_player_game", "first_kickoff", "empty", "held", "dynasty", "season",
+		"picks", "auction", "auction_then_picks"}
 	choices := []Choice{}
 	if validateMenu(kind, "not_an_option") == nil {
 		return choices
@@ -649,6 +650,12 @@ func choiceWords(option string) string {
 		return "NFL seasons"
 	case string(OnePool):
 		return "One for the whole league"
+	case string(PicksMethod):
+		return "Picks in draft order"
+	case string(AuctionMethod):
+		return "Auction: teams bid salary-cap room"
+	case string(AuctionThenPicks):
+		return "Auction first, then picks for the rest of the roster"
 	case string(PerSide):
 		return "One per side: each conference has its own copy of every player"
 	}

@@ -61,13 +61,18 @@ func (a *Service) TargetDraftQueue(ctx context.Context, raw RawDraftQueueScope) 
 	if err != nil {
 		return DraftQueue{}, fmt.Errorf("read private draft queue: %w", err)
 	}
+	return DraftQueue{Players: QueuedPlayers(entries)}, nil
+}
+
+// QueuedPlayers is the draft queue held in a franchise's private entries, in the owner's order.
+func QueuedPlayers(entries []personal.Entry) []string {
 	players := make([]string, 0)
 	for _, entry := range entries {
 		if entry.Kind == "draft" && entry.Entity == "player" {
 			players = append(players, entry.ID)
 		}
 	}
-	return DraftQueue{Players: players}, nil
+	return players
 }
 
 // SetDraftQueue replaces the authenticated owner's complete ordered draft queue.

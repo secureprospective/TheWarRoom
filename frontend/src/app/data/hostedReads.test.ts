@@ -190,3 +190,14 @@ it('reports a missing cookie session endpoint without opening the change stream'
   await expect(api.nativeStartup()).rejects.toThrow('League startup unavailable');
   expect(vi.mocked(fetch).mock.calls.map(call => call[0])).toEqual(['/app/session']);
 });
+it('hears the hosted server\'s own invalidation frame (protocol 2: no generation, seq or state)',
+  async () => {
+  const heard: string[][] = [];
+  owner.onHostedTopics(topics => heard.push(topics.map(t => `${t.kind}:${t.league}:${t.version}`)));
+  await signIn();
+  // Exactly what twr-server writes on /v1/native/invalidations for a draft pick (Lab, 2026-11-29).
+  send({ protocol: 2, serverEpoch: '73YBGKIN67XBQE4FUIHYCAKL5A', league: 'native.test',
+    topics: [{ kind: 'league', version: '36' }] });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(heard).toEqual([['league:native.test:36']]);
+});

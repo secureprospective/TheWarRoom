@@ -11,7 +11,9 @@ import (
 	"sync"
 
 	"github.com/secureprospective/TheWarRoom/internal/db"
+	"github.com/secureprospective/TheWarRoom/internal/leagueservice"
 	"github.com/secureprospective/TheWarRoom/internal/store/history"
+	"github.com/secureprospective/TheWarRoom/internal/store/personal"
 )
 
 // Every league on a hosted server has its own file, leagues/<league>/league.db beside server.db, with
@@ -292,4 +294,17 @@ func (f *leagueFiles) Close() error {
 	}
 	f.open = map[string]*leagueFile{}
 	return errors.Join(errs...)
+}
+
+// draftQueue reads one franchise owner's private draft queue from the league's own file.
+func (f *leagueFiles) draftQueue(ctx context.Context, league, franchise string) ([]string, error) {
+	pools, ok := f.pools(league)
+	if !ok {
+		return nil, errNoLeague
+	}
+	entries, err := personal.NewLeague(pools).ReadFranchise(ctx, franchise)
+	if err != nil {
+		return nil, fmt.Errorf("read draft queue: %w", err)
+	}
+	return leagueservice.QueuedPlayers(entries), nil
 }

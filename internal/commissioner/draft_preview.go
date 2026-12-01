@@ -146,6 +146,11 @@ func changeWarning(v draftRoomView, a *RawDraftAct) string {
 }
 
 func (v draftRoomView) timer(a *RawDraftAct) (PreviewField, string) {
+	if a.Timer == TimerEnd {
+		return v.field("The auction", "Running", "Ended: no more nominations"),
+			"A player up for bids whose clock has not run out goes back unsold. A pure auction then closes; " +
+				"with snake rounds after it, the picks begin."
+	}
 	now := "Not running"
 	if c := v.basis.draft.OnClock; c != nil {
 		left := leaguerules.DurationWords(c.Remaining.Round(time.Second))
@@ -173,6 +178,19 @@ func (v draftRoomView) restore(d *RawDraftArgs) (PreviewField, string) {
 				setAside++
 			}
 		}
+	}
+	if err == nil && auctionRunning(v.records, d.key(), v.now) {
+		sales := 0
+		active := Replay(v.records).Active
+		for _, r := range v.records[at+1:] {
+			if r.Command.Command == DraftSale && ofDraft(r, d.key()) && active[r.Receipt.Entry] {
+				sales++
+			}
+		}
+		return v.field("The auction", countWords(sales, "later sale", "later sales"),
+				"Undone: back to how it stood after "+label),
+			"Each undone player leaves his roster and goes back on the board, with the money back to the team. " +
+				"The nominations, bids and sales after this point are set aside, not erased. The clock starts fresh; a paused auction stays paused until you resume it."
 	}
 	made := 0
 	for _, p := range v.basis.draft.Picks {

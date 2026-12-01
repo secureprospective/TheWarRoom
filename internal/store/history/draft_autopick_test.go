@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -98,6 +99,50 @@ func (f *autoPickFixture) seat(franchise, owner string) {
 	f.t.Helper()
 	f.exec("creator", "commish.seat.replace", commissioner.RawArgs{
 		People: &commissioner.RawPeople{Franchise: franchise, Principal: owner}})
+}
+
+// ownerPicks records the seated owner's own startup pick through the same gate the app uses.
+func (f *autoPickFixture) ownerPicks(franchise, owner, player string) {
+	f.t.Helper()
+	recs, err := f.s.nativeRecords(f.t.Context(), f.league)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	gate, err := commissioner.NativeActionGate(f.league, recs, franchise, "draft_pick", f.c.now, time.UTC)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	permit, open := gate.Permit()
+	if !open {
+		f.t.Fatalf("draft_pick gate closed: %s", gate.Sentence)
+	}
+	if _, err := f.s.RecordDraftPick(f.t.Context(), permit, commissioner.DraftPickInput{
+		League: f.league, Season: 2026, Franchise: franchise, Player: player,
+		Request: "human." + player, Expected: int64(len(recs)), Startup: true,
+	}, owner, f.facts, time.UTC); err != nil {
+		f.t.Fatalf("owner pick %s: %v", player, err)
+	}
+}
+
+// firstUntaken is the lowest player ID neither picked nor bought at auction.
+func (f *autoPickFixture) firstUntaken(d commissioner.NativeDraft) string {
+	f.t.Helper()
+	taken := map[string]bool{}
+	for _, p := range d.Draft.Picks {
+		taken[p.Player] = true
+	}
+	if d.Auction != nil {
+		for _, s := range d.Auction.Sales {
+			taken[s.Player] = true
+		}
+	}
+	for i := 1001; i < 1001+len(f.facts); i++ {
+		if id := strconv.Itoa(i); !taken[id] {
+			return id
+		}
+	}
+	f.t.Fatal("no player left")
+	return ""
 }
 
 func (f *autoPickFixture) openStartup() {
@@ -850,5 +895,55 @@ func TestAutoPickBatchStopsAtLimitAndSaysMoreAreDue(t *testing.T) {
 		if got := picked(); got != want.picks || more != want.more {
 			t.Fatalf("batch %d: %d picks, more=%v; want %d, more=%v", i+1, got, more, want.picks, want.more)
 		}
+	}
+}
+
+func TestDraftReadingRanksAvailableBySeasonAndDynasty(t *testing.T) {
+	t.Parallel()
+	order := []string{"franchise.01", "franchise.02"}
+	facts := testFacts(4)
+	f := newAutoPickFixture(t, "native.ranks", commissioner.PresetDefault32, 2, 1, "", order, facts)
+	f.seat("franchise.01", "owner.one")
+	f.seat("franchise.02", "owner.two")
+	f.openStartup()
+	run := NewModelRun{
+		Refresh: true, Season: 2026, AsOf: f.c.now,
+		Params: ParamSet{Params: map[string]float64{"a": 1}, Measures: []string{}},
+		Engine: "test", InputsHash: "in-ranks",
+		Scores: []ModelScore{
+			{MFLID: "1001", Position: "QB", Value: model.Value{NowPPG: 9.04, DynastyPPG: 30, Prior: 0.874,
+				PastGames: 30, SeasonGames: 4}},
+			{MFLID: "1002", Position: "RB", Value: model.Value{NowPPG: 20, DynastyPPG: 5}},
+			{MFLID: "1003", Position: "WR", Value: model.Value{NowPPG: 15, DynastyPPG: 12}},
+		},
+	}
+	if _, _, err := f.s.WriteModelRun(t.Context(), run); err != nil {
+		t.Fatal(err)
+	}
+	d := f.draftReading("franchise.01")
+	if d.Ranks == nil {
+		t.Fatal("draft reading has no ranks")
+	}
+	if want := []string{"1002", "1003", "1001", "1004"}; !slices.Equal(d.Ranks.Season, want) {
+		t.Fatalf("season ranks = %v, want %v", d.Ranks.Season, want)
+	}
+	if want := []string{"1001", "1003", "1002", "1004"}; !slices.Equal(d.Ranks.Dynasty, want) {
+		t.Fatalf("dynasty ranks = %v, want %v", d.Ranks.Dynasty, want)
+	}
+	want := commissioner.DraftValue{Season: 9, Dynasty: 30, Scouting: 87, Games: 34}
+	if got := d.Values["1001"]; got != want {
+		t.Fatalf("values[1001] = %+v, want %+v", got, want)
+	}
+	if _, ok := d.Values["1004"]; ok {
+		t.Fatal("an unscored player has engine values")
+	}
+	// The app asks with season 0 ("the draft that is next"); ranks must use the draft's own season.
+	next, err := f.s.NativeDraft(t.Context(), commissioner.RawNativeDraftScope{
+		League: f.league, Season: 0, Franchise: "franchise.01", At: f.c.now, Startup: true}, time.UTC, f.facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.Ranks == nil || !slices.Equal(next.Ranks.Season, d.Ranks.Season) {
+		t.Fatalf("season-0 read ranks = %+v, want %v", next.Ranks, d.Ranks.Season)
 	}
 }

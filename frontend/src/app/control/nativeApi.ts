@@ -266,6 +266,13 @@ export function hostedWorkflow(request: NativeRequest, football = ''): Promise<H
   return shared.then(r => structuredClone(r));
 }
 
+// The football evidence each league's server last answered with, for a change whose caller holds no
+// reading of its own (the commissioner tray): the server refuses a change without the evidence it pinned.
+const footballSeen = new Map<string, string>();
+const leagueOf = (request: NativeRequest) =>
+  (request as { arguments?: { league?: unknown } }).arguments?.league;
+export function footballFor(league: string): string { return footballSeen.get(league) ?? ''; }
+
 async function sendHostedWorkflow(request: NativeRequest, football: string): Promise<HostedResponse> {
   let response: Response;
   try {
@@ -277,8 +284,10 @@ async function sendHostedWorkflow(request: NativeRequest, football: string): Pro
     const serverCode = responseErrorCode(response);
     const fallback = 'The league could not accept this action. '
       + 'Refresh before retrying; check your connection, seat and authenticator.';
-    if (request.mode === 'execute' && [400, 409, 429].includes(response.status)
-      && response.headers.get('Content-Type') === 'text/plain; charset=utf-8') {
+    // A 403 is said in plain words for any mode (e.g. a commissioner's authenticator code ran out).
+    const worded = response.status === 403
+      || (request.mode !== 'read' && [400, 409, 429].includes(response.status));
+    if (worded && response.headers.get('Content-Type') === 'text/plain; charset=utf-8') {
       const message = (await response.text()).trim();
       if (message.length > 0 && message.length <= 4096) {
         throw createFailureError(message, serverCode);
@@ -293,6 +302,9 @@ async function sendHostedWorkflow(request: NativeRequest, football: string): Pro
     throw new Error('Unreadable app release. Refresh to try again.');
   if (r.appRelease !== undefined) recordAppRelease(Number(r.appRelease));
   const tags = r.tags == null ? undefined : parseWorkflowTags(r.tags);
+  const league = leagueOf(request);
+  if (typeof league === 'string' && typeof r.football === 'string' && r.football)
+    footballSeen.set(league, r.football);
   return {
     label: text(r.label, 'League location'), writable: r.writable,
     football: text(r.football, 'Football evidence'),
@@ -309,10 +321,18 @@ export type NativeChanges = {
   state: 'connected' | 'reconnecting' | 'signed-out' | 'refused';
   serverEpoch?: string; league?: string;
 };
-function parseChanges(raw: unknown): NativeChanges {
+/** The hosted server's own frame (protocol 2) carries no auth generation, seq or state: it is sent on
+ *  the signed-in browser session, so it speaks for the current sign-in (empty generation). */
+function fromServerFrame(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || !('protocol' in raw)) return raw;
+  const { protocol: _protocol, ...frame } = raw as Record<string, unknown>;
+  return { authGeneration: '', seq: 0, state: 'connected', ...frame };
+}
+function parseChanges(value: unknown): NativeChanges {
+  const raw = fromServerFrame(value);
   const r = object(raw, 'Desktop changes',
     ['authGeneration', 'seq', 'topics', 'state', 'serverEpoch', 'league']);
-  if (typeof r.authGeneration !== 'string' || !/^\d+$/.test(r.authGeneration)
+  if (typeof r.authGeneration !== 'string' || !/^\d*$/.test(r.authGeneration)
     || !Number.isSafeInteger(r.seq) || Number(r.seq) < 0 || !Array.isArray(r.topics)
     || !['connected', 'reconnecting', 'signed-out', 'refused'].includes(String(r.state)))
     throw new Error('Unreadable desktop changes.');

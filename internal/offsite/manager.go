@@ -57,7 +57,12 @@ func (m *Manager) Kind() SetKind { return m.kind }
 // CheckWrite deliberately stops new writes one minute before the 15-minute limit,
 // leaving room for already admitted bounded operations. Restart starts closed.
 func (m *Manager) CheckWrite() error {
-	if !m.Status().Writable {
+	status := m.Status()
+	if !status.Writable {
+		if status.Verified.IsZero() && status.Failure == "" {
+			return fmt.Errorf("%s are paused for a couple of minutes while the server makes its first "+
+				"backup after starting; try again shortly", m.pausedWhat())
+		}
 		if m.kind == ReferenceSet {
 			return fmt.Errorf("the football reference backup is not current; your commissioner needs to check backup settings and the internet connection")
 		}
@@ -68,6 +73,17 @@ func (m *Manager) CheckWrite() error {
 	}
 	return nil
 }
+func (m *Manager) pausedWhat() string {
+	switch m.kind {
+	case SignInSet:
+		return "sign-ins and account changes"
+	case ReferenceSet:
+		return "football reference updates"
+	default:
+		return "changes"
+	}
+}
+
 func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()

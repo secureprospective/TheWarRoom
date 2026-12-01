@@ -31,6 +31,10 @@ func trayAct(r Record) (rookiedraft.Act, bool) {
 	case DraftArchive:
 		act.Kind = rookiedraft.Close
 	case DraftTimer:
+		// Ending an auction is the auction's step; the picks after it start from it.
+		if d.Act.Timer == TimerEnd {
+			return act, false
+		}
 		act.Kind = timerKinds()[d.Act.Timer]
 	default:
 		return act, false

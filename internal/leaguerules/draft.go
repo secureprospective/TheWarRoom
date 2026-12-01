@@ -32,6 +32,14 @@ type DraftRules struct {
 	StartupRookies Value[bool] `json:",omitzero"`
 	// AutoPickRanking is how computer picks rank the pool; unset ranks by dynasty value.
 	AutoPickRanking Value[AutoPickRanking] `json:",omitzero"`
+	// StartupMethod is how the startup draft fills rosters: picks in order, an auction, or an auction
+	// for the first AuctionPlayers per team and then picks. Unset reads as picks, so a league stored
+	// before the setting drafts exactly as it did. BidClock restarts on every bid; NominationClock is
+	// how long the team on turn has to put a player up before the computer nominates for it.
+	StartupMethod   Value[StartupMethod] `json:",omitzero"`
+	AuctionPlayers  Value[int]           `json:",omitzero"`
+	BidClock        Value[time.Duration] `json:",omitzero"`
+	NominationClock Value[time.Duration] `json:",omitzero"`
 }
 
 func legacyDraft() DraftRules {
@@ -61,8 +69,16 @@ func legacyDraft() DraftRules {
 		StartupRookies: cited(false, startupRookiesRuling),
 		AutoPickRanking: cited(DynastyRanking, "Computer picks rank by dynasty value unless the league chooses "+
 			"this season's value (T694, 2026-11-23)"),
+		StartupMethod:   cited(PicksMethod, auctionRuling+": picks unless the commissioner chooses an auction"),
+		AuctionPlayers:  cited(10, auctionRuling),
+		BidClock:        cited(30*time.Second, auctionRuling),
+		NominationClock: cited(time.Minute, auctionRuling),
 	}
 }
+
+// auctionRuling is Christopher's ruling of 2026-11-29 (rehearsal ruling 12): a live auction where every
+// bid restarts the clock, bids are salary-cap room, and a hybrid auctions first and then picks.
+const auctionRuling = "Auction draft ruling, 2026-11-29"
 
 // startupRuling is Christopher's ruling R1 of 2026-10-27: a league's first rosters may be drafted, snake first.
 const startupRuling = "Startup draft ruling R1, 2026-10-27"
@@ -94,6 +110,10 @@ func draftFields() []ruleField {
 		field[int]{path: "draft.startupYears", label: "Startup draft contract years", access: func(r *RuleSet) *Value[int] { return &r.Draft.StartupYears }},
 		field[Money]{path: "draft.startupSalary", label: "Startup draft salary", access: func(r *RuleSet) *Value[Money] { return &r.Draft.StartupSalary }},
 		field[bool]{path: "draft.startupRookies", label: "Incoming rookie class in the startup draft pool", access: func(r *RuleSet) *Value[bool] { return &r.Draft.StartupRookies }},
+		field[StartupMethod]{path: "draft.startupMethod", label: "Startup draft style", access: func(r *RuleSet) *Value[StartupMethod] { return &r.Draft.StartupMethod }},
+		field[int]{path: "draft.auctionPlayers", label: "Players each team buys at auction before picks begin", access: func(r *RuleSet) *Value[int] { return &r.Draft.AuctionPlayers }},
+		field[time.Duration]{path: "draft.bidClock", label: "Auction bid clock (restarts on every bid)", access: func(r *RuleSet) *Value[time.Duration] { return &r.Draft.BidClock }},
+		field[time.Duration]{path: "draft.nominationClock", label: "Auction nomination clock", access: func(r *RuleSet) *Value[time.Duration] { return &r.Draft.NominationClock }},
 		field[AutoPickRanking]{path: "draft.autopickRanking", label: "Computer pick ranking", access: func(r *RuleSet) *Value[AutoPickRanking] { return &r.Draft.AutoPickRanking }},
 	}
 }

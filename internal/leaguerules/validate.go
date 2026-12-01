@@ -165,6 +165,7 @@ func menus() map[string][]string {
 		"DraftMode": {"slow", "live"}, "ExpiryAction": {"skip", "autopick", "wait"},
 		"OrderSource": {"standings"}, "OrderPattern": {"linear", "snake"},
 		"StartupOrderSource": {"random", "commissioner"}, "AutoPickRanking": {"dynasty", "season"},
+		"StartupMethod": {"picks", "auction", "auction_then_picks"},
 		"Criterion": {"win_percentage", "head_to_head", "division_percentage", "conference_percentage",
 			"all_play_percentage", "points", "power_rank"},
 		"Position":    {"QB", "RB", "WR", "TE", "PK", "DT", "DE", "LB", "CB", "S", "OL"},

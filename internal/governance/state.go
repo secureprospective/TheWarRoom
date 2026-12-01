@@ -242,3 +242,6 @@ func (s State) HoldsSeat(id FranchiseID, p Principal) bool {
 	f, ok := s.franchises[id]
 	return ok && p != "" && (f.Seat == p || (f.Seat == "" && f.Caretaker == p && s.HasRole(p, Commissioner)))
 }
+
+// OwnsAFranchise reports whether p is the seated owner of any franchise (a caretaker is not an owner).
+func (s State) OwnsAFranchise(p Principal) bool { return s.seat(p) != "" }

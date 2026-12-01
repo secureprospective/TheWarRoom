@@ -897,3 +897,133 @@ table.perm{width:100%;table-layout:auto}table.perm td,table.perm th{padding:4px 
 .pq{width:170px;margin-left:auto}
 .divg .row{padding:4px 6px}
 .sit .ph .pt{white-space:normal!important;max-width:none!important;flex:1 1 auto!important;line-height:1.3}
+/* Draft room staged pick bar (2026-11-29): the player who will be drafted, held to confirm. */
+.stagebar{display:grid;grid-template-columns:64px minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:8px 12px;
+  margin:6px 6px 0;border:2px solid var(--black);background:linear-gradient(90deg,hsla(38,92%,58%,.14),var(--tile) 70%)}
+.stagebar.wait{background:var(--tile)}
+/* Draft strip (2026-11-29, mock draft-live-feedback-1129): who is on the clock, the next picks, your turn. */
+.dstrip{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px;align-items:center;padding:8px 14px;
+  margin:6px 6px 0;border:1px solid var(--edge);background:var(--tile);transition:background .4s,border-color .4s}
+.dstrip .now{display:flex;align-items:baseline;gap:10px;min-width:0}
+.dstrip .lab{font:700 11px var(--mono);letter-spacing:.12em;color:var(--ink3)}
+.dstrip .no{font:700 22px var(--mono)}.dstrip .who{font:15px var(--sans);max-width:220px}
+.dstrip .next{display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap}
+.dstrip .ds{display:inline-block;width:auto;margin:0;font:600 11px var(--mono);padding:4px 7px;border:1px solid var(--rule);color:var(--ink3);min-width:58px;
+  text-align:center;transition:all .35s}
+.dstrip .ds.cur{border-color:var(--ink2);color:var(--ink)}
+.dstrip .ds.me{border-color:var(--amber);color:var(--amber)}
+.dstrip .ds.me.cur{background:var(--amber);color:#111}
+.dstrip .until{font:600 12px var(--mono);color:var(--ink2);margin-left:8px;white-space:nowrap}
+.dstrip .until.soon{color:var(--amber)}
+.dstrip .clk{font:600 13px var(--mono);color:var(--ink2);text-align:right}
+.dstrip .clk small{display:block;color:var(--ink3);font-size:11px}
+.dstrip.mine{background:linear-gradient(90deg,hsla(38,92%,55%,.22),hsla(38,92%,55%,.06));border-color:var(--amber);
+  animation:dstrip-breathe 1.6s ease-in-out infinite}
+.dstrip.mine .lab,.dstrip.mine .no,.dstrip.mine .clk{color:var(--amber)}
+.dstrip.mine .no{font-size:28px}.dstrip.mine .who{font-weight:700;letter-spacing:.04em}
+@keyframes dstrip-breathe{0%,100%{box-shadow:0 0 0 0 hsla(38,92%,55%,0)}50%{box-shadow:0 0 0 4px hsla(38,92%,55%,.35)}}
+@media (prefers-reduced-motion:reduce){.dstrip,.dstrip .ds{animation:none;transition:none}}
+.stagebar .mini{width:64px;height:46px;background:var(--sunken);border:1px solid var(--edge);overflow:hidden;display:flex;align-items:flex-end;justify-content:center}
+.stagebar .mini img{height:46px}
+.stagebar .nm{font:700 15px var(--sans)}.stagebar .sub{font:11px var(--mono);color:var(--ink2)}
+.stagebar .said{grid-column:1/-1;font:12px var(--sans);color:var(--ink2)}.stagebar .said.bad{color:var(--red)}
+.hold-to-fire{display:inline-grid;gap:2px}
+.hold-to-fire .act{position:relative;overflow:hidden;touch-action:none;user-select:none}
+.hold-to-fire .hold-label{position:relative}
+.hold-to-fire .hold-fill{position:absolute;inset:0;width:0;background:var(--amber);opacity:.45;transition-property:width;transition-timing-function:linear}
+.hold-to-fire.holding .hold-fill{width:100%}
+.hold-to-fire .hold-help{display:none}
+.hold-to-fire .hold-said{font:10px var(--mono);color:var(--ink3);min-height:12px}
+.stagebar .hold-to-fire .act{font:700 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:10px 16px;
+  border:2px solid var(--amber);color:var(--amber);background:var(--tile);cursor:pointer;min-width:220px}
+.stagebar .hold-to-fire .act:disabled{opacity:.5;cursor:default}
+/* Draft room scouting card popup (2026-11-29) */
+.dscrim{position:fixed;inset:0;background:hsla(28,20%,2%,.72);display:flex;align-items:center;justify-content:center;z-index:80}
+.dcard{width:min(980px,94vw);max-height:90vh;display:flex;flex-direction:column;background:var(--tile);border:3px solid var(--edge-hi);box-shadow:8px 8px 0 var(--black);color:var(--ink);font:13px/1.35 var(--sans)}
+.dcard .dch{display:flex;align-items:center;gap:14px;padding:12px 14px;border-bottom:2px solid var(--black)}
+.dcard .dch .mini{width:96px;height:70px;background:var(--sunken);border:1px solid var(--edge);overflow:hidden;display:flex;align-items:flex-end;justify-content:center;flex:none}
+.dcard .dch .mini img{height:70px}
+.dcard .dch h2{font:700 22px var(--sans);margin:4px 0 2px}.dcard .dch .sub{font:12px var(--mono);color:var(--ink2)}
+.dcard .dctabs{display:flex;gap:6px}
+.dcard .dcb{display:grid;grid-template-columns:1.6fr 1fr;min-height:0;flex:1;overflow:hidden}
+.dcard .dcm{overflow:auto;min-height:260px;max-height:52vh}.dcard .dcs{overflow:auto;max-height:52vh;border-left:2px solid var(--black);padding:10px 14px}
+.dcard .dcf{display:flex;align-items:center;gap:14px;padding:12px 14px;border-top:2px solid var(--black);background:var(--sunken)}
+.dcard .dcf .said{flex:1;font:13px/1.5 var(--sans);color:var(--ink2)}.dcard .dcf .said b{color:var(--ink)}
+.dcard .hold-to-fire .act{font:700 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:10px 16px;border:2px solid var(--amber);color:var(--amber);background:var(--tile);cursor:pointer;min-width:220px}
+/* Draft room board chips: flat, crisp edges instead of the knurled grip, so the selected one reads at a glance */
+.scr-war .ph .chip,.scr-war .fbar .chip{background:var(--sunken)!important;background-image:none!important;border:1px solid var(--edge)!important;
+  box-shadow:none!important;transform:none!important;color:var(--ink2);padding:4px 9px}
+.scr-war .ph .chip:hover,.scr-war .fbar .chip:hover{border-color:var(--edge-hi)!important;color:var(--ink)}
+.scr-war .ph .chip[aria-pressed=true],.scr-war .fbar .chip[aria-pressed=true]{background:var(--edge-hi)!important;color:#000!important;border-color:var(--edge-hi)!important}
+/* Draft room player board table (2026-11-29): one header row shared by every row, so columns align. */
+.dbt{width:100%;border-collapse:separate;border-spacing:0;font-feature-settings:"tnum" 1}
+.dbt th,.dbt td{padding:5px 8px;border-bottom:1px solid var(--rule);white-space:nowrap;text-align:left;vertical-align:middle}
+.dbt thead th{position:sticky;top:0;z-index:1;background:var(--raised);font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);border-bottom:1px solid var(--edge)}
+.dbt thead tr.grp th{background:var(--tile);color:var(--ink3);text-align:center;border-bottom:1px solid var(--rule);height:24px}
+.dbt thead tr:nth-child(2) th{top:24px}
+.dbt .n{text-align:right}.dbt td.n{font:12px var(--mono)}
+.dbw{overflow:auto;height:100%}
+.dbt .gd{border-left:2px solid var(--black)}
+.dbt td.m{font:12px var(--mono);color:var(--ink2)}
+.dbt td.nm{min-width:170px}
+.dbt td.acts{width:99%}.dbt td.acts>*+*{margin-left:6px}
+.dbt tbody tr:hover td{background:var(--raised)}
+.dbt tbody tr.staged td{background:hsla(38,92%,58%,.08)}
+.dbt tbody tr[draggable=true]{cursor:grab}
+.dbt .sorth{all:unset;cursor:pointer;font:inherit;letter-spacing:inherit;color:inherit}
+.dbt .sorth:hover,.dbt .sorth.on{color:var(--amber)}
+.dbt .sorth:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.dbt .vb{display:inline-block;height:6px;background:var(--amber);opacity:.7;margin-right:6px;vertical-align:middle}
+.dbt .dep{display:inline-block;font:700 11px var(--mono);padding:1px 5px;border:1px solid var(--edge)}
+.dbt .dep.s1{border-color:var(--green);color:var(--green)}.dbt .dep.s2{color:var(--ink2)}.dbt .dep.s3{color:var(--ink3)}
+.row.gone>:not(.acts){opacity:.38}.row.gone .pos{filter:grayscale(1)}
+/* Draft room live picks (2026-11-29): new picks arrive one by one with a glow and an announcer line. */
+.dann{padding:6px 10px;font:600 12px var(--mono);color:var(--ink2);border-bottom:1px solid var(--rule);
+  animation:dann-in .35s ease-out}
+.dann .p{color:var(--amber)}.dann b{color:var(--ink)}
+.row.dnew{animation:dnew-drop .45s cubic-bezier(.2,.8,.2,1),dnew-glow 2.4s ease-out}
+@keyframes dann-in{from{transform:translateY(60%);opacity:0}to{transform:none;opacity:1}}
+@keyframes dnew-drop{from{transform:translateY(-100%);opacity:0}to{transform:none;opacity:1}}
+@keyframes dnew-glow{0%,30%{background:hsla(38,92%,55%,.25)}100%{background:transparent}}
+@media (prefers-reduced-motion:reduce){.dann,.row.dnew{animation:none}}
+/* Autodraft (2026-11-29): the owner's switch in My queue, and the AUTO tag on the strip. */
+.chip.autod.on[aria-pressed=true],.scr-war .ph .chip.autod.on[aria-pressed=true]{background-color:var(--amber)!important;
+  background-image:none!important;border-color:var(--amber)!important;color:#111!important}
+.dstrip .autot{font:700 10px var(--mono);letter-spacing:.1em;padding:2px 5px;border:1px solid var(--ink3);color:var(--ink2)}
+
+/* The commissioner change tray (SideTray) inside the v3 shell: a right-hand panel over a shade. */
+#app .tray-shade{position:fixed;inset:0;z-index:60;display:flex;justify-content:flex-end;background:rgb(0 0 0 / 55%)}
+#app .side-tray{position:relative;width:min(100%,560px);height:100%;overflow-y:auto;box-sizing:border-box;background:var(--canvas);color:var(--ink);border-left:3px solid var(--black);box-shadow:-3px 0 0 var(--edge);padding:22px 22px 28px;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px}
+#app .side-tray::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:var(--hazard)}
+#app .tray-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:6px;border-bottom:1px solid var(--rule);padding-bottom:12px}
+#app .tray-heading h3{margin:0;font:700 15px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+#app .tray-heading button{border:2px solid var(--edge);padding:6px 11px;font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;background:var(--tile);color:var(--ink)}
+#app .side-tray .league-form{display:flex;flex-direction:column;gap:12px}
+#app .side-tray .league-form>*{margin:0}
+#app .side-tray label{display:flex;flex-direction:column;gap:6px;font:600 11px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--ink2)}
+#app .side-tray label input,#app .side-tray label select,#app .side-tray label textarea{font:14px var(--sans,inherit);text-transform:none;letter-spacing:0;color:var(--ink);width:100%;box-sizing:border-box}
+#app .side-tray textarea{min-height:70px;resize:vertical}
+#app .side-tray p{overflow-wrap:anywhere;color:var(--ink2);font-size:13px;line-height:1.45}
+#app .side-tray h4,#app .side-tray h5{margin:6px 0 0;font:700 12px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+#app .side-tray button{align-self:flex-start;border:2px solid var(--edge);padding:8px 14px;font:600 12px var(--mono);letter-spacing:.06em;text-transform:uppercase;background:var(--raised);color:var(--ink);cursor:pointer}
+#app .side-tray button:disabled{opacity:.45;cursor:not-allowed}
+#app .side-tray :focus-visible{outline:2px solid var(--edge-hi);outline-offset:2px}
+
+/* Live auction block in the draft room (2026-11-30, docs/specs/auction-draft.md). */
+.auction{margin:6px 6px 0;padding:10px 14px;border:2px solid var(--black);display:flex;flex-direction:column;gap:8px;
+  background:linear-gradient(90deg,hsla(38,92%,58%,.14),var(--tile) 70%)}
+.auction .ahead{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.auction .ahead b{font:700 13px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.auction .amoney{font:12px var(--mono);color:var(--ink2)}
+.auction .alot{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+.auction .anm{font:700 20px var(--sans,inherit);min-width:0;max-width:28ch}
+.auction .ahigh{font:700 22px var(--mono);font-variant-numeric:tabular-nums}
+.auction .ahigh span{font:12px var(--mono);color:var(--ink2);margin-left:6px}
+.auction .abids{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.auction .abids input{width:13ch}
+.auction .apad{display:flex;flex-direction:column;gap:6px}
+.auction .abids input[aria-invalid=true]{border-color:var(--amber,hsl(38,92%,58%))}
+.auction .said{font:12px var(--mono);color:var(--ink2)}
+.auction .said.bad{color:var(--amber,hsl(38,92%,58%))}
+.auction .asold{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 16px;font:11px var(--mono);color:var(--ink2)}
+.auction .mute{font:12px var(--mono);color:var(--ink3)}

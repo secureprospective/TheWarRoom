@@ -1,0 +1,1 @@
+Draft room player board adds NFL depth chart spot and prior-season (2025) NFL stats with league-scored Pts/G and click-sorting, plus the hosted nflverse reference refresh so reference.db holds weekly stats, observations and depth charts.
