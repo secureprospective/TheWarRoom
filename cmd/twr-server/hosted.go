@@ -117,7 +117,7 @@ func startHosted(ctx context.Context, args []string, output io.Writer) error {
 	defer stopBackup()
 	routes := requestRoutes(handler.Requests)
 	if pins, ok := handler.Leagues.(*leaguePins); ok {
-		routes = append(routes, pinRoute(pins, signInStore(files)))
+		routes = append(routes, pinRoute(pins, signInStore(files)), sleeperAccuracyRoute(pinnedSleeperAccuracy(pins)))
 	}
 	stopStatus, err := startStatusSocket(ctx, *config.status, statusSource(files.signIns, handler.Leagues, backups), routes...)
 	if err != nil {

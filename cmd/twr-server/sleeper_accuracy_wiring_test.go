@@ -13,7 +13,7 @@ func TestSleeperAccuracyIsASubcommand(t *testing.T) {
 	if !handled {
 		t.Fatal("sleeper-accuracy is not routed")
 	}
-	if err == nil || !strings.Contains(err.Error(), "sleeper-accuracy needs -db") {
+	if err == nil || !strings.Contains(err.Error(), "sleeper-accuracy needs -db or -status-socket") {
 		t.Fatalf("want its own flag error, got %v", err)
 	}
 }
