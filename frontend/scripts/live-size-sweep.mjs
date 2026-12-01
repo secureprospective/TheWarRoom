@@ -333,7 +333,7 @@ export function inspectLayout(selector = 'body') {
     const flex = parentStyle.display.includes('flex');
     const column = flex && parentStyle.flexDirection.startsWith('column');
     const grid = parentStyle.display.includes('grid') && !parentStyle.gridTemplateColumns.includes(' ');
-    const centeredItem = el.matches('.center,.centered,.centred,.mx-auto')
+    const centeredItem = el.matches('.center,.centered,.centred')
       || (grid && (style.justifySelf === 'center' || (style.justifySelf === 'auto' && parentStyle.justifyItems === 'center')))
       || (column && (style.alignSelf === 'center' || (style.alignSelf === 'auto' && parentStyle.alignItems === 'center')))
       || (flex && !column && parent.children.length === 1 && parentStyle.justifyContent === 'center');

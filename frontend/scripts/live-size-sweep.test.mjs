@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'vitest';
 import {evaluate, inspectLayout, withChromium} from './live-size-sweep.mjs';
@@ -16,7 +17,7 @@ const chromium = process.env.SWEEP_CHROMIUM ?? 'chromium';
 const missing = !process.env.SWEEP_CHROMIUM && spawnSync(chromium, ['--version']).error?.code === 'ENOENT';
 
 test.skipIf(missing)('Chromium flags planted layout faults and leaves a clean page alone', async () => {
-  const work = await mkdtemp(new URL('.sweep-test-', import.meta.url));
+  const work = await mkdtemp(join(tmpdir(), 'twr-live-size-sweep-'));
   try {
     await withChromium({chromium, profile: join(work, 'profile'), work}, async cdp => {
       await cdp.send('Emulation.setDeviceMetricsOverride', {width: 320, height: 240, deviceScaleFactor: 2, mobile: false});
