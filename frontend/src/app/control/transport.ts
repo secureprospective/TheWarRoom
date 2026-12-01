@@ -25,8 +25,11 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
     throw error;
   }
 }
-function post(path: string, body: unknown): Promise<Response> {
-  return request(path, { ...json(body), credentials: 'same-origin' });
+function post(path: string, body: unknown, command = ''): Promise<Response> {
+  const init = json(body);
+  // Names the command for the server log when it refuses before reading the body (server busy).
+  if (command) init.headers = { ...init.headers as Record<string, string>, 'X-TWR-Command': command };
+  return request(path, { ...init, credentials: 'same-origin' });
 }
 function sessionRequest(): Promise<Response> {
   return request('/app/session', { method: 'GET' });
@@ -54,7 +57,8 @@ export const nativeTransport: NativeTransport = {
     const { isAccountPreferenceWorkflow, nativeEnvelope } = await import('../commands/native');
     const path = isAccountPreferenceWorkflow(requestBody.command)
       ? '/v1/account/preferences' : '/v1/native/workflow';
-    return post(path, { protocol: 1, workflow: { ...nativeEnvelope(requestBody), football } });
+    return post(path, { protocol: 1, workflow: { ...nativeEnvelope(requestBody), football } },
+      requestBody.command);
   },
   setIdentity(league) {
     if (league === streamLeague) return;

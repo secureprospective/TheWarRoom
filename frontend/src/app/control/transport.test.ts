@@ -107,7 +107,7 @@ it('sends the generated workflow on the Go client route and wire envelope', asyn
     command: 'player.note.read', version: '1', mode: 'read',
     arguments: { league: 'native.test', player: '001' }, football: 'football-digest',
   } });
-  expect(init.headers).toEqual({ 'Content-Type': 'application/json' });
+  expect(init.headers).toEqual({ 'Content-Type': 'application/json', 'X-TWR-Command': 'player.note.read' });
 });
 
 it('routes account layout workflows through the account preference endpoint', async () => {
