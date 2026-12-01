@@ -27,6 +27,16 @@ on-block), c41d8e993 nominate refuses rostered players, 81b32893c+next UI: front
 leastBid, dollars), shell/warroomDraftReads.ts sendWarRoomAuction, v3/AuctionBlock.tsx (+test, styles .auction in
 v3.css) replaces the stage bar in WarDraftV3 when draft.auction; staged player = nominee; uses draftroom useNow
 (setInterval is banned by performance.test). ALL PUSHED. NOT YET ON LAB.
+UPDATE 06:30 CT 12-01: desktop soak done (Haiku agent, 95 screens + Control Room re-run; reports in
+~/fleet/runs/desktop-soak-1130/). Lab v160 6db5329e8: app keeps at most 12 reads open (was ~70 "server busy"
+503s per league opened; now 0), server logs INFO "change recorded" per successful change, busy refusals log
+asked=<command>. v161 0ef37364e: Control Room Server/Feedback footer no longer says "Reading" after a refusal.
+Team name on join PROVEN on v161: "You now own Gotham Rogues"; join list shows "GR Gotham Rogues, taken by
+rogue27954" (earlier failures were the test script: a hash-only URL change never reloads the page; cdp.py
+`joinlink <league>` now loads it fresh from the kit file, never in argv). Hybrid join link ROTATED 06:20 CT.
+Control Room needs a fresh commissioner sign-in (high-security code lapses); with one, all tabs read.
+NEXT: PR for session/team-name-claim (merge needs Christopher); then T695 Sleeper projections step 1 (due Dec 3).
+
 UPDATE 21:40 CT (compact 7): PR #560 (draft night) SQUASH-MERGED to main 0ea39b8a4 with Christopher's "merge it"
 (CI fix first: real-clock tests had trade deadline 2026-12-01; moved to 2099, 83f8e3173). Lab auto-release is on
 HOLD (draft day/game window), so it will not overwrite hot patches. Sol/GPT unavailable until ~6:20 AM CT 12-01.
