@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/secureprospective/TheWarRoom/internal/governance"
 )
@@ -23,6 +25,11 @@ var (
 	ErrLeagueFull = errors.New("every franchise in this league already has an owner")
 	// ErrJoinCredentials is a username or password the claimant must change; it reveals nothing else.
 	ErrJoinCredentials = errors.New("choose a username of 3 to 64 letters, digits, dots, underscores or hyphens and a longer password")
+	// ErrJoinTeamName is a team name or short name the claimant must change.
+	ErrJoinTeamName = errors.New("name your team in 2 to 40 characters, with a short name of 2 to 4 letters or digits")
+	// ErrTeamNameNotSaved is a claim that seated the owner but could not record the team's new name; the
+	// owner is in and the commissioner can rename the team.
+	ErrTeamNameNotSaved = errors.New("you have your team, but its new name was not saved; ask your commissioner to rename it")
 )
 
 // LeagueFullMessage is what a holder of a live link reads when the league has no open seat.
@@ -55,6 +62,8 @@ type JoinSeats interface {
 	IsCommissioner(ctx context.Context, league string, p governance.Principal) (bool, error)
 	Seat(ctx context.Context, league, franchise string, owner, issuer governance.Principal) error
 	Claim(ctx context.Context, league, franchise string, owner, issuer governance.Principal, digest string) error
+	// Name records the new owner's name for the franchise they just claimed, as the link's issuer.
+	Name(ctx context.Context, league, franchise, name, abbreviation string, issuer governance.Principal) error
 	Release(ctx context.Context, league, franchise string, commissioner governance.Principal) error
 }
 
@@ -229,6 +238,10 @@ type RawJoinClaim struct {
 	Franchise string `json:"franchise"`
 	Username  string `json:"username"`
 	Password  string `json:"password"`
+	// TeamName and TeamAbbreviation are the name the owner gives the team on claiming it; empty keeps the
+	// team's name (ruling 11-29: owners name their own team when they claim it).
+	TeamName         string `json:"teamName,omitempty"`
+	TeamAbbreviation string `json:"teamAbbreviation,omitempty"`
 }
 
 func (r RawJoinClaim) String() string   { return "[join claim redacted]" }
@@ -244,7 +257,67 @@ func (r RawJoinClaim) Validate() error {
 	if err := (RawCredentials{Username: r.Username, Password: r.Password}).Validate(); err != nil {
 		return ErrJoinCredentials
 	}
+	if _, _, err := r.team(); err != nil {
+		return err
+	}
 	return nil
+}
+
+// team is the owner's chosen team name and short name, tidied; both empty when the owner keeps the name.
+// A short name left blank is made from the name's initials.
+func (r RawJoinClaim) team() (string, string, error) {
+	name := strings.Join(strings.Fields(r.TeamName), " ")
+	abbreviation := strings.ToUpper(strings.TrimSpace(r.TeamAbbreviation))
+	if name == "" {
+		if abbreviation != "" {
+			return "", "", ErrJoinTeamName
+		}
+		return "", "", nil
+	}
+	if abbreviation == "" {
+		abbreviation = initials(name)
+	}
+	n := utf8.RuneCountInString(name)
+	if n < 2 || n > 40 || strings.IndexFunc(name, unicode.IsControl) >= 0 || !shortName(abbreviation) {
+		return "", "", ErrJoinTeamName
+	}
+	return name, abbreviation, nil
+}
+
+func shortName(s string) bool {
+	if len(s) < 2 || len(s) > 4 {
+		return false
+	}
+	for _, c := range s {
+		if (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
+			return false
+		}
+	}
+	return true
+}
+
+// initials is a short name from the first letters or digits of the name's words, padded from the first
+// word when the name is one word: "Gotham Rogues" is GR, "Bandits" is BAN.
+func initials(name string) string {
+	var out []rune
+	for _, w := range strings.Fields(strings.ToUpper(name)) {
+		for _, c := range w {
+			if (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') {
+				out = append(out, c)
+				break
+			}
+		}
+	}
+	if len(out) < 2 {
+		out = out[:0]
+		for _, c := range strings.ToUpper(name) {
+			if (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') {
+				out = append(out, c)
+			}
+		}
+		out = out[:min(len(out), 3)]
+	}
+	return string(out[:min(len(out), 4)])
 }
 
 // Claim creates the owner's account and seats it in franchise, if the link is live and the franchise
@@ -291,6 +364,12 @@ func (s *JoinService) Claim(ctx context.Context, raw RawJoinClaim) (Account, err
 	}
 	if err := s.seats.Claim(ctx, raw.League, raw.Franchise, principal, issuer, enrollmentDigest(raw.Code)); err != nil {
 		return Account{}, fmt.Errorf("seat the new owner (the account exists without a franchise; ask the commissioner): %w", err)
+	}
+	// The owner is seated; a name that cannot be recorded leaves them in, with the team's old name.
+	if name, abbreviation, _ := raw.team(); name != "" {
+		if err := s.seats.Name(ctx, raw.League, raw.Franchise, name, abbreviation, issuer); err != nil {
+			return account, errors.Join(ErrTeamNameNotSaved, err)
+		}
 	}
 	return account, nil
 }

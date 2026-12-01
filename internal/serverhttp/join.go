@@ -40,6 +40,8 @@ type JoinClaimResponse struct {
 	Account       accounts.Account `json:"account"`
 	Franchise     string           `json:"franchise"`
 	RecoveryCodes []string         `json:"recoveryCodes,omitempty"`
+	// Note is a plain-words warning for a claim that stood with something left undone (the team's name).
+	Note string `json:"note,omitempty"`
 }
 
 func decodeJoin(w http.ResponseWriter, r *http.Request) (RawJoinRequest, bool) {
@@ -77,6 +79,8 @@ func joinFailure(w http.ResponseWriter, r *http.Request, err error) {
 		http.Error(w, accounts.ErrJoinRefused.Error(), http.StatusForbidden)
 	case errors.Is(err, accounts.ErrJoinCredentials):
 		http.Error(w, accounts.ErrJoinCredentials.Error(), http.StatusBadRequest)
+	case errors.Is(err, accounts.ErrJoinTeamName):
+		http.Error(w, accounts.ErrJoinTeamName.Error(), http.StatusBadRequest)
 	default:
 		writeUnavailable(w, "join unavailable; try again")
 	}
@@ -115,11 +119,16 @@ func (h Hosted) join(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	account, err := h.Join.Claim(r.Context(), *raw.Claim)
+	note := ""
+	if errors.Is(err, accounts.ErrTeamNameNotSaved) {
+		// Seated: the claim stands, and the page says the name was not saved.
+		note, err = accounts.ErrTeamNameNotSaved.Error(), nil
+	}
 	if err != nil {
 		joinFailure(w, r, err)
 		return
 	}
-	response := JoinClaimResponse{Protocol: 1, Account: account, Franchise: raw.Claim.Franchise}
+	response := JoinClaimResponse{Protocol: 1, Account: account, Franchise: raw.Claim.Franchise, Note: note}
 	if h.Recovery != nil {
 		codes, err := h.Recovery.IssueCodes(r.Context(), account)
 		if err != nil {
