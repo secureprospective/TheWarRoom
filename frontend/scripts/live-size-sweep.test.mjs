@@ -36,6 +36,8 @@ test.skipIf(missing)('Chromium flags planted layout faults and leaves a clean pa
         <svg id="icon" aria-hidden="true" width="24" height="16" style="position:absolute;left:55px;top:100px">
           <rect width="24" height="16"/>
         </svg>
+        <span style="position:absolute;left:200px;top:150px;line-height:20px">Upper line</span>
+        <span style="position:absolute;left:200px;top:166px;line-height:20px">Lower line</span>
         <style>#label { left:85px; }</style>`));
       assert.equal(problems.length, 4, JSON.stringify(problems));
       const find = (kind, selector) => {

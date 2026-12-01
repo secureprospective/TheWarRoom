@@ -361,7 +361,10 @@ export function inspectLayout(selector = 'body') {
       if (a.box.right - b.box.left <= 2) break;
       const overlap = intersect(a.box, b.box);
       const width = overlap.right - overlap.left, height = overlap.bottom - overlap.top;
-      if (width <= 2 || height <= 2 || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      // Line boxes are taller than their glyphs, so stacked lines touch by a few px without any ink
+      // overlapping (12-01 review: most of 1,246 findings). Count it only past a third of the shorter box.
+      const shorter = Math.min(a.box.bottom - a.box.top, b.box.bottom - b.box.top);
+      if (width <= 2 || height <= 2 || height <= shorter / 3 || a.el.contains(b.el) || b.el.contains(a.el)) continue;
       const elements = [name(a.el), name(b.el)].sort();
       const key = JSON.stringify(elements);
       const prior = overlaps.get(key);
