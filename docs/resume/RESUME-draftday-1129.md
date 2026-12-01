@@ -27,6 +27,15 @@ on-block), c41d8e993 nominate refuses rostered players, 81b32893c+next UI: front
 leastBid, dollars), shell/warroomDraftReads.ts sendWarRoomAuction, v3/AuctionBlock.tsx (+test, styles .auction in
 v3.css) replaces the stage bar in WarDraftV3 when draft.auction; staged player = nominee; uses draftroom useNow
 (setInterval is banned by performance.test). ALL PUSHED. NOT YET ON LAB.
+UPDATE 18:20 CT (draft-day build DONE on the Lab): Lab v158 = 6787159e3, status OK. PROVEN on Claude-OS:
+Auction Test pause -> undo the last sale (643 -> 642, stays paused, no reload) -> resume; Hybrid Test end the
+auction mid-way -> "AUCTION DONE", snake begins; earlier: hybrid snake runs to close. v155-v158 fixes: undo list
+is sales only; paused undo stays paused, written into the undo's outcome (DraftOutcome.Held) at record time,
+never decided on replay (v156 tried replay and broke older ledgers); no false "ledger requires the desktop app";
+board rereads after a tray change (useRereadOnDraftChange). Change log v151-v158 in deploy/CHANGE-LOG.md.
+NEXT: only Christopher's items (REPORT.md "Needs Christopher"): merge sign-off; lapsed-code stream; busy
+sign-in page; watch the twice-missed "End the auction now" press. Test browser and 9333 tunnel stopped.
+
 UPDATE 16:45 CT (compact 6): Lab v153 = 2ec913065 OK; v154 = d49da5486 PATCHING (run-watch hotpatch-v154,
 log ~/fleet/runs/overnight-auction-1130/hotpatch-v154.log). Since 15:00: v150 closed startup draft shows in room
 (draftReadingKey) + sale labels; v151 tray sends football evidence (nativeApi footballFor) + preview refusals
