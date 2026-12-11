@@ -1,4 +1,4 @@
-Baton: Bee — 2026-11-26
-State: Startup reads and refresh fixed; hosted HTTPS and browser-port regressions red before, green after.
-Next: Review the startup-read PR. After release approval, smoke-test one startup pick on phone and desktop.
-Blocked: none. Seat everyone before opening Sunday; a late claim can stall an expired computer turn.
+Baton: Bee — 2026-12-01 (Dec 6 track 10a)
+State: All 588 fixture captures verified against the requested DPRs on Chromium 156. The fault test covers overflow, overlap and off-centre labels. The production entry is unchanged.
+Next: Review the lane PR and open follow-up work from `REPORT.md` in the sweep output. Do not fix the screen layouts in this lane.
+Blocked: Hosted mode remains untested; it was not run against Lab or Season. The desktop shell does not expose the phone Live tab at tablet widths.
