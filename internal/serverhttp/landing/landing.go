@@ -31,12 +31,23 @@ func find(route string) (asset, bool) {
 	switch route {
 	case "/":
 		return asset{"site/index.html", "text/html; charset=utf-8", "no-store"}, true
+	case "/night-shift":
+		return asset{"site/night-shift.html", "text/html; charset=utf-8", "no-store"}, true
+	case "/night-shift.css":
+		return asset{"site/night-shift.css", "text/css; charset=utf-8", code}, true
+	case "/night-shift.js":
+		return asset{"site/night-shift.js", "text/javascript; charset=utf-8", code}, true
 	case "/site.css":
 		return asset{"site/site.css", "text/css; charset=utf-8", code}, true
 	case "/site.js", "/steel.js":
 		return asset{"site" + route, "text/javascript; charset=utf-8", code}, true
 	case "/og.png":
 		return asset{"site/og.png", "image/png", stable}, true
+	}
+	if path.Dir(route) == "/vendor" && route == "/vendor/three.module.min.js" {
+		if _, err := fs.Stat(site, "site"+route); err == nil {
+			return asset{"site" + route, "text/javascript; charset=utf-8", stable}, true
+		}
 	}
 	if path.Dir(route) == "/fonts" && path.Ext(route) == ".woff2" {
 		if _, err := fs.Stat(site, "site"+route); err == nil {
