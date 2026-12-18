@@ -32,20 +32,20 @@
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{
-  width:100%;height:100%;overflow:hidden;
+  width:100%;
   background:var(--canvas);color:var(--ink);
   font-family:var(--mono);
   -webkit-font-smoothing:antialiased;
 }
 #stage{
-  position:fixed;inset:0;width:100%;height:100%;display:block;
+  position:absolute;inset:0;width:100%;height:100%;display:block;
   cursor:grab;
 }
 #stage:active{cursor:grabbing}
 
 /* ---------- HUD Layer ---------- */
 .hud{
-  position:fixed;inset:0;pointer-events:none;
+  position:absolute;inset:0;pointer-events:none;
   display:flex;flex-direction:column;justify-content:space-between;
   padding:24px 32px 22px;
 }
@@ -119,7 +119,7 @@ html,body{
 .shift-meter span.now{background:var(--amber);border-color:var(--amber)}
 
 /* Floating 3D-anchored station pins */
-.pins{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.pins{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .pin{
   position:absolute;left:0;top:0;
   transform:translate(-50%,-100%);
@@ -272,9 +272,59 @@ body.layout-phone .pin-dot{width:9px;height:9px}
   body:not(.layout-wide) .card-body{font-size:clamp(11px, 2.2vw, 17px)}
   body:not(.layout-wide) .foot-copy{font-size:clamp(10px, 2vw, 15px)}
 }
+
+/* ---------- Standing page (Claude) ---------- */
+.hero{position:relative;height:100vh;min-height:560px;overflow:hidden}
+body.export-mode{overflow:hidden}
+body.export-mode .story{display:none}
+.narrator{pointer-events:none;align-self:center;margin:0 auto 12px;max-width:760px;text-align:center;
+  background:var(--sunken);border:2px solid var(--edge);box-shadow:4px 4px 0 var(--black);
+  padding:10px 18px;font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:.02em;color:var(--ink)}
+.narrator small{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--amber);font-weight:700;margin-bottom:3px}
+body.export-mode .narrator{display:none}
+.scroll-cue{pointer-events:auto;font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--ink2);text-decoration:none;
+  border:2px solid var(--edge);padding:6px 10px;background:var(--tile);box-shadow:3px 3px 0 var(--black)}
+.scroll-cue:hover{border-color:var(--amber);color:var(--ink)}
+body.export-mode .scroll-cue{display:none}
+.story{position:relative;background:var(--canvas);border-top:6px solid transparent;border-image:var(--hazard) 6}
+.story .wrap{max-width:980px;margin:0 auto;padding:56px 24px 80px}
+.story h2{font-family:var(--display);font-weight:800;font-size:44px;line-height:1;text-transform:uppercase;letter-spacing:.01em;margin:64px 0 8px}
+.story h2:first-child{margin-top:0}
+.story .kicker{font-family:var(--mono);font-size:12px;letter-spacing:.18em;color:var(--amber);font-weight:700;text-transform:uppercase}
+.story p.lead{font-size:17px;line-height:1.6;color:var(--ink2);max-width:720px;margin-top:10px}
+.story p.lead b{color:var(--ink)}
+.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-top:24px}
+.plate{background:var(--tile);background-image:var(--knurl);border:2px solid var(--edge);box-shadow:5px 5px 0 var(--black);padding:20px;position:relative}
+.plate::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--acc,var(--edge-hi))}
+.plate h3{font-family:var(--display);font-weight:800;font-size:28px;text-transform:uppercase;line-height:1;margin-bottom:10px;padding-left:6px}
+.plate p{font-size:15px;line-height:1.55;color:var(--ink2);padding-left:6px}
+.plate p b{color:var(--ink)}
+.plate .tag{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.14em;font-weight:700;border:1px solid var(--edge-hi);padding:2px 7px;margin:0 0 10px 6px;color:var(--ink2)}
+.timeline{margin-top:24px;border-left:4px solid var(--edge);padding-left:0}
+.tl{display:grid;grid-template-columns:110px 1fr;gap:18px;padding:16px 0 16px 20px;border-bottom:1px solid var(--edge);position:relative}
+.tl::before{content:"";position:absolute;left:-10px;top:22px;width:16px;height:16px;background:var(--acc,var(--edge-hi));border:3px solid var(--canvas)}
+.tl .t{font-family:var(--display);font-weight:800;font-size:30px;line-height:1}
+.tl h4{font-family:var(--display);font-weight:700;font-size:22px;text-transform:uppercase;margin-bottom:4px}
+.tl p{font-size:15px;line-height:1.55;color:var(--ink2)}
+.qa{margin-top:20px}
+.qa details{background:var(--tile);border:2px solid var(--edge);margin-bottom:10px;box-shadow:3px 3px 0 var(--black)}
+.qa summary{cursor:pointer;list-style:none;padding:14px 18px;font-family:var(--display);font-weight:700;font-size:21px;text-transform:uppercase}
+.qa summary::after{content:"+";float:right;color:var(--amber)}
+.qa details[open] summary::after{content:"–"}
+.qa details p{padding:0 18px 16px;font-size:15px;line-height:1.55;color:var(--ink2)}
+.status{margin-top:64px;border:2px solid var(--amber);padding:18px 20px;background:var(--sunken)}
+.status b{color:var(--amber);font-family:var(--mono);letter-spacing:.14em;font-size:12px;display:block;margin-bottom:6px}
+.status p{font-size:15px;line-height:1.55;color:var(--ink2)}
+.sign{margin-top:40px;font-family:var(--mono);font-size:12px;letter-spacing:.16em;color:var(--ink3);display:flex;gap:12px;align-items:center}
+.sign i{display:inline-block;width:46px;height:14px;background:var(--hazard)}
+@media (max-width:640px){body:not(.export-mode) .hud .cards{display:none!important}body:not(.export-mode) .controls .ctrl-btn{display:none!important}body:not(.export-mode) .foot-copy{display:none!important}body:not(.export-mode) .foot-bar{justify-content:center!important}body:not(.export-mode) .eyebrow-row span:last-child{display:none}}
+@media (max-width:700px){.grid2{grid-template-columns:1fr}}
+.story .kicker + h2{margin-top:8px}
+@media (max-width:640px){.story h2{font-size:34px}.tl{grid-template-columns:72px 1fr}.tl .t{font-size:22px}.narrator{font-size:17px;margin:0 8px 10px}}
 </style>
 </head>
 <body>
+<section class="hero" id="top">
 <canvas id="stage"></canvas>
 
 <!-- 3D-projected station pins -->
@@ -323,6 +373,7 @@ body.layout-phone .pin-dot{width:9px;height:9px}
   </div>
 
   <div class="bottom-wrap">
+    <div class="narrator" id="narrator"><small>NOW · 02:00</small><span id="narratorText">The league is asleep. The crew clocks in.</span></div>
     <div class="cards" id="cards">
       <div class="card" id="card-0" data-accent="green">
         <div class="card-head">
@@ -369,10 +420,68 @@ body.layout-phone .pin-dot{width:9px;height:9px}
         <button class="ctrl-btn" data-act="2" type="button">03 CHAIN</button>
         <button class="ctrl-btn" data-act="3" type="button">04 DAWN</button>
         <button class="ctrl-btn" id="btnHero" type="button">HERO STILL</button>
+        <a class="scroll-cue" href="#story">WHAT IS THIS? ↓</a>
       </div>
     </div>
   </div>
 </div>
+
+
+</section>
+
+<section class="story" id="story"><div class="wrap">
+
+<div class="kicker">What you're looking at</div>
+<h2>Every night, a crew works your league.</h2>
+<p class="lead">The best leagues are the big ones: 32 teams, real contracts, real cap, years of history. They're also the hardest to run. Owners drift, teams go dark, the commissioner ends up doing everyone's homework.
+<b>The Night Shift is TheWarRoom's answer: a crew of AI workers that does the grunt work overnight, checks its own homework, and leaves a finished report on the table by morning.</b></p>
+
+<div class="grid2">
+  <div class="plate" style="--acc:var(--green)"><span class="tag">01 · THE CREW</span><h3>Lots of small workers</h3>
+    <p>Dozens of small, fast AI workers run on TheWarRoom's own machine while everyone sleeps. Alone, each one is simple. Together they grind through the boring stuff: <b>pricing bids, sorting trades, filling scouting cards.</b> They learn from how <b>real owners</b> actually behave, not from a textbook.</p></div>
+  <div class="plate" style="--acc:var(--amber)"><span class="tag">02 · THE VOTE</span><h3>Not sure? They vote.</h3>
+    <p>When a call is easy, one worker handles it. When it's close, the crew <b>votes</b>. A clear majority settles it. A <b>split vote</b> is a red flag that the question is hard, so it gets kicked upstairs instead of guessed at.</p></div>
+  <div class="plate" style="--acc:var(--edge-hi)"><span class="tag">03 · CAPTAIN → JUDGE</span><h3>A chain of command</h3>
+    <p>A sharper <b>captain</b> checks the crew's work. Anything the captain can't settle goes to the <b>judge</b> for the final call. Each step up only sees what the step below couldn't handle, so the hard thinking goes where it matters.</p></div>
+  <div class="plate" style="--acc:var(--red)"><span class="tag">04 · 06:00 DOSSIER</span><h3>Ready when you wake up</h3>
+    <p>By morning everything is written up and stamped <b>READY</b>: the league paper, rookie cards, plans and every move with its reason. <b>Nobody starts the day from zero.</b></p></div>
+</div>
+
+<div class="kicker" style="margin-top:64px">What it means for your league</div>
+<h2>Four things it powers</h2>
+<div class="grid2">
+  <div class="plate" style="--acc:var(--edge-hi)"><h3>AI owners for dark teams</h3>
+    <p>Every 32-team league has a few orphan teams the commissioner ends up running. Flip one to <b>autopilot</b> and it bids, trades and cuts the way a real owner would. It <b>explains every move</b>, and it plays for its own team, not the commissioner's.</p></div>
+  <div class="plate" style="--acc:var(--amber)"><h3>Franchise sim for your offseason</h3>
+    <p>Play out your offseason before it happens. Make your moves, <b>sim ahead</b>, and see how the other 31 owners are likely to react. Turn by turn: everyone submits, then the league advances. Your plan stays private until you act on it.</p></div>
+  <div class="plate" style="--acc:var(--green)"><h3>The league paper</h3>
+    <p>A fresh recap every week, written overnight: the big trades, who's in cap trouble, the rivalries heating up. Keeps a 32-team league talking.</p></div>
+  <div class="plate" style="--acc:var(--rfa)"><h3>Rookie scouting cards</h3>
+    <p>A one-page card for every incoming rookie, filled in overnight, so draft prep takes minutes instead of a weekend.</p></div>
+</div>
+
+<div class="kicker" style="margin-top:64px">One night in the War Room</div>
+<h2>02:00 to 06:00</h2>
+<div class="timeline">
+  <div class="tl" style="--acc:var(--green)"><div class="t">02:00</div><div><h4>The crew clocks in</h4><p>The day's moves, bids and news come in. Workers spread across the table and start sorting.</p></div></div>
+  <div class="tl" style="--acc:var(--amber)"><div class="t">03:00</div><div><h4>Close calls go to a vote</h4><p>"Is this bid fair?" "Would this owner take that trade?" Easy ones are settled. Split votes get flagged.</p></div></div>
+  <div class="tl" style="--acc:var(--edge-hi)"><div class="t">04:00</div><div><h4>Captain checks, judge decides</h4><p>The flagged calls move up the chain. Each answer comes back with a reason attached.</p></div></div>
+  <div class="tl" style="--acc:var(--red)"><div class="t">06:00</div><div><h4>Dossier stamped READY</h4><p>The paper, the cards, the plans and the reasoning are on the table before the first owner opens the app.</p></div></div>
+</div>
+
+<div class="kicker" style="margin-top:64px">Fair questions</div>
+<h2>But wait…</h2>
+<div class="qa">
+  <details><summary>Is AI going to run my team?</summary><p>No. Your team is yours. Autopilot only runs a team the commissioner switches on, usually one nobody is managing. Every move it makes comes with its reason, out in the open.</p></details>
+  <details><summary>Can the commissioner use it to cheat?</summary><p>An autopilot team plays to improve itself, not to help anyone else. Because every move is explained, the whole league can see why it did what it did.</p></details>
+  <details><summary>Why does it learn from real owners?</summary><p>Because a computer that trades like a computer is useless in a sim. To tell you how your league will react, it has to think like your league: who overpays for rookies, who never trades, who panics at the deadline.</p></details>
+  <details><summary>Why only big leagues?</summary><p>It works for any size. It's built for 32-team dynasty because that's where the work piles up, and where every other app gave up.</p></details>
+</div>
+
+<div class="status"><b>STATUS · IN THE WORKSHOP</b><p>This is where TheWarRoom is heading, not a finished feature. The crew and the voting are being tested on TheWarRoom's own machine right now. Autopilot owners and the franchise sim are being designed next.</p></div>
+
+<div class="sign"><i></i>THEWARROOM // BUILT FOR 32-TEAM DYNASTY // THE LEAGUES OTHER APPS FORGOT <a href="#top" style="color:var(--ink2);margin-left:auto">↑ BACK TO THE TABLE</a></div>
+</div></section>
 
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
@@ -1822,6 +1931,16 @@ function updateSceneAtTime(t, heroLock = false) {
   const hh = String(Math.floor(totalMins / 60)).padStart(2, '0');
   const mm = String(totalMins % 60).padStart(2, '0');
   if (clockReadout) clockReadout.textContent = `${hh}:${mm}`;
+  const nt = document.getElementById('narratorText');
+  if (nt) {
+    const lines = [
+      ['NOW · 02:00','The league is asleep. The crew clocks in and starts sorting bids, trades and rookie cards.'],
+      ['NOW · 03:00','A close call. The crew votes. Clear majority? Settled. Split vote? Kicked upstairs.'],
+      ['NOW · 04:00','The captain checks the crew. The judge makes the final call on anything still in doubt.'],
+      ['NOW · 06:00','Dossier stamped READY. The league wakes up to finished work, every move explained.']];
+    const L = lines[act];
+    if (nt.dataset.act !== String(act)) { nt.dataset.act = String(act); nt.textContent = L[1]; nt.previousElementSibling.textContent = L[0]; }
+  }
   if (phaseTag) {
     const labels = ['CREW ACTIVE', 'SPLIT VOTE', 'JUDGE CALL', 'DOSSIER READY'];
     phaseTag.textContent = labels[act];
