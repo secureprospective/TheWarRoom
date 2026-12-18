@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TheWarRoom — THE NIGHT SHIFT</title>
+<link rel="stylesheet" href="/night-shift.css">
+<link rel="preload" href="/fonts/jetbrains-mono-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script type="module" src="/night-shift.js"></script>
+
+</head>
+<body>
+<section class="hero" id="top">
+<canvas id="stage"></canvas>
+
+<!-- 3D-projected station pins -->
+<div class="pins" id="pins">
+  <div class="pin" id="pin-0" data-accent="green">
+    <div class="pin-box"><span class="pin-num">01</span><span class="pin-txt">THE CREW</span></div>
+    <div class="pin-stem"></div><div class="pin-dot"></div>
+  </div>
+  <div class="pin" id="pin-1" data-accent="amber">
+    <div class="pin-box"><span class="pin-num">02</span><span class="pin-txt">SPLIT-FLAP VOTE</span></div>
+    <div class="pin-stem"></div><div class="pin-dot"></div>
+  </div>
+  <div class="pin" id="pin-2" data-accent="cream">
+    <div class="pin-box"><span class="pin-num">03</span><span class="pin-txt">CAPTAIN → JUDGE</span></div>
+    <div class="pin-stem"></div><div class="pin-dot"></div>
+  </div>
+  <div class="pin" id="pin-3" data-accent="red">
+    <div class="pin-box"><span class="pin-num">04</span><span class="pin-txt">06:00 DOSSIER</span></div>
+    <div class="pin-stem"></div><div class="pin-dot"></div>
+  </div>
+</div>
+
+<div class="hud">
+  <div class="top-bar">
+    <div class="masthead">
+      <div class="eyebrow-row">
+        <span class="eyebrow-tag">THEWARROOM</span>
+        <span class="eyebrow-dot"></span>
+        <span>32-TEAM DYNASTY · OVERNIGHT OPS</span>
+      </div>
+      <h1 class="title">THE NIGHT SHIFT</h1>
+      <div class="subtitle">While the league sleeps, the War Room works.</div>
+    </div>
+
+    <div class="shift-plate" id="shiftPlate">
+      <div class="shift-row"><span>SHIFT CLOCK</span><b id="shiftWindow">02:00 – 06:00</b></div>
+      <div class="shift-clock">
+        <span id="clockReadout">06:00</span>
+        <span class="phase-tag ready" id="phaseTag">DOSSIER READY</span>
+      </div>
+      <div class="shift-row"><span>CHAIN</span><b>CREW → CAPTAIN → JUDGE</b></div>
+      <div class="shift-meter" id="shiftMeter">
+        <span class="on"></span><span class="on"></span><span class="on"></span><span class="now"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-wrap">
+    <div class="narrator" id="narrator"><small>NOW · 02:00</small><span id="narratorText">The league is asleep. The crew clocks in.</span></div>
+    <div class="cards" id="cards">
+      <div class="card" id="card-0" data-accent="green">
+        <div class="card-head">
+          <div class="card-title">01 · THE CREW</div>
+          <div class="card-idx">OVERNIGHT</div>
+        </div>
+        <div class="card-body">A crew grinds bids, trades &amp; scout cards — <b>trained on how real owners act.</b></div>
+      </div>
+
+      <div class="card" id="card-1" data-accent="amber">
+        <div class="card-head">
+          <div class="card-title">02 · THE VOTE</div>
+          <div class="card-idx">MAJORITY</div>
+        </div>
+        <div class="card-body">Crew votes on close calls. <b>Majority rules.</b> Splits go Crew → Captain → Judge.</div>
+      </div>
+
+      <div class="card" id="card-2" data-accent="cream">
+        <div class="card-head">
+          <div class="card-title">03 · SIM &amp; AUTOPILOT</div>
+          <div class="card-idx">32 TEAMS</div>
+        </div>
+        <div class="card-body"><b>Sim your offseason</b> turn by turn. <b>Orphan teams</b> on autopilot, every move explained.</div>
+      </div>
+
+      <div class="card" id="card-3" data-accent="red">
+        <div class="card-head">
+          <div class="card-title">04 · 06:00 DOSSIER</div>
+          <div class="card-idx">READY</div>
+        </div>
+        <div class="card-body">Wake up to the <b>league paper</b>, <b>rookie cards</b> &amp; stamped plans waiting at dawn.</div>
+      </div>
+    </div>
+
+    <div class="foot-bar">
+      <div class="foot-copy">
+        <div class="foot-hazard"></div>
+        BUILT FOR 32-TEAM DYNASTY <span>//</span> THE LEAGUES OTHER APPS FORGOT
+      </div>
+      <div class="controls" id="controls">
+        <a class="ctrl-btn home" href="/">← WAR ROOM</a>
+        <button class="ctrl-btn on" id="btnPlay" type="button">PAUSE</button>
+        <button class="ctrl-btn" data-act="0" type="button">01 CREW</button>
+        <button class="ctrl-btn" data-act="1" type="button">02 VOTE</button>
+        <button class="ctrl-btn" data-act="2" type="button">03 CHAIN</button>
+        <button class="ctrl-btn" data-act="3" type="button">04 DAWN</button>
+        <button class="ctrl-btn" id="btnHero" type="button">HERO STILL</button>
+        <a class="scroll-cue" href="#story">WHAT IS THIS? ↓</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+</section>
+
+<section class="story" id="story"><div class="wrap">
+
+<div class="kicker">What you're looking at</div>
+<h2>Every night, a crew works your league.</h2>
+<p class="lead">The best leagues are the big ones: 32 teams, real contracts, real cap, years of history. They're also the hardest to run. Owners drift, teams go dark, the commissioner ends up doing everyone's homework.
+<b>The Night Shift is TheWarRoom's answer: a crew of AI workers that does the grunt work overnight, checks its own homework, and leaves a finished report on the table by morning.</b> What it unlocks: an <b>offseason simulator</b> you can replay as often as you like, and <b>no more dead teams</b>.</p>
+
+<div class="grid2">
+  <div class="plate" style="--acc:var(--green)"><span class="tag">01 · THE CREW</span><h3>Lots of small workers</h3>
+    <p>Dozens of small, fast AI workers run on TheWarRoom's own machine while everyone sleeps. Alone, each one is simple. Together they grind through the boring stuff: <b>pricing bids, sorting trades, filling scouting cards.</b> They learn from how <b>real owners</b> actually behave, not from a textbook.</p></div>
+  <div class="plate" style="--acc:var(--amber)"><span class="tag">02 · THE VOTE</span><h3>Not sure? They vote.</h3>
+    <p>When a call is easy, one worker handles it. When it's close, the crew <b>votes</b>. A clear majority settles it. A <b>split vote</b> is a red flag that the question is hard, so it gets kicked upstairs instead of guessed at.</p></div>
+  <div class="plate" style="--acc:var(--edge-hi)"><span class="tag">03 · CAPTAIN → JUDGE</span><h3>A chain of command</h3>
+    <p>A sharper <b>captain</b> checks the crew's work. Anything the captain can't settle goes to the <b>judge</b> for the final call. Each step up only sees what the step below couldn't handle, so the hard thinking goes where it matters.</p></div>
+  <div class="plate" style="--acc:var(--red)"><span class="tag">04 · 06:00 DOSSIER</span><h3>Ready when you wake up</h3>
+    <p>By morning everything is written up and stamped <b>READY</b>: the league paper, rookie cards, plans and every move with its reason. <b>Nobody starts the day from zero.</b></p></div>
+</div>
+
+<div class="kicker" style="margin-top:64px">What it means for your league</div>
+<h2>Play your offseason before it happens</h2>
+<div class="plate feature" style="--acc:var(--amber);margin-top:24px"><span class="tag">THE HEADLINER · OFFSEASON SIMULATOR</span><h3>Your plan page, with a sim button</h3>
+  <p>Build your plan: who you re-sign, who you cut, which picks you shop, which free agents you chase. Then <b>hit sim</b> and watch the offseason play out. The other 31 owners respond the way <b>they actually tend to</b>: the one who always overpays for rookies, the one who never trades, the one who panics at the deadline.</p>
+  <p style="margin-top:10px">Don't like how it went? Change one move and <b>run it again</b>. Try the trade-down branch. Try going all in. Stop at any big moment, a bidding war or a cap crunch, and decide. Your plan stays <b>private</b> until you act on it.</p>
+  <div class="steps"><div><b>1</b>Set your moves</div><div><b>2</b>Sim ahead</div><div><b>3</b>See 31 owners react</div><div><b>4</b>Tweak and rerun</div></div>
+</div>
+<div class="plate" style="--acc:var(--amber);margin-top:16px"><span class="tag">LEAGUE MODE · TURN BY TURN</span><h3>The whole league, one turn at a time</h3>
+  <p>The same engine can run the real offseason like a board game: everyone submits their moves, then the league advances to the next phase. Nobody has to be online at the same time, which is the only way 32 owners ever line up.</p></div>
+
+<h2 style="margin-top:56px">No more dead teams</h2>
+<div class="plate feature" style="--acc:var(--edge-hi);margin-top:24px"><span class="tag">ORPHAN TEAMS · AUTOPILOT</span><h3>The commissioner stops doing everyone's homework</h3>
+  <p>Every 32-team league has a few teams nobody is running. Today the commissioner babysits them, and everyone wonders whose side they're on. Flip one to <b>autopilot</b> and it bids, trades and cuts like a real, sensible owner would. It plays <b>for its own team</b>, never the commissioner's, and <b>every move comes with its reason</b> for the whole league to read.</p>
+  <p style="margin-top:10px">When a new owner takes over, they inherit a team that was managed, not one that rotted.</p></div>
+
+<h2 style="margin-top:56px">And the extras</h2>
+<div class="grid2">
+  <div class="plate" style="--acc:var(--green)"><h3>The league paper</h3>
+    <p>A fresh recap every week, written overnight: the big trades, who's in cap trouble, the rivalries heating up. Keeps a 32-team league talking.</p></div>
+  <div class="plate" style="--acc:var(--rfa)"><h3>Rookie scouting cards</h3>
+    <p>A one-page card for every incoming rookie, filled in overnight, so draft prep takes minutes instead of a weekend.</p></div>
+</div>
+
+<div class="kicker" style="margin-top:64px">One night in the War Room</div>
+<h2>02:00 to 06:00</h2>
+<div class="timeline">
+  <div class="tl" style="--acc:var(--green)"><div class="t">02:00</div><div><h4>The crew clocks in</h4><p>The day's moves, bids and news come in. Workers spread across the table and start sorting.</p></div></div>
+  <div class="tl" style="--acc:var(--amber)"><div class="t">03:00</div><div><h4>Close calls go to a vote</h4><p>"Is this bid fair?" "Would this owner take that trade?" Easy ones are settled. Split votes get flagged.</p></div></div>
+  <div class="tl" style="--acc:var(--edge-hi)"><div class="t">04:00</div><div><h4>Captain checks, judge decides</h4><p>The flagged calls move up the chain. Each answer comes back with a reason attached.</p></div></div>
+  <div class="tl" style="--acc:var(--red)"><div class="t">06:00</div><div><h4>Dossier stamped READY</h4><p>The paper, the cards, the plans and the reasoning are on the table before the first owner opens the app.</p></div></div>
+</div>
+
+<div class="kicker" style="margin-top:64px">Fair questions</div>
+<h2>But wait…</h2>
+<div class="qa">
+  <details><summary>How real is the simulator?</summary><p>It's a forecast, not a crystal ball. It learns how owners in real leagues actually behave and plays that forward. The more a league plays on TheWarRoom, the better it knows its owners.</p></details>
+  <details><summary>Is AI going to run my team?</summary><p>No. Your team is yours. Autopilot only runs a team the commissioner switches on, usually one nobody is managing. Every move it makes comes with its reason, out in the open.</p></details>
+  <details><summary>Can the commissioner use it to cheat?</summary><p>An autopilot team plays to improve itself, not to help anyone else. Because every move is explained, the whole league can see why it did what it did.</p></details>
+  <details><summary>Why does it learn from real owners?</summary><p>Because a computer that trades like a computer is useless in a sim. To tell you how your league will react, it has to think like your league: who overpays for rookies, who never trades, who panics at the deadline.</p></details>
+  <details><summary>Why only big leagues?</summary><p>It works for any size. It's built for 32-team dynasty because that's where the work piles up, and where every other app gave up.</p></details>
+</div>
+
+<div class="status"><b>STATUS · IN THE WORKSHOP</b><p>This is where TheWarRoom is heading, not a finished feature. The crew and the voting are being tested on TheWarRoom's own machine right now. Autopilot owners and the franchise sim are being designed next.</p></div>
+
+<div class="sign"><i></i>THEWARROOM // BUILT FOR 32-TEAM DYNASTY // THE LEAGUES OTHER APPS FORGOT <a href="#top" style="color:var(--ink2);margin-left:auto">↑ BACK TO THE TABLE</a></div>
+</div></section>
+
+
+</body>
+</html>

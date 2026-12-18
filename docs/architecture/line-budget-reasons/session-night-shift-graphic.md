@@ -1,0 +1,1 @@
+New public Night Shift page (/night-shift: night-shift.{html,css,js} plus route and test), approved by Christopher 2026-12-17. The design mock was dropped from this branch to avoid a second copy of the page.
