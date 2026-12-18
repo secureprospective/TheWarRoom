@@ -307,6 +307,11 @@ body.export-mode .scroll-cue{display:none}
 .tl h4{font-family:var(--display);font-weight:700;font-size:22px;text-transform:uppercase;margin-bottom:4px}
 .tl p{font-size:15px;line-height:1.55;color:var(--ink2)}
 .qa{margin-top:20px}
+.plate.feature{padding:26px 26px 24px}.plate.feature h3{font-size:34px}.plate.feature p{font-size:16px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0 0 6px}
+.steps div{border:2px solid var(--edge);background:var(--sunken);padding:10px 12px;font-family:var(--display);font-weight:700;font-size:18px;text-transform:uppercase;box-shadow:3px 3px 0 var(--black)}
+.steps b{display:block;font-family:var(--mono);font-size:12px;color:var(--amber);letter-spacing:.14em}
+@media (max-width:700px){.steps{grid-template-columns:1fr 1fr}}
 .qa details{background:var(--tile);border:2px solid var(--edge);margin-bottom:10px;box-shadow:3px 3px 0 var(--black)}
 .qa summary{cursor:pointer;list-style:none;padding:14px 18px;font-family:var(--display);font-weight:700;font-size:21px;text-transform:uppercase}
 .qa summary::after{content:"+";float:right;color:var(--amber)}
@@ -393,10 +398,10 @@ body.export-mode .scroll-cue{display:none}
 
       <div class="card" id="card-2" data-accent="cream">
         <div class="card-head">
-          <div class="card-title">03 · AUTOPILOT &amp; SIM</div>
+          <div class="card-title">03 · SIM &amp; AUTOPILOT</div>
           <div class="card-idx">32 TEAMS</div>
         </div>
-        <div class="card-body"><b>Orphan AI owners</b> explain every move. <b>Sim your offseason</b> turn by turn.</div>
+        <div class="card-body"><b>Sim your offseason</b> turn by turn. <b>Orphan teams</b> on autopilot, every move explained.</div>
       </div>
 
       <div class="card" id="card-3" data-accent="red">
@@ -434,7 +439,7 @@ body.export-mode .scroll-cue{display:none}
 <div class="kicker">What you're looking at</div>
 <h2>Every night, a crew works your league.</h2>
 <p class="lead">The best leagues are the big ones: 32 teams, real contracts, real cap, years of history. They're also the hardest to run. Owners drift, teams go dark, the commissioner ends up doing everyone's homework.
-<b>The Night Shift is TheWarRoom's answer: a crew of AI workers that does the grunt work overnight, checks its own homework, and leaves a finished report on the table by morning.</b></p>
+<b>The Night Shift is TheWarRoom's answer: a crew of AI workers that does the grunt work overnight, checks its own homework, and leaves a finished report on the table by morning.</b> What it unlocks: an <b>offseason simulator</b> you can replay as often as you like, and <b>no more dead teams</b>.</p>
 
 <div class="grid2">
   <div class="plate" style="--acc:var(--green)"><span class="tag">01 · THE CREW</span><h3>Lots of small workers</h3>
@@ -448,12 +453,22 @@ body.export-mode .scroll-cue{display:none}
 </div>
 
 <div class="kicker" style="margin-top:64px">What it means for your league</div>
-<h2>Four things it powers</h2>
+<h2>Play your offseason before it happens</h2>
+<div class="plate feature" style="--acc:var(--amber);margin-top:24px"><span class="tag">THE HEADLINER · OFFSEASON SIMULATOR</span><h3>Your plan page, with a sim button</h3>
+  <p>Build your plan: who you re-sign, who you cut, which picks you shop, which free agents you chase. Then <b>hit sim</b> and watch the offseason play out. The other 31 owners respond the way <b>they actually tend to</b>: the one who always overpays for rookies, the one who never trades, the one who panics at the deadline.</p>
+  <p style="margin-top:10px">Don't like how it went? Change one move and <b>run it again</b>. Try the trade-down branch. Try going all in. Stop at any big moment, a bidding war or a cap crunch, and decide. Your plan stays <b>private</b> until you act on it.</p>
+  <div class="steps"><div><b>1</b>Set your moves</div><div><b>2</b>Sim ahead</div><div><b>3</b>See 31 owners react</div><div><b>4</b>Tweak and rerun</div></div>
+</div>
+<div class="plate" style="--acc:var(--amber);margin-top:16px"><span class="tag">LEAGUE MODE · TURN BY TURN</span><h3>The whole league, one turn at a time</h3>
+  <p>The same engine can run the real offseason like a board game: everyone submits their moves, then the league advances to the next phase. Nobody has to be online at the same time, which is the only way 32 owners ever line up.</p></div>
+
+<h2 style="margin-top:56px">No more dead teams</h2>
+<div class="plate feature" style="--acc:var(--edge-hi);margin-top:24px"><span class="tag">ORPHAN TEAMS · AUTOPILOT</span><h3>The commissioner stops doing everyone's homework</h3>
+  <p>Every 32-team league has a few teams nobody is running. Today the commissioner babysits them, and everyone wonders whose side they're on. Flip one to <b>autopilot</b> and it bids, trades and cuts like a real, sensible owner would. It plays <b>for its own team</b>, never the commissioner's, and <b>every move comes with its reason</b> for the whole league to read.</p>
+  <p style="margin-top:10px">When a new owner takes over, they inherit a team that was managed, not one that rotted.</p></div>
+
+<h2 style="margin-top:56px">And the extras</h2>
 <div class="grid2">
-  <div class="plate" style="--acc:var(--edge-hi)"><h3>AI owners for dark teams</h3>
-    <p>Every 32-team league has a few orphan teams the commissioner ends up running. Flip one to <b>autopilot</b> and it bids, trades and cuts the way a real owner would. It <b>explains every move</b>, and it plays for its own team, not the commissioner's.</p></div>
-  <div class="plate" style="--acc:var(--amber)"><h3>Franchise sim for your offseason</h3>
-    <p>Play out your offseason before it happens. Make your moves, <b>sim ahead</b>, and see how the other 31 owners are likely to react. Turn by turn: everyone submits, then the league advances. Your plan stays private until you act on it.</p></div>
   <div class="plate" style="--acc:var(--green)"><h3>The league paper</h3>
     <p>A fresh recap every week, written overnight: the big trades, who's in cap trouble, the rivalries heating up. Keeps a 32-team league talking.</p></div>
   <div class="plate" style="--acc:var(--rfa)"><h3>Rookie scouting cards</h3>
@@ -472,6 +487,7 @@ body.export-mode .scroll-cue{display:none}
 <div class="kicker" style="margin-top:64px">Fair questions</div>
 <h2>But wait…</h2>
 <div class="qa">
+  <details><summary>How real is the simulator?</summary><p>It's a forecast, not a crystal ball. It learns how owners in real leagues actually behave and plays that forward. The more a league plays on TheWarRoom, the better it knows its owners.</p></details>
   <details><summary>Is AI going to run my team?</summary><p>No. Your team is yours. Autopilot only runs a team the commissioner switches on, usually one nobody is managing. Every move it makes comes with its reason, out in the open.</p></details>
   <details><summary>Can the commissioner use it to cheat?</summary><p>An autopilot team plays to improve itself, not to help anyone else. Because every move is explained, the whole league can see why it did what it did.</p></details>
   <details><summary>Why does it learn from real owners?</summary><p>Because a computer that trades like a computer is useless in a sim. To tell you how your league will react, it has to think like your league: who overpays for rookies, who never trades, who panics at the deadline.</p></details>
@@ -1632,16 +1648,23 @@ dlShade.position.set(-0.12, 0.64, 0); dlShade.rotation.z = -0.35; deskLamp.add(d
 
 // Mechanical Card Elevator Rail lifting the contested SPLIT VOTE stack
 const railSlope = new THREE.Group();
-railSlope.position.set(-1.58, 0.08, 0.48);
+railSlope.position.set(0, 0, 0.48);
 commandWing.add(railSlope);
 
-for (const rz of [-0.28, 0.28]) {
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.06, 0.06), matBrass);
-  bar.position.set(0.18, 0.55, rz);
-  bar.rotation.z = 0.63;
-  bar.castShadow = true;
-  railSlope.add(bar);
+// Vertical dumbwaiter: two posts + header beside the desk; the tray rises clear of the desk, then slides onto its top
+for (const rz of [-0.62, 0.62]) {
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.5, 0.07), matBrass);
+  post.position.set(-1.98, 0.75, rz);
+  post.castShadow = true;
+  railSlope.add(post);
 }
+const liftHeader = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 1.33), matBrass);
+liftHeader.position.set(-1.98, 1.5, 0);
+liftHeader.castShadow = true;
+railSlope.add(liftHeader);
+const liftLip = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.03, 1.1), matIron);
+liftLip.position.set(-1.66, 1.115, 0);
+railSlope.add(liftLip);
 
 const liftCarrier = new THREE.Group();
 railSlope.add(liftCarrier);
@@ -1937,7 +1960,7 @@ function updateSceneAtTime(t, heroLock = false) {
       ['NOW · 02:00','The league is asleep. The crew clocks in and starts sorting bids, trades and rookie cards.'],
       ['NOW · 03:00','A close call. The crew votes. Clear majority? Settled. Split vote? Kicked upstairs.'],
       ['NOW · 04:00','The captain checks the crew. The judge makes the final call on anything still in doubt.'],
-      ['NOW · 06:00','Dossier stamped READY. The league wakes up to finished work, every move explained.']];
+      ['NOW · 06:00','Dossier stamped READY: offseason sims run, orphan teams handled, every move explained.']];
     const L = lines[act];
     if (nt.dataset.act !== String(act)) { nt.dataset.act = String(act); nt.textContent = L[1]; nt.previousElementSibling.textContent = L[0]; }
   }
@@ -1996,12 +2019,13 @@ function updateSceneAtTime(t, heroLock = false) {
     }
   });
 
-  const liftProgress = heroLock
-    ? 0.70
-    : smoothstep(9.8, 12.2, time) * (1 - smoothstep(18.8, 19.8, time));
+  // two phases, never inside the desk: rise straight up beside it, then slide across its top
+  const rise = heroLock ? 1 : smoothstep(9.8, 11.4, time) * (1 - smoothstep(19.2, 19.9, time));
+  const slide = heroLock ? 1 : smoothstep(11.5, 12.4, time) * (1 - smoothstep(18.6, 19.2, time));
+  const liftProgress = heroLock ? 1 : Math.max(rise * 0.6, slide);
   liftCarrier.position.set(
-    THREE.MathUtils.lerp(-0.46, 0.72, liftProgress),
-    THREE.MathUtils.lerp(0.10, 0.98, liftProgress),
+    THREE.MathUtils.lerp(-1.98, -0.92, slide),
+    THREE.MathUtils.lerp(0.22, 1.215, rise) - 0.07 * slide,
     0
   );
   captainUnit.rotation.y = THREE.MathUtils.lerp(-0.2, -0.75, liftProgress);
