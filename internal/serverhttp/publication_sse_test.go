@@ -34,21 +34,44 @@ func openV2(t *testing.T, f *hostedFixture, bearer string) <-chan string {
 
 func nextV2(t *testing.T, events <-chan string) serverhttp.Invalidation {
 	t.Helper()
-	select {
-	case frame := <-events:
-		var message serverhttp.Invalidation
-		data := strings.TrimSuffix(strings.TrimPrefix(frame, "event: invalidate\ndata: "), "\n\n")
-		if err := json.Unmarshal([]byte(data), &message); err != nil {
-			t.Fatalf("frame %q: %v", frame, err)
+	timer := time.NewTimer(3 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case frame := <-events:
+			if frame == ": keepalive\n\n" {
+				continue
+			}
+			var message serverhttp.Invalidation
+			data := strings.TrimSuffix(strings.TrimPrefix(frame, "event: invalidate\ndata: "), "\n\n")
+			if err := json.Unmarshal([]byte(data), &message); err != nil {
+				t.Fatalf("frame %q: %v", frame, err)
+			}
+			if message.Protocol != 2 || message.ServerEpoch == "" || message.League != "native.hosted" {
+				t.Fatalf("v2: %+v", message)
+			}
+			return message
+		case <-timer.C:
+			t.Fatal("missing v2 event")
 		}
-		if message.Protocol != 2 || message.ServerEpoch == "" || message.League != "native.hosted" {
-			t.Fatalf("v2: %+v", message)
-		}
-		return message
-	case <-time.After(3 * time.Second):
-		t.Fatal("missing v2 event")
 	}
-	return serverhttp.Invalidation{}
+}
+
+func expectQuietV2(t *testing.T, events <-chan string) {
+	t.Helper()
+	timer := time.NewTimer(600 * time.Millisecond)
+	defer timer.Stop()
+	for {
+		select {
+		case event, ok := <-events:
+			if ok && event == ": keepalive\n\n" {
+				continue
+			}
+			t.Fatalf("hidden/failed change emitted %q (open=%v)", event, ok)
+		case <-timer.C:
+			return
+		}
+	}
 }
 
 func TestSSEV2PublicPublicationAndPrivateVisibility(t *testing.T) {
@@ -148,7 +171,7 @@ func TestInvalidationIsolationMultiOwnerPrivateNeverWakesOthers(t *testing.T) {
 		t.Fatalf("commissioner private role topics: %+v", privNote)
 	}
 	for _, s := range []<-chan string{ownerStream1, ownerStream2, partnerStream} {
-		expectQuiet(t, s)
+		expectQuietV2(t, s)
 	}
 
 	// Step 3: private lineup entry for franchise.01 wakes commissioner only.
@@ -175,7 +198,7 @@ func TestInvalidationIsolationMultiOwnerPrivateNeverWakesOthers(t *testing.T) {
 		t.Fatalf("commissioner private lineup topics: %+v", privLineup)
 	}
 	for _, s := range []<-chan string{ownerStream1, ownerStream2, partnerStream} {
-		expectQuiet(t, s)
+		expectQuietV2(t, s)
 	}
 
 	// Step 4: public league note wakes all 4 streams with no private data leaked.
@@ -187,12 +210,77 @@ func TestInvalidationIsolationMultiOwnerPrivateNeverWakesOthers(t *testing.T) {
 		}
 	}
 
-	// Step 5: public scores publish wakes all 4 streams with exact week-7 topic frame.
+	// Step 5: owner-authored private lineup for franchise.02 wakes owner's 2 devices and commissioner, not partner.
+	setLineupRule(t, f, "lineup.positions", `{"WR":{"min":1,"max":1}}`, "lineup.rule.pos")
+	drainLeague(t, commishStream, ownerStream1, ownerStream2, partnerStream)
+	setLineupRule(t, f, "lineup.groups", `{"offense":{"min":1,"max":1},"total":{"min":1,"max":1}}`, "lineup.rule.groups")
+	drainLeague(t, commishStream, ownerStream1, ownerStream2, partnerStream)
+	ownerCred, err := f.accounts.Credential(t.Context(), "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerPrincipal, err := ownerCred.Principal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err = f.history.Events(t.Context(), "native.hosted", commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerLineup := commissioner.RawCommand{
+		League:  "native.hosted",
+		Command: commissioner.LineupSet,
+		Args: commissioner.RawArgs{Lineup: &commissioner.RawLineupChange{
+			Season: 2026, Franchise: "franchise.02", Week: 1, Starters: []string{"0102"},
+		}},
+		Expected:   int64(len(head)),
+		Request:    "lineup.owner.isolation.v2",
+		Effective:  "now",
+		Visibility: "private",
+	}
+	if _, err := f.history.ExecuteCommissioner(t.Context(), ownerLineup, string(ownerPrincipal), nil); err != nil {
+		t.Fatal(err)
+	}
+	drainLeague(t, commishStream, ownerStream1, ownerStream2)
+	expectQuietV2(t, partnerStream)
+
+	// Step 6: public scores publish wakes all 4 streams with exact week-7 topic frame.
 	f.publisher.PublishScores("native.hosted", 2026, 7)
 	for _, s := range []<-chan string{commishStream, ownerStream1, ownerStream2, partnerStream} {
 		score := nextV2(t, s)
 		if len(score.Topics) != 1 || score.Topics[0].Kind != "scores" || score.Topics[0].Week != 7 || score.Topics[0].Version != "1" {
 			t.Fatalf("public score topics: %+v", score)
+		}
+	}
+}
+
+func setLineupRule(t *testing.T, f *hostedFixture, field, value, request string) {
+	t.Helper()
+	head, err := f.history.Events(t.Context(), "native.hosted", commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := commissioner.RawCommand{
+		League:     "native.hosted",
+		Command:    commissioner.RulesSet,
+		Args:       commissioner.RawArgs{Field: field, Value: json.RawMessage(value)},
+		Expected:   int64(len(head)),
+		Reason:     "Configure WR lineup rule for owner isolation test",
+		Request:    request,
+		Effective:  "now",
+		Visibility: "league",
+	}
+	if _, err := f.history.ExecuteCommissioner(t.Context(), rule, f.principal, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func drainLeague(t *testing.T, streams ...<-chan string) {
+	t.Helper()
+	for _, s := range streams {
+		msg := nextV2(t, s)
+		if len(msg.Topics) != 1 || msg.Topics[0].Kind != "league" {
+			t.Fatalf("expected league topic, got %+v", msg)
 		}
 	}
 }
