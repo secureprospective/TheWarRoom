@@ -173,13 +173,6 @@ func IsAccountWorkflow(command string) bool {
 	}
 }
 
-// RunAccountWorkflow executes a private preference with the authenticated account supplied by the
-// server; no account identity is decoded from workflow arguments.
-func RunAccountWorkflow(ctx context.Context, repository accounts.PreferenceRepository, accountID string,
-	raw RawWorkflow) (json.RawMessage, error) {
-	return (WorkflowCatalog{}).RunAccountWorkflow(ctx, repository, accountID, raw)
-}
-
 func (c WorkflowCatalog) RunAccountWorkflow(ctx context.Context, repository accounts.PreferenceRepository, accountID string,
 	raw RawWorkflow) (json.RawMessage, error) {
 	command, err := c.validatedCommand(raw)

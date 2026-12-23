@@ -18,8 +18,6 @@ const (
 	confirmRequestPrefix = "twrc1."
 )
 
-func HelperLink(id, bearer string) string { return helperLinkPrefix + id + "." + bearer }
-
 func ParseHelperLink(text string) (id, bearer string, err error) {
 	parts := strings.Split(strings.TrimPrefix(strings.TrimSpace(text), helperLinkPrefix), ".")
 	if !strings.HasPrefix(strings.TrimSpace(text), helperLinkPrefix) || len(parts) != 2 ||
@@ -40,24 +38,4 @@ func EncodeConfirmRequest(id string, raw commissioner.RawCommand) (string, error
 		return "", fmt.Errorf("encode the confirm request: %w", err)
 	}
 	return confirmRequestPrefix + base64.RawURLEncoding.EncodeToString(data), nil
-}
-
-func DecodeConfirmRequest(text string) (string, commissioner.RawCommand, error) {
-	refused := fmt.Errorf("paste the whole confirm request from your AI helper; it starts with twrc1")
-	encoded, ok := strings.CutPrefix(strings.TrimSpace(text), confirmRequestPrefix)
-	if !ok || len(encoded) > 48<<10 {
-		return "", commissioner.RawCommand{}, refused
-	}
-	data, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
-	if err != nil {
-		return "", commissioner.RawCommand{}, refused
-	}
-	var request confirmRequest
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&request) != nil || (accounts.RawSession{Bearer: request.TokenID}).Validate() != nil ||
-		request.Change.ValidatePreview() != nil {
-		return "", commissioner.RawCommand{}, refused
-	}
-	return request.TokenID, request.Change, nil
 }

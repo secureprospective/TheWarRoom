@@ -137,11 +137,6 @@ type MoveRecord struct {
 	Security db.AuditHead
 }
 
-// HasTable reports whether pools' file holds the named table.
-func HasTable(ctx context.Context, pools *db.Pools, name string) (bool, error) {
-	return db.HasTable(ctx, pools, name) //nolint:wrapcheck // the caller names the file
-}
-
 // SecurityHead reads the security chain's stored head; found is false when the file never adopted it.
 func SecurityHead(ctx context.Context, pools *db.Pools) (head db.AuditHead, found bool, err error) {
 	err = pools.Read().QueryRowContext(ctx, `SELECT size, hash FROM audit_chain_head WHERE source=?`, SecurityAuditSource).Scan(&head.Size, &head.Hash)

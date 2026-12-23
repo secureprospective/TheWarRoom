@@ -262,13 +262,8 @@ func checkedCapMoney(value *big.Int) (domain.Money, error) {
 // RosterBounds are the active roster sizes an acquisition is held to; 0 means no bound is known.
 type RosterBounds struct{ Min, Max int }
 
-// InSeasonBounds are the desktop acquisition preview's fixed in-season active roster bounds.
-func InSeasonBounds() RosterBounds { return RosterBounds{Min: 35, Max: 48} }
-
 // AcquisitionReasons says what is wrong with a roster after one add: the cap used after it against the
-// salary cap (nil when MFL names none) and the active player count after it against the bounds. The
-// desktop acquisition preview (InSeasonBounds) and the hosted bid check (the MFL league's own) both read it,
-// so the same inputs give the same words.
+// salary cap (nil when MFL names none) and the active player count after it against the bounds.
 func AcquisitionReasons(salaryCap *domain.Money, capAfter domain.Money, active int, bounds RosterBounds) []string {
 	out := []string{}
 	if salaryCap != nil && capAfter > *salaryCap {

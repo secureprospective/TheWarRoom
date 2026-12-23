@@ -128,20 +128,6 @@ type RawPresetApply struct {
 	DryRun bool `json:"dryRun,omitempty"`
 }
 
-// DecodePresetApply reads a preset apply body strictly.
-func DecodePresetApply(body string) (RawPresetApply, error) {
-	var raw RawPresetApply
-	decoder := json.NewDecoder(strings.NewReader(body))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&raw); err != nil {
-		return raw, fmt.Errorf("read preset change: %w", err)
-	}
-	if strings.TrimSpace(raw.Request) == "" {
-		return raw, errors.New("preset change needs a request key")
-	}
-	return raw, nil
-}
-
 // PresetRuleChanges turns the chosen differences into the rules changes a commissioner would send by
 // hand, one per setting, in catalogue order. A chosen setting that does not differ is refused.
 func PresetRuleChanges(raw RawPresetApply, comparison PresetComparison) ([]RawCommand, error) {

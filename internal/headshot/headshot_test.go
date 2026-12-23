@@ -212,3 +212,11 @@ func TestPhotoFailureOfflineReadsPlainly(t *testing.T) {
 		t.Fatalf("last error %q", st.LastError)
 	}
 }
+
+func (s *Service) Stats() (Stats, int, int64) {
+	s.smu.Lock()
+	st := s.stats
+	s.smu.Unlock()
+	files, size := s.photos()
+	return st, len(files), size
+}

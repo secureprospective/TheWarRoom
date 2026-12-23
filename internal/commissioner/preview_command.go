@@ -9,14 +9,8 @@ import (
 	"github.com/secureprospective/TheWarRoom/internal/leaguerules"
 )
 
-// CommandPreview describes the proposed change for a GM. The checks that may refuse it run elsewhere and
-// are added as blockers by the caller; a description is still returned when they refuse.
-func CommandPreview(raw RawCommand, records []Record, catalogue PreviewCatalogue, now time.Time) (Preview, error) {
-	return CommandPreviewOn(raw, records, nil, catalogue, now)
-}
-
-// CommandPreviewOn is CommandPreview reading the given PreviewTrial, so the store's own readings of the
-// same proposal share its folds; a nil trial is built when an operation needs one.
+// CommandPreviewOn describes the proposed change for a GM using the given PreviewTrial, so the store's
+// own readings of the same proposal share its folds; a nil trial is built when an operation needs one.
 func CommandPreviewOn(raw RawCommand, records, trial []Record, catalogue PreviewCatalogue, now time.Time) (Preview, error) {
 	preview, err := commandPreview(raw, records, trial, catalogue, now)
 	if err != nil {
