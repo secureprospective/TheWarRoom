@@ -63,9 +63,14 @@ func Default32ForTeams(count int) RuleSet {
 		return r
 	}
 	// The NFL's eight divisions and their alignment hold 32 franchises only.
+	clearTeamCountSettings(&r, count, "Choose the conference of each division.")
+	return r
+}
+
+func clearTeamCountSettings(r *RuleSet, count int, conferenceReason string) {
 	r.League.Divisions = Needs[int]("Choose the number of divisions for this league's size.")
 	r.League.Alignment = Needs[map[string]string]("Choose which division each franchise belongs to.")
-	r.League.DivisionConferences = Needs[map[string]string]("Choose the conference of each division.")
+	r.League.DivisionConferences = Needs[map[string]string](conferenceReason)
 	// The playoff field is competitive: the app does not scale the NFL's seven per conference.
 	r.Playoffs.PerConference = Needs[int]("Choose how many teams per conference make the playoffs in this " +
 		"league.")
@@ -81,7 +86,6 @@ func Default32ForTeams(count int) RuleSet {
 		r.Trades.DOTSeats = Needs[int]("Fewer than four teams: choose how many people review trades.")
 		r.Trades.MaximumParties = Needs[int]("Fewer than four teams: choose the maximum parties in a trade.")
 	}
-	return r
 }
 
 // OneSeasonForTeams is the 32-Team Default for one season: no rookie draft, no taxi squad, computer

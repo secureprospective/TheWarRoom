@@ -1,7 +1,7 @@
 // Desktop v3 Control Room, Rules tab, after TheWarRoom-mock-v3-FINAL.html (screens.js control.rules):
 // Settings board grouped into rule boards with board filter chips, source tags, governed glyphs, and the
 // shared rule-change editor tray, alongside Pending changes and Rule sections from the same rules read.
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { FailureAlert } from '../data/FailureAlert';
 import { HQAct } from '../shell/HQAct';
 import { GovernedGlyph } from '../governed/GovernedGlyph';
@@ -10,17 +10,7 @@ import { HostedRuleEditorTray, RULE_BOARDS, SECTION_BOARD, hostedRule, ruleSourc
 import type { RuleRow, Rules } from '../commissioner/rules';
 import { when } from '../control/room/room';
 import type { ControlBodyProps } from './ControlRoomV3';
-
-const St = ({ children }: { children: ReactNode }) =>
-  <div className="st"><div className="eng">{children}</div></div>;
-
-function Panel({ title, badge, children, foot, style, tag }: { title: string; badge: ReactNode;
-  children: ReactNode; foot?: ReactNode; style?: React.CSSProperties; tag?: ReactNode }) {
-  return <section className="pc panel sz-L" style={style}>
-    <div className="ph">{badge}<b className="pt">{title}</b><span className="sp" />{tag}</div>
-    <div className="pb">{children}</div>
-    {foot && <div className="pf"><span className="ell">{foot}</span></div>}</section>;
-}
+import { Panel, St } from './ctrlLayout';
 
 export type SectionCount = { label: string; rules: number; needsRuling: number };
 export type PendingChange = { label: string; value: string; when: string; entry: string };

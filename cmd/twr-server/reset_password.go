@@ -8,7 +8,6 @@ import (
 
 	"github.com/secureprospective/TheWarRoom/internal/accounts"
 	"github.com/secureprospective/TheWarRoom/internal/governance"
-	"github.com/secureprospective/TheWarRoom/internal/leagueservice"
 	"github.com/secureprospective/TheWarRoom/internal/serverhttp"
 )
 
@@ -29,29 +28,10 @@ func runResetPassword(ctx context.Context, args []string, input io.Reader, outpu
 	if err := checkHostedDatabase(*path, 0); err != nil {
 		return err
 	}
-	raw, err := readConsoleCredentials(input)
-	if err != nil {
-		return err
-	}
-	files, err := openStateFiles(ctx, *path)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = files.Close() }()
-	store, err := leagueStore(ctx, files, *league)
-	if err != nil {
-		return err
-	}
-	account, err := commissionerSignIn(ctx, files, raw)
-	if err != nil {
-		return err
-	}
-	principal, err := account.Principal()
-	if err != nil {
-		return fmt.Errorf("commissioner identity: %w", err)
-	}
-	service := accounts.NewJoin(signInStore(files), leagueservice.JoinSeats{Store: store}, nil)
-	return resetPasswordAction(ctx, service, *league, *team, principal, output)
+	return withCommissionerJoinService(ctx, *path, *league, input,
+		func(service *accounts.JoinService, principal governance.Principal) error {
+			return resetPasswordAction(ctx, service, *league, *team, principal, output)
+		})
 }
 
 func resetPasswordAction(ctx context.Context, service *accounts.JoinService, league, team string, principal governance.Principal, output io.Writer) error {

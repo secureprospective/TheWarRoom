@@ -2,13 +2,13 @@
 # Written by scripts/check-line-budget.sh --write from git ls-files + wc -l. Do not edit by hand.
 docs	56324
 frontend-generated	5272
-frontend-src	68279
+frontend-src	68188
 frontend-tests	44807
-go-prod	141292
+go-prod	141256
 go-prod/cmd/twr	1142
 go-prod/cmd/twr-canary	673
 go-prod/cmd/twr-check	508
-go-prod/cmd/twr-server	10805
+go-prod/cmd/twr-server	10793
 go-prod/frontend	431
 go-prod/internal/accounts	2199
 go-prod/internal/app	1506
@@ -30,7 +30,7 @@ go-prod/internal/leaguefeed	326
 go-prod/internal/leagueload	1275
 go-prod/internal/leaguemigration	5202
 go-prod/internal/leaguerecovery	78
-go-prod/internal/leaguerules	4305
+go-prod/internal/leaguerules	4293
 go-prod/internal/leagueservice	6291
 go-prod/internal/leaguetransfer	478
 go-prod/internal/leagueweek	142
@@ -55,7 +55,7 @@ go-prod/internal/powerrankings	395
 go-prod/internal/projection	113
 go-prod/internal/releasetrust	405
 go-prod/internal/serverclient	510
-go-prod/internal/serverhttp	5108
+go-prod/internal/serverhttp	5096
 go-prod/internal/serverstatus	510
 go-prod/internal/serverversion	207
 go-prod/internal/snapshot	60

@@ -1,7 +1,7 @@
 // Desktop v3 Control Room, People tab, after TheWarRoom-mock-v3-FINAL.html (screens.js control.people):
 // seats with search and filter, league health from the seats, and deputies with succession.
 // Reads come from the Control Room shell's shared people query; every action is the old tool form.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { FailureAlert } from '../data/FailureAlert';
 import { HQAct } from '../shell/HQAct';
 import { hostedCommandAvailable } from '../commands/native';
@@ -9,18 +9,10 @@ import { HostedCommissionerActTray } from '../commissioner/CommissionerActTray';
 import { actTable, type ActDefinition } from '../commissioner/actTable';
 import { memberDisplayName, type People, type PeopleSeat } from '../commissioner/people';
 import type { ControlBodyProps } from './ControlRoomV3';
+import { Panel, St } from './ctrlLayout';
 
 export type SeatFilter = 'all' | 'vacant';
 
-const St = ({ children }: { children: ReactNode }) =>
-  <div className="st"><div className="eng">{children}</div></div>;
-function Panel({ title, badge, children, foot, style, tag }: { title: string; badge: ReactNode;
-  children: ReactNode; foot?: ReactNode; style?: React.CSSProperties; tag?: ReactNode }) {
-  return <section className="pc panel sz-L" style={style}>
-    <div className="ph">{badge}<b className="pt">{title}</b><span className="sp" />{tag}</div>
-    <div className="pb">{children}</div>
-    {foot && <div className="pf"><span className="ell">{foot}</span></div>}</section>;
-}
 
 /** Who sits in a seat: the owner, else the caretaker, else nobody. */
 export function seatHolder(seat: PeopleSeat): string {

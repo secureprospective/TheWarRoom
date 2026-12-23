@@ -1,23 +1,13 @@
 // Desktop v3 Control Room, Situations tab, after TheWarRoom-mock-v3-FINAL.html (screens.js
 // control.situations): a 4-column grid of situation guide cards with category filter chips and direct
 // step routes via resolveSituationStep and the hosted room's actions (`c`).
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { HQAct } from '../shell/HQAct';
 import { situations, type Situation, type Step } from '../control/room/guide';
 import { resolveSituationStep, type SituationRoute } from '../commissioner/hostedControlRoomData';
 import type { HostedControlRoomState } from '../commissioner/HostedControlRoom';
 import type { ControlBodyProps } from './ControlRoomV3';
-
-const St = ({ children }: { children: ReactNode }) =>
-  <div className="st"><div className="eng">{children}</div></div>;
-
-function Panel({ title, badge, children, foot, tag }: { title: string; badge: ReactNode;
-  children: ReactNode; foot?: ReactNode; tag?: ReactNode }) {
-  return <section className="pc panel sz-L">
-    <div className="ph">{badge}<b className="pt">{title}</b><span className="sp" />{tag}</div>
-    <div className="pb">{children}</div>
-    {foot && <div className="pf"><span className="ell">{foot}</span></div>}</section>;
-}
+import { Panel, St } from './ctrlLayout';
 
 /** Category filter chips with situation counts, starting with ALL. */
 export function situationCategories(
