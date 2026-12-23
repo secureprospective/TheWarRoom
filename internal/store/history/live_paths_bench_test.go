@@ -43,7 +43,7 @@ func (l liveBenchLineups) WeekLineup(_ context.Context, _ []commissioner.Record,
 	return commissioner.WeekLineup{Set: true, Starters: l[franchise]}, nil
 }
 
-func seedLiveBenchPulseLeague(b *testing.B) (*Store, *Store, []commissioner.NativePlayer) {
+func seedLiveBenchPulseLeague(b *testing.B) (*Store, *db.Pools, string, liveBenchLineups) {
 	b.Helper()
 	ctx := b.Context()
 	dir := b.TempDir()
@@ -153,7 +153,41 @@ func seedLiveBenchPulseLeague(b *testing.B) (*Store, *Store, []commissioner.Nati
 	if err := refStore.Record(ctx, archiveFetch(feed.URLFor(2026), body, t0())); err != nil {
 		b.Fatal(err)
 	}
-	return s, refStore, seed.Players
+	seedLeaguePath := filepath.Join(dir, "league-seed.db")
+	if _, err := leaguePools.Write().ExecContext(ctx, `VACUUM INTO ?`, seedLeaguePath); err != nil {
+		b.Fatal(err)
+	}
+	return s, refPools, seedLeaguePath, lineups
+}
+
+func openPulseColdCopy(ctx context.Context, b *testing.B, seedLeaguePath string, refPools *db.Pools, lineups liveBenchLineups) (*Store, int64) {
+	b.Helper()
+	reg, err := measures.Embedded()
+	if err != nil {
+		b.Fatal(err)
+	}
+	copyPath := filepath.Join(b.TempDir(), "league-cold.db")
+	copyBenchFile(b, seedLeaguePath, copyPath)
+	pools, err := db.OpenWithReference(ctx, copyPath, LeagueSchemaVersion(), refPools)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { _ = pools.Close() })
+	s := New(pools, reg)
+	s.SetClock(t0)
+	if err := s.Initialize(ctx); err != nil {
+		b.Fatal(err)
+	}
+	s.SetSeasonScoreCache(true)
+	s.SetNativeLineups(lineups)
+	if _, err := s.NativeResults(ctx, liveBenchLeague, 2026, 1); err != nil {
+		b.Fatal(err)
+	}
+	recs, err := s.nativeRecords(ctx, liveBenchLeague)
+	if err != nil {
+		b.Fatal(err)
+	}
+	return s, int64(len(recs))
 }
 
 // BenchmarkLivePulseRead measures hot results and standings reads with the score cache on.
@@ -161,7 +195,7 @@ func seedLiveBenchPulseLeague(b *testing.B) (*Store, *Store, []commissioner.Nati
 // internal/leagueservice/native_legality_api.go:294,313 -> Store.NativeResults / Store.NativeStandings.
 // Complementary to BenchmarkHostedPulseBurst in internal/serverhttp/request_tally_test.go.
 func BenchmarkLivePulseRead(b *testing.B) {
-	s, _, players := seedLiveBenchPulseLeague(b)
+	s, refPools, seedLeaguePath, lineups := seedLiveBenchPulseLeague(b)
 	ctx := b.Context()
 	if _, err := s.NativeResults(ctx, liveBenchLeague, 2026, 1); err != nil {
 		b.Fatal(err)
@@ -181,13 +215,9 @@ func BenchmarkLivePulseRead(b *testing.B) {
 			}
 		}
 	})
-	coldRecs, err := s.nativeRecords(ctx, liveBenchLeague)
-	if err != nil {
-		b.Fatal(err)
-	}
-	coldRev := int64(len(coldRecs))
-	coldSeq := 0
 	b.Run("ResultsColdAfterWrite", func(b *testing.B) {
+		cold, coldRev := openPulseColdCopy(ctx, b, seedLeaguePath, refPools, lineups)
+		coldSeq := 0
 		b.ReportAllocs()
 		for b.Loop() {
 			b.StopTimer()
@@ -198,13 +228,13 @@ func BenchmarkLivePulseRead(b *testing.B) {
 				Expected: coldRev, Request: fmt.Sprintf("pulse-write-%d", coldSeq),
 				Reason: "Invalidate score cache", Effective: "now", Visibility: "league",
 			}
-			receipt, err := s.ExecuteCommissioner(ctx, raw, "creator", nil)
+			receipt, err := cold.ExecuteCommissioner(ctx, raw, "creator", nil)
 			if err != nil {
 				b.Fatal(err)
 			}
 			coldRev = receipt.Revision
 			b.StartTimer()
-			got, err := s.NativeResults(ctx, liveBenchLeague, 2026, 1)
+			got, err := cold.NativeResults(ctx, liveBenchLeague, 2026, 1)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -214,7 +244,6 @@ func BenchmarkLivePulseRead(b *testing.B) {
 		}
 	})
 	b.Run("StandingsWarm", func(b *testing.B) {
-		_ = players
 		b.ReportAllocs()
 		for b.Loop() {
 			got, err := s.NativeStandings(ctx, liveBenchLeague, 2026)
