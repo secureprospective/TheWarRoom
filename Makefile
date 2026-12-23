@@ -57,10 +57,14 @@ placement:
 measure-dictionary:
 	go test ./internal/measures -run TestDictionaryIsCurrent -update
 
-# lint runs ifaceguard, filelen, bloat, placement AND golangci-lint — all must pass to clear.
-lint: ifaceguard filelen bloat placement frontend-transport boundary
+# lint runs ifaceguard, filelen, bloat, placement, unreached AND golangci-lint — all must pass to clear.
+lint: ifaceguard filelen bloat placement unreached frontend-transport boundary
 	scripts/golangci-cache.test.sh
 	scripts/golangci-cache.sh run ./...
+
+.PHONY: unreached
+unreached:
+	scripts/check-unreached.sh
 
 .PHONY: boundary
 boundary:
