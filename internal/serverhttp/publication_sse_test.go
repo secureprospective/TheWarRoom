@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
+	"github.com/secureprospective/TheWarRoom/internal/governance"
 	"github.com/secureprospective/TheWarRoom/internal/serverhttp"
 )
 
@@ -101,5 +102,97 @@ func TestHostedPublisherFeedsV2Subscriber(t *testing.T) {
 	got := nextV2(t, events)
 	if got.ServerEpoch != initial.ServerEpoch || len(got.Topics) != 1 || got.Topics[0].Kind != "scores" || got.Topics[0].Week != 11 || got.Topics[0].Version != "1" {
 		t.Fatalf("handler did not share publisher: %+v", got)
+	}
+}
+
+func TestInvalidationIsolationMultiOwnerPrivateNeverWakesOthers(t *testing.T) {
+	f := newHostedFixture(t, true)
+	commishBearer := f.login(t, "commissioner", "private-password")
+	ownerDev1 := f.login(t, "owner", "private-password")
+	ownerDev2 := f.login(t, "owner", "private-password")
+	partnerBearer := f.login(t, "partner", "private-password")
+
+	commishStream := openV2(t, f, commishBearer)
+	ownerStream1 := openV2(t, f, ownerDev1)
+	ownerStream2 := openV2(t, f, ownerDev2)
+	partnerStream := openV2(t, f, partnerBearer)
+
+	// Step 1: drain initial v2 topic frames for all 4 streams.
+	for _, s := range []<-chan string{commishStream, ownerStream1, ownerStream2, partnerStream} {
+		init := nextV2(t, s)
+		if len(init.Topics) != 1 || init.Topics[0].Kind != "league" {
+			t.Fatalf("initial topics: %+v", init)
+		}
+	}
+
+	// Step 2: private commissioner entry wakes commissioner only.
+	head, err := f.history.Events(t.Context(), "native.hosted", commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	privateRole := commissioner.RawCommand{
+		League:     "native.hosted",
+		Command:    "commish.role.grant",
+		Args:       commissioner.RawArgs{People: &commissioner.RawPeople{Principal: "private.deputy", Role: governance.CoCommissioner}},
+		Expected:   int64(len(head)),
+		Reason:     "Assign private deputy",
+		Request:    "private.role.isolation",
+		Effective:  "now",
+		Visibility: "private",
+	}
+	if _, err := f.history.ExecuteCommissioner(t.Context(), privateRole, f.principal, nil); err != nil {
+		t.Fatal(err)
+	}
+	privNote := nextV2(t, commishStream)
+	if len(privNote.Topics) != 1 || privNote.Topics[0].Kind != "league" {
+		t.Fatalf("commissioner private role topics: %+v", privNote)
+	}
+	for _, s := range []<-chan string{ownerStream1, ownerStream2, partnerStream} {
+		expectQuiet(t, s)
+	}
+
+	// Step 3: private lineup entry for franchise.01 wakes commissioner only.
+	head, err = f.history.Events(t.Context(), "native.hosted", commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lineup := commissioner.RawCommand{
+		League:  "native.hosted",
+		Command: commissioner.LineupSet,
+		Args: commissioner.RawArgs{Lineup: &commissioner.RawLineupChange{
+			Season: 2026, Franchise: "franchise.01", Week: 1, Starters: []string{"0099"},
+		}},
+		Expected:   int64(len(head)),
+		Request:    "lineup.isolation.v2",
+		Effective:  "now",
+		Visibility: "private",
+	}
+	if _, err := f.history.ExecuteCommissioner(t.Context(), lineup, f.principal, nil); err != nil {
+		t.Fatal(err)
+	}
+	privLineup := nextV2(t, commishStream)
+	if len(privLineup.Topics) != 1 || privLineup.Topics[0].Kind != "league" {
+		t.Fatalf("commissioner private lineup topics: %+v", privLineup)
+	}
+	for _, s := range []<-chan string{ownerStream1, ownerStream2, partnerStream} {
+		expectQuiet(t, s)
+	}
+
+	// Step 4: public league note wakes all 4 streams with no private data leaked.
+	appendStreamNote(t, f, "league")
+	for _, s := range []<-chan string{commishStream, ownerStream1, ownerStream2, partnerStream} {
+		msg := nextV2(t, s)
+		if len(msg.Topics) != 1 || msg.Topics[0].Kind != "league" {
+			t.Fatalf("public league note topics: %+v", msg)
+		}
+	}
+
+	// Step 5: public scores publish wakes all 4 streams with exact week-7 topic frame.
+	f.publisher.PublishScores("native.hosted", 2026, 7)
+	for _, s := range []<-chan string{commishStream, ownerStream1, ownerStream2, partnerStream} {
+		score := nextV2(t, s)
+		if len(score.Topics) != 1 || score.Topics[0].Kind != "scores" || score.Topics[0].Week != 7 || score.Topics[0].Version != "1" {
+			t.Fatalf("public score topics: %+v", score)
+		}
 	}
 }
