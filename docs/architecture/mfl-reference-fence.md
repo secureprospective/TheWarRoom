@@ -16,7 +16,7 @@ and `internal/store/rulebook` packages were removed (D1=A). No command submits a
   not permission to publish a remote command. Sending invitations is not exercised
   or authorized by this fence.
 - Reference envelope/check/predicate and lineup policy stays under
-  `internal/mflref/{envelope,lineup,bid}`; hosted move SQL stays under
+  `internal/mflref/{envelope,lineup}`; hosted move SQL stays under
   `internal/store/mflref/moves`; read-only mirror helpers stay under `internal/mflmirror/**`.
   The former `internal/app/mflref/*`, `internal/mflref/whatif`,
   `internal/store/mflref/tradeplans`, and `internal/store/rulebook` packages were removed.

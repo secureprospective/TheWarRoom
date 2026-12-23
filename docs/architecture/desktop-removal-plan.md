@@ -77,12 +77,12 @@ Verdict: **STAY** = kept (test dependency of kept packages, repo guard, or gener
 | `internal/app/research` | 2,666 | 1,784 | GO (PR-E) |
 | `internal/app/research/researchtest` | 117 | 0 | GO (PR-E) |
 | `internal/app/scoring` | 545 | 402 | GO (PR-E, after PR-B parity check) |
-| `internal/mflref/whatif` | 71 | 66 | GO (PR-F, needs Christopher's ruling) |
-| `internal/store/mflref/tradeplans` | 72 | 50 | GO (PR-F, needs Christopher's ruling) |
-| `internal/store/rulebook` | 787 | 323 | GO (PR-F, needs Christopher's ruling) |
-| `internal/store/playerrecord` | 207 | 244 | GO (PR-F, needs Christopher's ruling) |
-| `internal/ingestion/researchfeeds` | 469 | 246 | GO (PR-F, needs Christopher's ruling) |
-| `internal/ingestion/sitenews` | 115 | 51 | GO (PR-F, needs Christopher's ruling) |
+| `internal/mflref/whatif` | 71 | 66 | GONE (PR-F, D1=A) |
+| `internal/store/mflref/tradeplans` | 72 | 50 | GONE (PR-F, D1=A) |
+| `internal/store/rulebook` | 787 | 323 | GONE (PR-F, D1=A) |
+| `internal/store/playerrecord` | 207 | 244 | GONE (PR-F, D1=A) |
+| `internal/ingestion/researchfeeds` | 469 | 246 | STAY (`cmd/twr-server/nfl_reference.go` uses it) |
+| `internal/ingestion/sitenews` | 115 | 51 | GONE (PR-F, D1=A) |
 | `frontend/scripts/nativegen` | 572 | 218 | STAY (retargeted off desktop in PR-A) |
 | `internal/app/now/nowtest` | 52 | 0 | STAY (test dep of `internal/app/now`) |
 | `internal/app/season/seasontest` | 98 | 0 | STAY (test dep of `internal/app/now`/`season`) |

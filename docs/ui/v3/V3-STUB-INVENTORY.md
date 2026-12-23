@@ -240,7 +240,7 @@ These need no connection to make them real. The ones marked UI·S need one per-p
 | `shell:assistant` | Assistant drawer: scripted requests that build boards or settle jobs | IN+OUT | Not on main | **NEW** in-app assistant over scoped AI tokens (seam: scopes) | D74 | none in app; AI helpers = tokens in control/NativeAccount.tsx, cmd/twr MCP |
 | `shell:account` | YO menu: labels, AI key, devices, sign out | IN+OUT | Hosted | account endpoints /v1/auth/* (not catalog commands) | D68,D74 | control/NativeAccount.tsx (devices revoke, sign-in, recovery) |
 | `shell:status-bar` | CONNECTED · LIVE n s behind · week clock; each opens its panel | IN | Partly | **NEW** per-league server health read · UI:spoiler delay pref | D72,D75 | shell/StatusStrip.tsx, data/freshness.ts |
-| `shell:inspector` | Right panel: full player/asset card | IN | Hosted | `value.read` · `projections.read` · `contract.quote` · `player.usage.read` · `player.agearc.read` · `player.note.read` | D24,D26,D13,D45 | shell/HQInspector.tsx, shell/WarRoomInspector.tsx, shell/PlayerInspector.tsx |
+| `shell:inspector` | Right panel: full player/asset card | IN | Hosted | `value.read` · `projections.read` · `contract.quote` · `player.usage.read` · `player.agearc.read` · `player.note.read` | D24,D26,D13,D45 | shell/HQInspector.tsx, shell/WarRoomInspector.tsx, research/PlayerInspector.tsx |
 | `shell:cards` | Click any player/team/club/transaction name: popover card | IN | Partly | see ent action | D24,D02,D07,D23 | shell/EntityInspector.tsx (franchise/offer/pick only) |
 
 ## 5. Needs data — actions (buttons and handlers), by area
