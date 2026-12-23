@@ -80,7 +80,6 @@ internal/app/sources	sources
 internal/app/scoring	scoring
 internal/app/season/seasontest	platform
 internal/app/now	now
-internal/app/now/nowtest	now
 internal/commandcatalog	core
 internal/leagueservice	platform
 internal/serverhttp	platform

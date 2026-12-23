@@ -347,15 +347,6 @@ func selectOpenMeteoSlot(raw *RawOpenMeteoForecast, kickoff time.Time) *livegame
 	return w
 }
 
-// ParseOpenMeteoHourly selects the UTC hourly slot covering kickoff and validates its fields.
-func ParseOpenMeteoHourly(body []byte, kickoff time.Time) (*livegame.Weather, error) {
-	raw, err := parseOpenMeteoForecast(body)
-	if err != nil {
-		return nil, err
-	}
-	return openMeteoWeatherForKickoff(raw.Hourly, kickoff)
-}
-
 func openMeteoWeatherForKickoff(
 	hourly *RawOpenMeteoHourly, kickoff time.Time,
 ) (*livegame.Weather, error) {

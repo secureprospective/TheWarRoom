@@ -84,7 +84,7 @@ Verdict: **STAY** = kept (test dependency of kept packages, repo guard, or gener
 | `internal/ingestion/researchfeeds` | 469 | 246 | STAY (`cmd/twr-server/nfl_reference.go` uses it) |
 | `internal/ingestion/sitenews` | 115 | 51 | GONE (PR-F, D1=A) |
 | `frontend/scripts/nativegen` | 572 | 218 | STAY (retargeted off desktop in PR-A) |
-| `internal/app/now/nowtest` | 52 | 0 | STAY (test dep of `internal/app/now`) |
+| `internal/app/now/nowtest` | 52 | 0 | REMOVED (Stage 2, with dead `app/now` reading tests) |
 | `internal/app/season/seasontest` | 98 | 0 | STAY (test dep of `internal/app/now`/`season`) |
 | `internal/ingestion/pendingtrades` | 195 | 70 | STAY (test dep of `internal/ingestion/seasonfeed_test.go`) |
 | `internal/ingestion/playerscores` | 148 | 173 | STAY (test dep of `internal/measures/measures_test.go`) |

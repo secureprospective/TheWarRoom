@@ -503,7 +503,7 @@ func TestSeasonInABoxSpike(t *testing.T) {
 
 	// STEP 9 report: results.read answers the week's report; the recap text has no hosted read yet.
 	t.Logf("STEP 9 report: results.read answered for week 1: %d games, %d franchise scores", len(corrected.Games), len(corrected.Scores))
-	notReached(t, 9, "recap: no hosted recap read exists; the recap text is built from a desktop snapshot in internal/app/now/recap_reading.go:110 (blocker B2 recap)")
+	notReached(t, 9, "recap: no hosted recap read exists; the former desktop snapshot builder internal/app/now/recap_reading.go was removed (blocker B2 recap)")
 }
 
 // regressed fails the box at a step it has passed before: a step once reached must stay reached.
