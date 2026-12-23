@@ -181,28 +181,28 @@ func BenchmarkLivePulseRead(b *testing.B) {
 			}
 		}
 	})
+	coldRecs, err := s.nativeRecords(ctx, liveBenchLeague)
+	if err != nil {
+		b.Fatal(err)
+	}
+	coldRev := int64(len(coldRecs))
+	coldSeq := 0
 	b.Run("ResultsColdAfterWrite", func(b *testing.B) {
-		recs, err := s.nativeRecords(ctx, liveBenchLeague)
-		if err != nil {
-			b.Fatal(err)
-		}
-		rev := int64(len(recs))
-		n := 0
 		b.ReportAllocs()
 		for b.Loop() {
 			b.StopTimer()
-			n++
+			coldSeq++
 			raw := commissioner.RawCommand{
 				League: liveBenchLeague, Command: commissioner.RulesSet,
-				Args:     commissioner.RawArgs{Field: "cap.amount", Value: json.RawMessage(fmt.Sprintf("%d", 100000000000000+n%2))},
-				Expected: rev, Request: fmt.Sprintf("pulse-write-%d", n),
+				Args:     commissioner.RawArgs{Field: "cap.amount", Value: json.RawMessage(fmt.Sprintf("%d", 100000000000000+coldSeq%2))},
+				Expected: coldRev, Request: fmt.Sprintf("pulse-write-%d", coldSeq),
 				Reason: "Invalidate score cache", Effective: "now", Visibility: "league",
 			}
 			receipt, err := s.ExecuteCommissioner(ctx, raw, "creator", nil)
 			if err != nil {
 				b.Fatal(err)
 			}
-			rev = receipt.Revision
+			coldRev = receipt.Revision
 			b.StartTimer()
 			got, err := s.NativeResults(ctx, liveBenchLeague, 2026, 1)
 			if err != nil {
