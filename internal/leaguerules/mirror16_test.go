@@ -59,3 +59,63 @@ func TestMirror16ForTeamsAsksForTheCountDependentValues(t *testing.T) {
 		t.Error("lineup, roster or scoring changed with the team count")
 	}
 }
+
+func TestTeamCountSettingsNeedsReasons(t *testing.T) {
+	cases := []struct {
+		name      string
+		count     int
+		build     func(int) RuleSet
+		baseCount int
+		confWhy   string
+	}{
+		{"default32/3", 3, Default32ForTeams, 32, "Choose the conference of each division."},
+		{"default32/16", 16, Default32ForTeams, 32, "Choose the conference of each division."},
+		{"default32/32", 32, Default32ForTeams, 32, ""},
+		{"mirror16/3", 3, Mirror16ForTeams, 16, "Choose the conference, and so the side, of each division."},
+		{"mirror16/16", 16, Mirror16ForTeams, 16, ""},
+		{"mirror16/32", 32, Mirror16ForTeams, 16, "Choose the conference, and so the side, of each division."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			base := tc.build(tc.baseCount)
+			got := tc.build(tc.count)
+			if tc.count == tc.baseCount {
+				if got.League.DivisionConferences.State != IsKnown {
+					t.Fatalf("divisionConferences state = %v, want IsKnown", got.League.DivisionConferences.State)
+				}
+			} else {
+				if got.League.DivisionConferences.State != NeedsRuling || got.League.DivisionConferences.Citation != tc.confWhy {
+					t.Fatalf("divisionConferences = (%v, %q), want (NeedsRuling, %q)",
+						got.League.DivisionConferences.State, got.League.DivisionConferences.Citation, tc.confWhy)
+				}
+			}
+			tradeFields := []struct {
+				name      string
+				state     State
+				citation  string
+				baseState State
+				baseCite  string
+				want      string
+			}{
+				{"trades.review", got.Trades.Review.State, got.Trades.Review.Citation,
+					base.Trades.Review.State, base.Trades.Review.Citation,
+					"Fewer than four teams: choose who reviews trades."},
+				{"trades.dotSeats", got.Trades.DOTSeats.State, got.Trades.DOTSeats.Citation,
+					base.Trades.DOTSeats.State, base.Trades.DOTSeats.Citation,
+					"Fewer than four teams: choose how many people review trades."},
+				{"trades.maximumParties", got.Trades.MaximumParties.State, got.Trades.MaximumParties.Citation,
+					base.Trades.MaximumParties.State, base.Trades.MaximumParties.Citation,
+					"Fewer than four teams: choose the maximum parties in a trade."},
+			}
+			for _, f := range tradeFields {
+				if tc.count < 4 {
+					if f.state != NeedsRuling || f.citation != f.want {
+						t.Errorf("%s = (%v, %q), want (NeedsRuling, %q)", f.name, f.state, f.citation, f.want)
+					}
+				} else if f.state != f.baseState || f.citation != f.baseCite {
+					t.Errorf("%s = (%v, %q), want base (%v, %q)", f.name, f.state, f.citation, f.baseState, f.baseCite)
+				}
+			}
+		})
+	}
+}

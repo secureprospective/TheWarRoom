@@ -324,3 +324,23 @@ func TestSplitMigrationVersionBase(t *testing.T) {
 		})
 	}
 }
+
+func TestProbeVersionReadsNonZeroUserVersion(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "versioned.db")
+	p, err := Open(t.Context(), path, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Write().ExecContext(t.Context(), "PRAGMA user_version = 7"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, opts := range []string{"?mode=ro", "?mode=ro&immutable=1"} {
+		got, err := probeVersion(t.Context(), path, opts)
+		if err != nil || got != 7 {
+			t.Fatalf("probeVersion(%q) = %d, %v; want 7, nil", opts, got, err)
+		}
+	}
+}
