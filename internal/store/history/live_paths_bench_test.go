@@ -228,10 +228,72 @@ func BenchmarkLivePulseRead(b *testing.B) {
 	})
 }
 
-func seedCommitBenchLeague(b *testing.B, records int) (*Store, int64, time.Time) {
+func copyBenchFile(b *testing.B, from, to string) {
+	b.Helper()
+	srcRoot, err := os.OpenRoot(filepath.Dir(from))
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = srcRoot.Close() }()
+	data, err := srcRoot.ReadFile(filepath.Base(from))
+	if err != nil {
+		b.Fatal(err)
+	}
+	dstRoot, err := os.OpenRoot(filepath.Dir(to))
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = dstRoot.Close() }()
+	if err := dstRoot.WriteFile(filepath.Base(to), data, 0o600); err != nil {
+		b.Fatal(err)
+	}
+}
+
+func cachedCommitBenchSeed(b *testing.B, records int) string {
+	b.Helper()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		b.Fatal(err)
+	}
+	dir := filepath.Join(home, "logs", "TheWarRoom", "livebench-cache")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		b.Fatal(err)
+	}
+	name := fmt.Sprintf("commit-%d-v%d.db", records, SchemaVersion())
+	path := filepath.Join(dir, name)
+	if _, err := os.Stat(path); err == nil {
+		return path
+	} else if !os.IsNotExist(err) {
+		b.Fatal(err)
+	}
+	lockPath := path + ".lock"
+	lockRoot, err := os.OpenRoot(dir)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = lockRoot.Close() }()
+	lock, err := lockRoot.OpenFile(name+".lock", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		b.Fatalf("cache build lock %s: %v", lockPath, err)
+	}
+	if err := lock.Close(); err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = lockRoot.Remove(name + ".lock") }()
+	tmpPath := filepath.Join(b.TempDir(), "commit-seed.db")
+	buildCommitBenchSeed(b, tmpPath, records)
+	partial := path + ".partial"
+	copyBenchFile(b, tmpPath, partial)
+	if err := os.Rename(partial, path); err != nil {
+		b.Fatal(err)
+	}
+	return path
+}
+
+func buildCommitBenchSeed(b *testing.B, dbPath string, records int) {
 	b.Helper()
 	ctx := b.Context()
-	s, _ := openLiveBenchStore(b, filepath.Join(b.TempDir(), "commit.db"))
+	s, pools := openLiveBenchStore(b, dbPath)
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	s.SetClock(func() time.Time { return now })
 	exec := func(raw commissioner.RawCommand) commissioner.Receipt {
@@ -266,7 +328,7 @@ func seedCommitBenchLeague(b *testing.B, records int) (*Store, int64, time.Time)
 			ContractStatus: domain.CStatusUFA, AcquiredVia: "held",
 		})
 	}
-	r = exec(commissioner.RawCommand{
+	exec(commissioner.RawCommand{
 		League: liveBenchLeague, Command: commissioner.NativeSeed, Args: commissioner.RawArgs{Native: seed},
 		Expected: r.Revision, Request: "seed", Reason: "Benchmark setup", Effective: "now", Visibility: "league",
 	})
@@ -311,97 +373,129 @@ func seedCommitBenchLeague(b *testing.B, records int) (*Store, int64, time.Time)
 		rev = receipt.Revision
 		now = now.Add(time.Microsecond)
 	}
+	if err := saveRosterRestorePoint(ctx, tx, liveBenchLeague, seededRecords); err != nil {
+		b.Fatal(err)
+	}
 	if err := tx.Commit(); err != nil {
 		b.Fatal(err)
 	}
+	if err := pools.Close(); err != nil {
+		b.Fatal(err)
+	}
+}
+
+func openCommitBenchLeague(b *testing.B, records int) (*Store, int64, time.Time) {
+	b.Helper()
+	seedPath := cachedCommitBenchSeed(b, records)
+	workPath := filepath.Join(b.TempDir(), "commit.db")
+	copyBenchFile(b, seedPath, workPath)
+	s, pools := openLiveBenchStore(b, workPath)
+	ctx := b.Context()
+	var rev int64
+	var latest string
+	if err := pools.Read().QueryRowContext(ctx, `SELECT revision, recorded_at FROM league_event WHERE league=? AND stream=? ORDER BY revision DESC LIMIT 1`, liveBenchLeague, commissioner.Stream).Scan(&rev, &latest); err != nil {
+		b.Fatal(err)
+	}
+	at, err := parseEventTime(latest)
+	if err != nil {
+		b.Fatal(err)
+	}
+	now := at.Add(time.Microsecond)
+	s.SetClock(func() time.Time { return now })
 	return s, rev, now
 }
 
-// BenchmarkLiveCommitCommand measures committing commissioner commands onto a ~500-event ledger.
-// Caller trace: cmd/twr-server -> internal/leagueservice/mutations.go:118 -> Store.ExecuteCommissioner.
-func BenchmarkLiveCommitCommand(b *testing.B) {
-	b.Run("RuleSet", func(b *testing.B) {
-		s, rev, _ := seedCommitBenchLeague(b, 500)
-		ctx := b.Context()
-		n := 0
-		b.ReportAllocs()
-		for b.Loop() {
-			n++
-			raw := commissioner.RawCommand{
-				League: liveBenchLeague, Command: commissioner.RulesSet,
-				Args:     commissioner.RawArgs{Field: "cap.amount", Value: json.RawMessage(fmt.Sprintf("%d", 100000000000010+n))},
-				Expected: rev, Request: fmt.Sprintf("bench.rule.%d", n),
-				Reason: "Benchmark rule commit", Effective: "now", Visibility: "league",
-			}
-			receipt, err := s.ExecuteCommissioner(ctx, raw, "creator", nil)
-			if err != nil {
-				b.Fatal(err)
-			}
-			rev = receipt.Revision
+func runCommitRuleSetBench(b *testing.B, records int) {
+	s, rev, _ := openCommitBenchLeague(b, records)
+	ctx := b.Context()
+	n := 0
+	b.ReportAllocs()
+	for b.Loop() {
+		n++
+		raw := commissioner.RawCommand{
+			League: liveBenchLeague, Command: commissioner.RulesSet,
+			Args:     commissioner.RawArgs{Field: "cap.amount", Value: json.RawMessage(fmt.Sprintf("%d", 100000000000010+n))},
+			Expected: rev, Request: fmt.Sprintf("bench.rule.%d", n),
+			Reason: "Benchmark rule commit", Effective: "now", Visibility: "league",
 		}
-	})
-	b.Run("LineupSet", func(b *testing.B) {
-		s, rev, now := seedCommitBenchLeague(b, 500)
-		ctx := b.Context()
-		seat, err := s.ExecuteCommissioner(ctx, commissioner.RawCommand{
-			League: liveBenchLeague, Command: "commish.seat.replace",
-			Args:     commissioner.RawArgs{People: &commissioner.RawPeople{Franchise: "franchise.01", Principal: "owner.01"}},
-			Expected: rev, Request: "bench.seat.01",
-			Reason: "Seat owner for lineup bench", Effective: "now", Visibility: "league",
+		receipt, err := s.ExecuteCommissioner(ctx, raw, "creator", nil)
+		if err != nil {
+			b.Fatal(err)
+		}
+		rev = receipt.Revision
+	}
+}
+
+func runCommitLineupSetBench(b *testing.B, records int) {
+	s, rev, now := openCommitBenchLeague(b, records)
+	ctx := b.Context()
+	seat, err := s.ExecuteCommissioner(ctx, commissioner.RawCommand{
+		League: liveBenchLeague, Command: "commish.seat.replace",
+		Args:     commissioner.RawArgs{People: &commissioner.RawPeople{Franchise: "franchise.01", Principal: "owner.01"}},
+		Expected: rev, Request: "bench.seat.01",
+		Reason: "Seat owner for lineup bench", Effective: "now", Visibility: "league",
+	}, "creator", nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	rev = seat.Revision
+	for _, rule := range []struct {
+		field, val string
+	}{
+		{"lineup.positions", `{"LB":{"min":1,"max":1}}`},
+		{"lineup.groups", `{"defense":{"min":1,"max":1},"total":{"min":1,"max":1}}`},
+	} {
+		got, err := s.ExecuteCommissioner(ctx, commissioner.RawCommand{
+			League: liveBenchLeague, Command: commissioner.RulesSet,
+			Args:     commissioner.RawArgs{Field: rule.field, Value: json.RawMessage(rule.val)},
+			Expected: rev, Request: "bench.lineup." + rule.field,
+			Reason: "Allow single-player lineup for bench", Effective: "now", Visibility: "league",
 		}, "creator", nil)
 		if err != nil {
 			b.Fatal(err)
 		}
-		rev = seat.Revision
-		for _, rule := range []struct {
-			field, val string
-		}{
-			{"lineup.positions", `{"LB":{"min":1,"max":1}}`},
-			{"lineup.groups", `{"defense":{"min":1,"max":1},"total":{"min":1,"max":1}}`},
-		} {
-			got, err := s.ExecuteCommissioner(ctx, commissioner.RawCommand{
-				League: liveBenchLeague, Command: commissioner.RulesSet,
-				Args:     commissioner.RawArgs{Field: rule.field, Value: json.RawMessage(rule.val)},
-				Expected: rev, Request: "bench.lineup." + rule.field,
-				Reason: "Allow single-player lineup for bench", Effective: "now", Visibility: "league",
-			}, "creator", nil)
-			if err != nil {
-				b.Fatal(err)
-			}
-			rev = got.Revision
+		rev = got.Revision
+	}
+	facts := nativecheck.Facts{}
+	for n := range 32 {
+		id := fmt.Sprintf("10%02d", n+1)
+		facts[id] = nativecheck.PlayerFacts{
+			Name: fmt.Sprintf("Player %02d", n+1), Position: leaguerules.LB,
+			Team: "KC", DraftYear: 2024, DraftYearHeld: true, DesignationHeld: true, CareerGamesHeld: true,
 		}
-		facts := nativecheck.Facts{}
-		for n := range 32 {
-			id := fmt.Sprintf("10%02d", n+1)
-			facts[id] = nativecheck.PlayerFacts{
-				Name: fmt.Sprintf("Player %02d", n+1), Position: leaguerules.LB,
-				Team: "KC", DraftYear: 2024, DraftYearHeld: true, DesignationHeld: true, CareerGamesHeld: true,
-			}
-		}
-		s.SetLineupEnvironment(&lineupEnvFake{
-			facts: facts,
-			locks: map[int]map[string]time.Time{1: {"KC": now.Add(24 * time.Hour)}},
-			zone:  time.UTC,
-		})
-		n := 0
-		b.ReportAllocs()
-		for b.Loop() {
-			n++
-			raw := commissioner.RawCommand{
-				League: liveBenchLeague, Command: commissioner.LineupSet,
-				Args: commissioner.RawArgs{Lineup: &commissioner.RawLineupChange{
-					Season: 2026, Week: 1, Franchise: "franchise.01", Starters: []string{"1001"},
-				}},
-				Expected: rev, Request: fmt.Sprintf("bench.lineup.%d", n),
-				Reason: "Benchmark lineup commit", Effective: "now", Visibility: "private",
-			}
-			receipt, err := s.ExecuteCommissioner(ctx, raw, "owner.01", nil)
-			if err != nil {
-				b.Fatal(err)
-			}
-			rev = receipt.Revision
-		}
+	}
+	s.SetLineupEnvironment(&lineupEnvFake{
+		facts: facts,
+		locks: map[int]map[string]time.Time{1: {"KC": now.Add(24 * time.Hour)}},
+		zone:  time.UTC,
 	})
+	n := 0
+	b.ReportAllocs()
+	for b.Loop() {
+		n++
+		raw := commissioner.RawCommand{
+			League: liveBenchLeague, Command: commissioner.LineupSet,
+			Args: commissioner.RawArgs{Lineup: &commissioner.RawLineupChange{
+				Season: 2026, Week: 1, Franchise: "franchise.01", Starters: []string{"1001"},
+			}},
+			Expected: rev, Request: fmt.Sprintf("bench.lineup.%d", n),
+			Reason: "Benchmark lineup commit", Effective: "now", Visibility: "private",
+		}
+		receipt, err := s.ExecuteCommissioner(ctx, raw, "owner.01", nil)
+		if err != nil {
+			b.Fatal(err)
+		}
+		rev = receipt.Revision
+	}
+}
+
+// BenchmarkLiveCommitCommand measures committing commissioner commands onto 500- and 7,500-event ledgers.
+// Caller trace: cmd/twr-server -> internal/leagueservice/mutations.go:118 -> Store.ExecuteCommissioner.
+func BenchmarkLiveCommitCommand(b *testing.B) {
+	b.Run("RuleSet500", func(b *testing.B) { runCommitRuleSetBench(b, 500) })
+	b.Run("LineupSet500", func(b *testing.B) { runCommitLineupSetBench(b, 500) })
+	b.Run("RuleSet7500", func(b *testing.B) { runCommitRuleSetBench(b, 7500) })
+	b.Run("LineupSet7500", func(b *testing.B) { runCommitLineupSetBench(b, 7500) })
 }
 
 func seedAutoPickBenchDB(b *testing.B) (string, time.Time, nativecheck.Facts, fixedDraftRanking) {
