@@ -18,9 +18,6 @@ func mflCommandSurface() []string {
 		}
 	}
 	add("mfl", append(catalog.MFLCommands(catalog.MFLShapes{}), catalog.MFLPlanCommands()...))
-	for _, feature := range []string{"contracts", "trades"} {
-		add(feature, catalog.DesktopCommands(feature, nil))
-	}
 	for _, entry := range catalog.MigrationEntries(catalog.MigrationInputs{}) {
 		add("migration", []catalog.Command{entry.Definition})
 	}
