@@ -57,9 +57,11 @@ function LiveBody({ league, port, readBrief, subscribe, forcedReduced }: {
   const briefRef = useRef<HomeBrief>();
   briefRef.current = brief;
   const briefSeq = useRef(0);
-  const scoresSeq = useRef(0);
+  const briefPending = useRef(false);
+  const scoresMissed = useRef(false);
   const [failure, setFailure] = useState('');
   const [tick, setTick] = useState(0);
+  const [scoresTick, setScoresTick] = useState(0);
   const [picked, pick] = useState<string>();
   const [pickedGame, setPickedGame] = useState(false);
   const [box, setBox] = useState<'nfl' | 'lg'>('nfl');
@@ -69,54 +71,54 @@ function LiveBody({ league, port, readBrief, subscribe, forcedReduced }: {
   const field = useRef<HTMLElement>(null);
   useEffect(() => {
     if (hasCustomSubscribe) return onChange(() => setTick(n => n + 1));
-    let active = true;
     return onHostedTopics(topics => {
       const matching = topics.filter(topic => topic.league === league.id);
       if (!matching.length) return;
-      const current = briefRef.current;
       const allScores = matching.every(topic => topic.kind === 'scores');
-      if (allScores && current?.pulse?.week !== undefined && mine) {
-        const bSeq = briefSeq.current;
-        const sSeq = ++scoresSeq.current;
-        const { season, week } = { season: current.pulse.season, week: current.pulse.week };
-        readPulseWeekResults(league.id, season, week, port)
-          .then(results => {
-            if (!active || bSeq !== briefSeq.current || sSeq !== scoresSeq.current) return;
-            setBrief(prev => {
-              if (!prev) return prev;
-              const errors = { ...prev.errors };
-              delete errors.results;
-              return { ...prev, results, errors };
-            });
-            setFailure('');
-          })
-          .catch(cause => {
-            if (!active || bSeq !== briefSeq.current || sSeq !== scoresSeq.current) return;
-            const words = cause instanceof Error ? cause.message : String(cause);
-            setBrief(prev => prev ? { ...prev, errors: { ...prev.errors, results: words } } : prev);
-          });
-        return;
-      }
-      setTick(n => n + 1);
+      if (!allScores || !mine || briefRef.current?.pulse?.week === undefined) setTick(n => n + 1);
+      // A brief in flight may have read its scores before this tick: read them again once it lands.
+      else if (briefPending.current) scoresMissed.current = true;
+      else setScoresTick(n => n + 1);
     });
-  }, [hasCustomSubscribe, league.id, mine, onChange, port]);
+  }, [hasCustomSubscribe, league.id, mine, onChange]);
+  useEffect(() => {
+    const pulse = briefRef.current?.pulse;
+    if (!scoresTick || pulse?.week === undefined) return;
+    let active = true;
+    const seq = briefSeq.current;
+    const current = () => active && seq === briefSeq.current;
+    readPulseWeekResults(league.id, pulse.season, pulse.week, port)
+      .then(results => {
+        if (!current()) return;
+        setBrief(prev => {
+          if (!prev) return prev;
+          const errors = { ...prev.errors };
+          delete errors.results;
+          return { ...prev, results, errors };
+        });
+        setFailure('');
+      })
+      .catch(cause => {
+        if (!current()) return;
+        const words = cause instanceof Error ? cause.message : String(cause);
+        setBrief(prev => prev ? { ...prev, errors: { ...prev.errors, results: words } } : prev);
+      });
+    return () => { active = false; };
+  }, [league.id, port, scoresTick]);
   useEffect(() => {
     let active = true;
     if (!mine) return;
     const seq = ++briefSeq.current;
-    scoresSeq.current++;
+    briefPending.current = true;
+    scoresMissed.current = false;
+    const current = () => active && seq === briefSeq.current;
     readBrief(league.id, mine, port)
-      .then(found => {
-        if (active && seq === briefSeq.current) {
-          scoresSeq.current++;
-          setBrief(found);
-          setFailure('');
-        }
-      })
-      .catch(cause => {
-        if (active && seq === briefSeq.current) {
-          setFailure(cause instanceof Error ? cause.message : String(cause));
-        }
+      .then(found => { if (current()) { setBrief(found); setFailure(''); } })
+      .catch(cause => { if (current()) setFailure(cause instanceof Error ? cause.message : String(cause)); })
+      .finally(() => {
+        if (!current()) return;
+        briefPending.current = false;
+        if (scoresMissed.current) setScoresTick(n => n + 1);
       });
     return () => { active = false; };
   }, [league.id, mine, port, readBrief, tick]);

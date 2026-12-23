@@ -109,17 +109,11 @@ func newWhatIfState(base commissioner.NativeBase, records []commissioner.Record,
 		}
 	}
 	latest := latestContractDecisions(records)
-	used := make(map[nativecheck.ContractAction]int)
-	for id, record := range latest {
-		if id.franchise == franchise && id.season == base.Rules.Season {
-			used[nativecheck.ContractAction(record.Command.Args.ContractDecision.Action)]++
-		}
-	}
 	return whatIfState{base: base, latest: latest, baseAdjustments: baseAdjustments,
 		schedules: make(map[string][]nativecheck.SeasonAmount),
 		removed:   make(map[string]bool), statuses: make(map[string]domain.ContractStatus),
 		trails: make(map[string]nativecheck.Trail),
-		used:   used,
+		used:   decisionTrailFrom(latest, franchise, "", base.Rules.Season).Used,
 		quotes: make([]ContractQuote, 0, moveCount)}
 }
 
@@ -176,34 +170,14 @@ type whatIfState struct {
 	charges         []commissioner.NativeCharge
 }
 
+// whatIfDecisionTrailFrom also counts an extension already recorded for the player this season.
 func whatIfDecisionTrailFrom(latest map[decisionKey]commissioner.Record, franchise, player string,
 	season int) nativecheck.Trail {
-	trail := nativecheck.Trail{Used: map[nativecheck.ContractAction]int{}}
-	tags := map[int]nativecheck.Pricing{}
-	for id, record := range latest {
-		if id.franchise != franchise {
-			continue
-		}
-		action := nativecheck.ContractAction(record.Command.Args.ContractDecision.Action)
-		if id.season == season {
-			if id.player != player {
-				trail.Used[action]++
-			} else if action == nativecheck.ActionExtension {
-				trail.Extensions++
-			}
-			continue
-		}
-		if id.player != player {
-			continue
-		}
-		if action == nativecheck.ActionExtension {
-			trail.Extensions++
-		}
-		if action == nativecheck.ActionTag {
-			tags[id.season] = record.Command.Args.ContractDecisionOutcome.Pricing
-		}
+	trail := decisionTrailFrom(latest, franchise, player, season)
+	record, ok := latest[decisionKey{franchise: franchise, player: player, season: season}]
+	if ok && nativecheck.ContractAction(record.Command.Args.ContractDecision.Action) == nativecheck.ActionExtension {
+		trail.Extensions++
 	}
-	trail.ConsecutiveTags, trail.FirstTag = consecutiveTags(tags, season, trail.FirstTag)
 	return trail
 }
 

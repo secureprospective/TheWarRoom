@@ -671,7 +671,7 @@ describe('LiveTab', () => {
     expect(readBrief).toHaveBeenCalledTimes(2);
   });
 
-  it('scores-only topic during in-flight readBrief does not discard the brief', async () => {
+  it('scores topic during an in-flight readBrief is read again after the brief lands', async () => {
     const listeners: ((topics: ReadTopic[]) => void)[] = [];
     vi.spyOn(hostedReads, 'onHostedTopics').mockImplementation(listener => {
       listeners.push(listener);
@@ -720,8 +720,13 @@ describe('LiveTab', () => {
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     await act(async () => { emit([{ league: 'league', kind: 'league', version: '2' }]); });
     await act(async () => { emit([{ league: 'league', kind: 'scores', version: '3' }]); });
-    await act(async () => { resolveSecondBrief(brief([{ ...myGameRow, homeProvisional: 35.5 }])); });
+    const resultReads = () => port.mock.calls.filter(([r]) => r.command === 'results.read');
+    expect(resultReads()).toHaveLength(0);
+    // The brief read its scores before the tick, so its older 20.0 must not be what stays on screen.
+    await act(async () => { resolveSecondBrief(brief([{ ...myGameRow, homeProvisional: 20 }])); });
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
-    expect(region('My matchup')).toContain('35.5');
+    expect(readBrief).toHaveBeenCalledTimes(2);
+    expect(resultReads()).toHaveLength(1);
+    expect(region('My matchup')).toContain('21.0');
   });
 });

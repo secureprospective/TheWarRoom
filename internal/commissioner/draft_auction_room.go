@@ -91,22 +91,9 @@ func auctionRoom(records []Record, key DraftKey, at time.Time) (*DraftAuction, b
 		bought := boughtByTeam[f]
 		spent := spentByTeam[f]
 		out.Teams = append(out.Teams, DraftAuctionTeam{Franchise: f, Room: s.Room[f], Spent: spent,
-			MaxBid: auctionMaxBid(s, f, bought, spent), Bought: bought})
+			MaxBid: s.MaxBidAfter(f, bought, spent), Bought: bought})
 	}
 	return out, true, nil
-}
-
-// auctionMaxBid mirrors rookiedraft.AuctionSetup.MaxBid using pre-aggregated team totals.
-func auctionMaxBid(s rookiedraft.AuctionSetup, franchise string, bought int, spent domain.Money) domain.Money {
-	if bought >= s.Quota {
-		return 0
-	}
-	left := max(s.Spots-bought-1, 0)
-	most := s.Room[franchise] - spent - domain.Money(left)*s.MinimumSalary
-	if most < s.MinimumSalary {
-		return 0
-	}
-	return most
 }
 
 // auctionTaken is every player sold or on the block, so the board drops them.

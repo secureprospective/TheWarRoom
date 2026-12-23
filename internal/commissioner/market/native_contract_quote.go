@@ -273,9 +273,15 @@ func latestContractDecisions(records []commissioner.Record) map[decisionKey]comm
 // decisions are extensions, tags, tenders and re-signs (OwnerContractDecisionActions); restructures are
 // never owner decisions, so they never enter this trail.
 func contractDecisionTrail(records []commissioner.Record, franchise, player string, season int) nativecheck.Trail {
+	return decisionTrailFrom(latestContractDecisions(records), franchise, player, season)
+}
+
+// decisionTrailFrom is contractDecisionTrail for a caller that already holds the latest decisions.
+func decisionTrailFrom(latest map[decisionKey]commissioner.Record, franchise, player string,
+	season int) nativecheck.Trail {
 	trail := nativecheck.Trail{Used: map[nativecheck.ContractAction]int{}}
 	tags := map[int]nativecheck.Pricing{}
-	for id, record := range latestContractDecisions(records) {
+	for id, record := range latest {
 		action := nativecheck.ContractAction(record.Command.Args.ContractDecision.Action)
 		if id.franchise != franchise {
 			continue

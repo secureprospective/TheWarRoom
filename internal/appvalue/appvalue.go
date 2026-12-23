@@ -474,18 +474,6 @@ func (indexedRosterState) FranchiseState(string) (state.FranchiseState, bool) {
 func (indexedRosterState) CapUsed(string) (domain.Money, bool)     { return 0, false }
 func (indexedRosterState) Player(string) (state.PlayerState, bool) { return state.PlayerState{}, false }
 
-// rosterState supplies the selected league's contracts to the existing run adjustment.
-type rosterState struct{ in Inputs }
-
-func (r rosterState) Franchises() []string { return franchises(r.in) }
-func (r rosterState) Roster(fid string) ([]state.PlayerState, bool) {
-	return newIndexedRosterState(r.in).Roster(fid)
-}
-func (rosterState) FranchiseState(string) (state.FranchiseState, bool) {
-	return state.FranchiseState{}, false
-}
-func (rosterState) CapUsed(string) (domain.Money, bool)     { return 0, false }
-func (rosterState) Player(string) (state.PlayerState, bool) { return state.PlayerState{}, false }
 func sortedOwners(owner map[string]string) []string {
 	ids := make([]string, 0, len(owner))
 	for id := range owner {
