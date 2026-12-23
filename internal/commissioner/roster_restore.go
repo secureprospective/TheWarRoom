@@ -86,6 +86,35 @@ func RosterRestorePoint(league string, records []Record) (RawRosterRestorePoint,
 	return point, true, nil
 }
 
+// RosterRestoreInvariant reports whether raw is proven never to change RawRosterRestorePoint or
+// player_ownership. Unknown and future commands return false so a restore point is always saved.
+func RosterRestoreInvariant(raw RawCommand) bool {
+	cmd := raw.Command
+	if IsStatCommand(cmd) {
+		return true
+	}
+	if _, ok := peopleDefinitionFor(cmd); ok {
+		return true
+	}
+	switch cmd {
+	case LineupSet, LineupCorrect,
+		NoticePublish, NotePost,
+		ScheduleGenerate, ScheduleEdit, SchedulePublish,
+		ScorePlayer, ScoreFranchise, StandingsRecordAdjust, StandingsOverride, StandingsOverrideClear,
+		BracketBuild, BracketEdit, BracketSeed, BracketAdvance, BracketPresetSave, TitleSet, HistoryLink,
+		PlayerPosition, PlayerPositionClear,
+		WindowSet, WindowMove, WindowRemove, CalendarException,
+		DraftOrderAuto, DraftOrderSet, DraftOrderPattern, DraftOrderTiebreak,
+		DraftStart, DraftSkip, DraftTimer, DraftStartupOpen, DraftAutodraft, DraftNominate, DraftBid,
+		ContractActionSet:
+		return true
+	case RulesSet:
+		return raw.Args.Field != "" && !sideField(raw.Args.Field)
+	default:
+		return false
+	}
+}
+
 func (r RawRosterRestorePoint) validateIdentities() error {
 	if len(r.Identities) == 0 {
 		return nil

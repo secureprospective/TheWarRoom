@@ -548,8 +548,8 @@ func (s *Store) appendAdmittedCommissioner(ctx context.Context, tx *sql.Tx, req 
 	if _, err := s.insertEvent(ctx, tx, event, int64(len(req.records))); err != nil {
 		return commissioner.Receipt{}, err
 	}
-	// Stat decisions cannot alter rosters or their recovery identities.
-	if !req.deferRosterRestore && !commissioner.IsStatCommand(raw.Command) {
+	// Skip restore-point replay only for commands proven not to alter rosters or ownership.
+	if !req.deferRosterRestore && !commissioner.RosterRestoreInvariant(raw) {
 		if err := saveRosterRestorePoint(ctx, tx, raw.League, append(slices.Clone(req.records), record)); err != nil {
 			return commissioner.Receipt{}, err
 		}

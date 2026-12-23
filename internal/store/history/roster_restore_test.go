@@ -183,3 +183,61 @@ func TestInactiveTransferKeepsRosterRestorePointWithoutActivatingLeague(t *testi
 		t.Fatal("recovery capture activated an inactive import")
 	}
 }
+
+func TestRosterRestoreSkipsInvariantAndCapturesMutators(t *testing.T) {
+	t.Parallel()
+	s, seed := seededRecoveryStore(t)
+	before, err := s.RosterRestorePoint(t.Context(), seed.League)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pools.Write().ExecContext(t.Context(), `CREATE TRIGGER block_restore_writes BEFORE DELETE ON player_ownership BEGIN SELECT RAISE(ABORT,'restore replay ran'); END`); err != nil {
+		t.Fatal(err)
+	}
+	invariants := []commissioner.RawCommand{
+		{League: seed.League, Command: commissioner.RulesSet,
+			Args:     commissioner.RawArgs{Field: "cap.amount", Value: []byte("25000000000000")},
+			Expected: 2, Request: "inv-rule", Reason: "Rule change", Effective: "now", Visibility: "league"},
+		{League: seed.League, Command: commissioner.NotePost,
+			Args:     commissioner.RawArgs{Note: &commissioner.RawNote{Text: "Invariant note"}},
+			Expected: 3, Request: "inv-note", Reason: "Post note", Effective: "now", Visibility: "league"},
+		{League: seed.League, Command: commissioner.NoticePublish,
+			Args:     commissioner.RawArgs{Note: &commissioner.RawNote{Text: "Invariant notice"}},
+			Expected: 4, Request: "inv-notice", Reason: "Post notice", Effective: "now", Visibility: "league"},
+	}
+	for _, cmd := range invariants {
+		if _, err := s.ExecuteCommissioner(t.Context(), cmd, "creator", nil); err != nil {
+			t.Fatalf("invariant command %s triggered restore capture: %v", cmd.Command, err)
+		}
+	}
+	after, err := s.RosterRestorePoint(t.Context(), seed.League)
+	if err != nil || !reflect.DeepEqual(after.Snapshot, before.Snapshot) {
+		t.Fatalf("invariant commands changed restore snapshot: %v", err)
+	}
+	years, salary := 3, domain.Money(99999999)
+	mutators := []commissioner.RawCommand{
+		{League: seed.League, Command: commissioner.ContractEdit,
+			Args:     commissioner.RawArgs{Override: &commissioner.RawNativeOverride{Player: "0099", Years: &years, Salary: &salary}},
+			Expected: 5, Request: "mut-contract", Reason: "Edit contract", Effective: "now", Visibility: "league"},
+		{League: seed.League, Command: commissioner.RulesSet,
+			Args:     commissioner.RawArgs{Field: "league.teams", Value: []byte("2")},
+			Expected: 5, Request: "mut-teams", Reason: "Resize teams", Effective: "now", Visibility: "league"},
+	}
+	for _, cmd := range mutators {
+		if _, err := s.ExecuteCommissioner(t.Context(), cmd, "creator", nil); err == nil {
+			t.Fatalf("mutating command %s (%s) bypassed restore capture", cmd.Command, cmd.Args.Field)
+		}
+	}
+	if _, err := s.pools.Write().ExecContext(t.Context(), `DROP TRIGGER block_restore_writes`); err != nil {
+		t.Fatal(err)
+	}
+	edit := mutators[0]
+	receipt, err := s.ExecuteCommissioner(t.Context(), edit, "creator", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, err := s.RosterRestorePoint(t.Context(), seed.League)
+	if err != nil || updated.Revision != receipt.Revision || updated.Snapshot.Players[0].Salary != salary {
+		t.Fatalf("mutating command did not update restore point: %+v %v", updated, err)
+	}
+}
