@@ -354,7 +354,7 @@ Hand-off Act: `move.handoff` opens a Ready plan; `target:moves` reloads receipts
 `internal/envelope`: `trade.accept` watches post-hand-off TRADE asset sets; disappearance waits in DOTReview.
 
 War Room: `shell/WarRoom.tsx` owns the trade desk; Negotiations opens `shell/EntityInspector.tsx`
-for pending offers and their `OfferCard` accept/reject/withdraw plans; lazy `data/tradeProvider.ts` parses Go readings.
+for pending offers and their `OfferCard` accept/reject/withdraw plans (legacy `data/tradeProvider.ts` was removed in #567).
 Accept plan: `commands/tradeAccept.ts` drafts `trade.accept`; `shell/TradePlan.tsx` tracks desk hand-off.
 
 `control.API.TargetAlerts(franchiseID string) (AlertReading, error)` (`control_alerts.go` gathers) reads
@@ -849,8 +849,7 @@ Commissioner ledger filters: `TargetCommissionerLedgerFiltered(league, body)` de
 by author, command kind and recorded time (inclusive start, exclusive end). Filters never change the
 league version or expose private rows. `LedgerFilters` presents that reading, converts viewer-local
 bounds to RFC3339, ignores superseded answers and reapplies on refresh. `DensityScreen` wraps the four
-existing commissioner screens and uses the current shell's `connectDensity` and `createShellState` for independent memory;
-`screenDensity` binds that projection outside React, through the `commissioner.surface` Act;
+existing commissioner screens (legacy `screenDensity` and `connectDensity` were removed in #567 and PR-J);
 Narrative labels report cells, Tactical keeps the existing tables, Matrix compresses spacing.
 
 Commissioner League landing: `TargetCommissionerJobs` reads native league records through

@@ -3,7 +3,7 @@
 Status: Retired 2026-11-22 (a screen-wiring detail, not a lasting decision; the code and its tests carry it)
 Date: 2026-11-20
 
-In the desktop v3 shell (on the v3 UI branch: `V3Shell.tsx`), the outer frame owns the active Control Room tab (`crTab`) and passes `tab` and `setTab` down into `ControlRoomV3`, which syncs its underlying `useHostedControlRoom` hook (`frontend/src/app/commissioner/HostedControlRoom.tsx`) to follow the shell on mount and on every shell click while propagating room-initiated jumps (such as a job or situation card opening a tool on another tab) back up to `setTab` after mount. We do this because the v3 frame renders Control Room tab controls in two shell-owned regions outside the room body—the top workspace tab strip (`.ws-tabs`) and the left navigation rail leaves (`.rail .leaf`)—while progressively mounting individual v3 tab bodies or falling back to `HostedControlRoomBody` for unported tabs.
+In the v3 shell (`V3Shell.tsx`), the outer frame owns the active Control Room tab (`crTab`) and passes `tab` and `setTab` down into `ControlRoomV3`, which syncs its `useHostedControlRoom` hook (`frontend/src/app/commissioner/useHostedControlRoom.ts`, re-exported by `HostedControlRoom.tsx`) to follow the shell while propagating room-initiated jumps back up to `setTab`. The v3 frame renders tab controls in two shell-owned regions—`.ws-tabs` and `.rail .leaf`—and `ControlRoomV3` no longer imports `HostedControlRoomBody`.
 
 ## Considered Options
 
@@ -13,4 +13,4 @@ In the desktop v3 shell (on the v3 UI branch: `V3Shell.tsx`), the outer frame ow
 ## Consequences
 
 - Tab state stays synchronized between the outer shell navigation and internal Control Room tool jumps during incremental v3 migration.
-- Unported Control Room tabs can continue using `HostedControlRoomBody` without rewriting `useHostedControlRoom`.
+- Unported tabs originally fell back to `HostedControlRoomBody` without rewriting `useHostedControlRoom`; `ControlRoomV3` no longer imports `HostedControlRoomBody`.

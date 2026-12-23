@@ -51,7 +51,7 @@ Frontend, under `frontend/src/` (same paths as before):
 - `App.tsx`, `components/**` (rankings, power rankings, feed, calendar, transactions, home, inspector,
   shell, board primitives) and `store/**` (the Zustand stores): 29 files, about 6,700 lines.
 - Two pieces the target UI used were copied out before the move: the `FreshnessState` union is now
-  `frontend/src/app/data/freshness.ts`, and `isTypingTarget` is now `frontend/src/app/shell/keys.ts`.
+  `frontend/src/app/data/freshness.ts`, and `isTypingTarget` was copied to `frontend/src/app/shell/keys.ts` (later deleted in #567).
   The full originals stay in `components/board/` here.
 
 Go, under `go/` (whole files with no live code left; original content, bindings included):

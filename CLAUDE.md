@@ -16,8 +16,10 @@ strategic reference is `North_Star.md`; read it before deciding what earns build
   There is no standalone desktop app.
 - **The native ledger is the record.** MFL is import and reference only. The MFL→Native import is
   the front door and must be flawless for any league size or type.
-- **Solo-owner tools.** `mflref`, `transactions` and the what-if desk let one owner use TheWarRoom on
-  a league that still lives on MFL. Keep this framework simple: trim it, never grow it, never delete it.
+- **Solo-owner tools.** Hosted "My MFL moves" (`internal/mflref/{envelope,lineup}`,
+  `internal/store/mflref/moves`, `internal/mflmirror/**`) stays; the old one-owner desktop
+  `internal/app/mflref/*`, `whatif`, `tradeplans`, and `rulebook` packages were removed (D1=A).
+  MFL remains import and reference only.
 - **The engines are the value.** The fitted model (`internal/model`, `model/fit`, `modelrun`,
   `appvalue`, `powerrankings`, `m2service`, `measures`, `projection`, `pickvalue`, `store/params`),
   the signal pipelines that feed it and the league mechanics under `internal/engine/*`. Do not break them.
@@ -39,7 +41,7 @@ NFL, Christopher's 32-team dynasty IDP salary-cap league (MFL league 14432).
 - **Reading order:** `README.md` -> `North_Star.md` -> `docs/adr/product/README.md` -> newest
   resume in `docs/resume/` (currently `docs/resume/RESUME-build-plan.md`).
 - **Server design (history / reference, not governing):** `docs/plans/CLIENT-SERVER-PLAN-2026-11-05.md`
-  (one always-on server, the same React app as PWA and desktop, CLI/MCP) with its rulings in
+  (one always-on server, the React PWA, CLI/MCP) with its rulings in
   `docs/audit/`.
 - **Direction after that:** `docs/plans/FUTURE-PLATFORM-DIRECTION-2026-11-08.md` and the seam
   registry `docs/architecture/future-seams.md`.
