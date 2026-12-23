@@ -1,13 +1,26 @@
 package history
 
 import (
+	"bytes"
+	"context"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
+	"runtime/pprof"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
+	"github.com/secureprospective/TheWarRoom/internal/db"
+	"github.com/secureprospective/TheWarRoom/internal/leaguerules"
+	"github.com/secureprospective/TheWarRoom/internal/measures"
+	"github.com/secureprospective/TheWarRoom/internal/nativecheck"
 )
 
 // benchDirectoryPlayers is how many synthetic players each carry a gsis and a pfr link in the
@@ -183,4 +196,436 @@ func TestStandingsReadBench(t *testing.T) {
 		})
 		t.Logf("standings.read run %d: %s %s", run, r.String(), r.MemString())
 	}
+}
+
+const (
+	pileupWeeks       = 11
+	pileupStarters    = 9
+	pileupTeams       = 32
+	pileupRequestCap  = 5 * time.Second
+	pileupLeagueReadC = 4 // matches cmd/twr-server/league_files.go leagueReaders = 4
+)
+
+func pileupPlayerID(team, slot int) string {
+	return fmt.Sprintf("%04d", 2000+(team-1)*pileupStarters+slot)
+}
+
+func pileupGSIS(team, slot int) string {
+	return fmt.Sprintf("00-%07d", 9100000+(team-1)*pileupStarters+slot)
+}
+
+func pileupLeague(t *testing.T) (*bracketFixture, *Store) {
+	t.Helper()
+	ctx := t.Context()
+	dir := t.TempDir()
+	reg, err := measures.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	refPools, err := db.Open(ctx, filepath.Join(dir, "reference.db"), ReferenceSchemaVersion())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = refPools.Close() })
+	if err := PrepareReferenceFile(ctx, refPools); err != nil {
+		t.Fatal(err)
+	}
+	refStore := New(refPools, reg)
+	refStore.SetClock(t0)
+
+	leaguePools, err := db.OpenWithReference(ctx, filepath.Join(dir, "league.db"), LeagueSchemaVersion(), refPools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = leaguePools.Close() })
+	leaguePools.Read().SetMaxOpenConns(pileupLeagueReadC)
+	leaguePools.Read().SetMaxIdleConns(pileupLeagueReadC)
+	if err := CreateLeagueFile(ctx, leaguePools, LeagueFile{League: bracketLeague}); err != nil {
+		t.Fatal(err)
+	}
+	leagueStore := New(leaguePools, reg)
+	leagueStore.SetClock(t0)
+	if err := leagueStore.Initialize(ctx); err != nil {
+		t.Fatal(err)
+	}
+	leagueStore.SetSeasonScoreCache(true)
+
+	seedPileupLeague(t, leagueStore, refStore)
+	seedBenchDirectory(t, refStore, benchDirectoryPlayers)
+	return &bracketFixture{s: leagueStore, pools: leaguePools}, refStore
+}
+
+func seedPileupLeague(t *testing.T, leagueStore, refStore *Store) {
+	t.Helper()
+	runScoreCommand(t, leagueStore, importedLegacy(0), "creator")
+	seed := bracketSeedCommand(t)
+	snap := *seed.Args.Native
+	players := make([]commissioner.NativePlayer, 0, pileupTeams*pileupStarters)
+	for team := 1; team <= pileupTeams; team++ {
+		for slot := range pileupStarters {
+			players = append(players, commissioner.NativePlayer{
+				ID: pileupPlayerID(team, slot), Franchise: franchiseID(team),
+				Status: "ROSTER", Salary: 100000, ExpirationYear: 2028,
+				ContractStatus: "UFA", ContractInfo: "Pileup fixture",
+			})
+		}
+	}
+	snap.Players = players
+	seed.Args.Native = &snap
+	runScoreCommand(t, leagueStore, seed, "creator")
+	runScoreCommand(t, leagueStore, ruleCommand("schedule.regularWeeks", fmt.Sprint(pileupWeeks), "now", "Choose the season length", 2), "creator")
+	runScoreCommand(t, leagueStore, ruleCommand("lineup.invalidPenalty", `"none"`, "now", "Score fixture lineups as they are", 3), "creator")
+	gen := commissioner.RawCommand{League: bracketLeague, Command: commissioner.ScheduleGenerate,
+		Args: commissioner.RawArgs{Schedule: &commissioner.RawScheduleArgs{Weeks: pileupWeeks}}, Expected: 4, Request: "generate",
+		Effective: "now", Visibility: "league"}
+	runScoreCommand(t, leagueStore, gen, "creator")
+	pub := commissioner.RawCommand{League: bracketLeague, Command: commissioner.SchedulePublish,
+		Args: commissioner.RawArgs{Schedule: &commissioner.RawScheduleArgs{}}, Expected: 5, Request: "publish",
+		Effective: "now", Visibility: "league"}
+	runScoreCommand(t, leagueStore, pub, "creator")
+
+	env := &lineupEnvFake{
+		facts: nativecheck.Facts{},
+		locks: map[int]map[string]time.Time{},
+		zone:  time.UTC,
+	}
+	futureKickoff := t0().Add(24 * time.Hour)
+	for week := 1; week <= pileupWeeks; week++ {
+		env.locks[week] = map[string]time.Time{"PIT": futureKickoff}
+	}
+	for team := 1; team <= pileupTeams; team++ {
+		for slot := range pileupStarters {
+			pid := pileupPlayerID(team, slot)
+			env.facts[pid] = nativecheck.PlayerFacts{
+				Name:     fmt.Sprintf("Player %s", pid),
+				Position: leaguerules.QB, Team: "PIT",
+			}
+		}
+	}
+	leagueStore.SetLineupEnvironment(env)
+
+	rev := revision(t, leagueStore)
+	req := 0
+	for week := 1; week <= pileupWeeks; week++ {
+		for team := 1; team <= pileupTeams; team++ {
+			starters := make([]string, pileupStarters)
+			for slot := range pileupStarters {
+				starters[slot] = pileupPlayerID(team, slot)
+			}
+			req++
+			raw := commissioner.RawCommand{
+				League: bracketLeague, Command: commissioner.LineupCorrect,
+				Effective: "now", Visibility: "league", Reason: "Seed realistic week lineup",
+				Args:     commissioner.RawArgs{Lineup: &commissioner.RawLineupChange{Season: 2026, Franchise: franchiseID(team), Week: week, Starters: starters}},
+				Expected: rev, Request: fmt.Sprintf("pileup-lineup-%d", req),
+			}
+			runScoreCommand(t, leagueStore, raw, "creator")
+			rev++
+		}
+	}
+
+	links := make([]PlayerIDLink, 0, pileupTeams*pileupStarters)
+	for team := 1; team <= pileupTeams; team++ {
+		for slot := range pileupStarters {
+			links = append(links, PlayerIDLink{
+				IDType: "gsis", IDValue: pileupGSIS(team, slot), PlayerID: pileupPlayerID(team, slot),
+			})
+		}
+	}
+	if _, err := refStore.LinkPlayerIDs(t.Context(), "dynastyprocess", links); err != nil {
+		t.Fatal(err)
+	}
+	putPileupSeasonWeeks(t, refStore, pileupWeeks, t0())
+}
+
+func putPileupSeasonWeeks(t *testing.T, s *Store, weeks int, at time.Time) {
+	t.Helper()
+	body, err := os.ReadFile("../../fantasyscore/source/testdata/weeks.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := csv.NewReader(bytes.NewReader(body)).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	col := map[string]int{}
+	for i, name := range rows[0] {
+		col[name] = i
+	}
+	out := make([][]string, 1, 1+pileupTeams*pileupStarters*weeks)
+	out[0] = rows[0]
+	for team := 1; team <= pileupTeams; team++ {
+		for slot := range pileupStarters {
+			for week := 1; week <= weeks; week++ {
+				row := append([]string(nil), rows[1]...)
+				row[col["player_id"]] = pileupGSIS(team, slot)
+				row[col["season"]] = "2026"
+				row[col["week"]] = fmt.Sprint(week)
+				row[col["game_id"]] = fmt.Sprintf("2026_%02d_PIT_NYJ", week)
+				row[col["passing_yards"]] = fmt.Sprint(100 + 7*team + 5*slot + 3*week)
+				out = append(out, row)
+			}
+		}
+	}
+	var buf strings.Builder
+	if err := csv.NewWriter(&buf).WriteAll(out); err != nil {
+		t.Fatal(err)
+	}
+	feed, ok := s.reg.Feed("stats_player_week")
+	if !ok {
+		t.Fatal("missing weekly feed")
+	}
+	if err := s.Record(t.Context(), archiveFetch(feed.URLFor(2026), buf.String(), at)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type pileupStats struct {
+	min, median, max, total time.Duration
+	overCap                 int
+}
+
+func measureDistinctWeeks(ctx context.Context, t *testing.T, s *Store, weeks []int) pileupStats {
+	t.Helper()
+	durs := make([]time.Duration, len(weeks))
+	errs := make([]error, len(weeks))
+	start := make(chan struct{})
+	wallStart := time.Now()
+	var wg sync.WaitGroup
+	for i, w := range weeks {
+		wg.Go(func() {
+			<-start
+			t0 := time.Now()
+			out, err := s.NativeResults(ctx, bracketLeague, 2026, w)
+			if err == nil {
+				_, err = encodeLikeWorkflow(out)
+			}
+			durs[i] = time.Since(t0)
+			errs[i] = err
+		})
+	}
+	close(start)
+	wg.Wait()
+	total := time.Since(wallStart)
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("week %d failed: %v", weeks[i], err)
+		}
+	}
+	slices.Sort(durs)
+	overCap := 0
+	for _, d := range durs {
+		if d > pileupRequestCap {
+			overCap++
+		}
+	}
+	return pileupStats{min: durs[0], median: durs[len(durs)/2], max: durs[len(durs)-1], total: total, overCap: overCap}
+}
+
+func startBurstProfiles(t *testing.T, dir, suffix string) func() {
+	t.Helper()
+	if dir == "" {
+		return func() {}
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil { //nolint:gosec // G703: opt-in TWR_PROFILE_DIR chosen by operator.
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cpuFile, err := root.Create(fmt.Sprintf("cpu-%s.prof", suffix))
+	if err != nil {
+		_ = root.Close()
+		t.Fatal(err)
+	}
+	if err := pprof.StartCPUProfile(cpuFile); err != nil {
+		_ = cpuFile.Close()
+		_ = root.Close()
+		t.Fatal(err)
+	}
+	runtime.SetMutexProfileFraction(1)
+	runtime.SetBlockProfileRate(1)
+	return func() {
+		defer func() {
+			if err := root.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}()
+		pprof.StopCPUProfile()
+		if err := cpuFile.Close(); err != nil {
+			t.Fatal(err)
+		}
+		writeNamedProfile(t, root, "mutex", fmt.Sprintf("mutex-%s.prof", suffix))
+		writeNamedProfile(t, root, "block", fmt.Sprintf("block-%s.prof", suffix))
+		runtime.GC()
+		heapFile, err := root.Create(fmt.Sprintf("mem-%s.prof", suffix))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := pprof.WriteHeapProfile(heapFile); err != nil {
+			_ = heapFile.Close()
+			t.Fatal(err)
+		}
+		if err := heapFile.Close(); err != nil {
+			t.Fatal(err)
+		}
+		runtime.SetMutexProfileFraction(0)
+		runtime.SetBlockProfileRate(0)
+	}
+}
+
+func writeNamedProfile(t *testing.T, root *os.Root, name, file string) {
+	t.Helper()
+	f, err := root.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	p := pprof.Lookup(name)
+	if p == nil {
+		t.Fatalf("missing profile %q", name)
+	}
+	if err := p.WriteTo(f, 0); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func lineupEditorOp(ctx context.Context, t *testing.T, s *Store, req string, doWrite bool) (readDur, writeDur time.Duration) {
+	t.Helper()
+	t0 := time.Now()
+	records, err := s.nativeRecords(ctx, bracketLeague)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := commissioner.LedgerWeekLineup(records, franchiseID(1), 2026, 1); err != nil {
+		t.Fatal(err)
+	}
+	readDur = time.Since(t0)
+	if !doWrite {
+		return readDur, 0
+	}
+	starters := make([]string, pileupStarters)
+	for slot := range pileupStarters {
+		starters[slot] = pileupPlayerID(1, slot)
+	}
+	raw := commissioner.RawCommand{
+		League: bracketLeague, Command: commissioner.LineupCorrect,
+		Effective: "now", Visibility: "league", Reason: "Pileup editor write probe",
+		Args:     commissioner.RawArgs{Lineup: &commissioner.RawLineupChange{Season: 2026, Franchise: franchiseID(1), Week: 1, Starters: starters}},
+		Expected: revision(t, s), Request: req, //nolint:contextcheck // test helper reads t.Context() internally.
+	}
+	tw := time.Now()
+	if _, err := s.ExecuteCommissioner(t.Context(), raw, "creator", nil); err != nil { //nolint:contextcheck // write uses t.Context(), not read ctx.
+		t.Fatal(err)
+	}
+	writeDur = time.Since(tw)
+	return readDur, writeDur
+}
+
+// TestResultsReadConcurrentPileup reproduces pulseReads.ts's distinct-week results.read pile-up on a
+// 32-team league with a 55k-player directory, 4-reader league pool, 11 published weeks and 9 starters
+// per team. Opt-in: TWR_BENCH=1. Set TWR_PROFILE_DIR and TWR_PROFILE_SUFFIX to capture pprof profiles.
+func TestResultsReadConcurrentPileup(t *testing.T) {
+	if os.Getenv("TWR_BENCH") == "" {
+		t.Skip("set TWR_BENCH=1 to measure")
+	}
+	f, _ := pileupLeague(t)
+	hosted := commissioner.WithCredentialAdmission(t.Context(), nil)
+	first := readResults(t, f)
+	t.Logf("GOMAXPROCS=%d leagueReaders=%d teams=%d starters=%d weeks=%d",
+		runtime.GOMAXPROCS(0), pileupLeagueReadC, pileupTeams, pileupStarters, pileupWeeks)
+
+	runCase := func(label string, weeks []int, cold bool, writeID string) pileupStats {
+		if cold {
+			changeScore(t, f, first.Games[0].Home, writeID) //nolint:contextcheck // test helper uses t.Context() internally.
+		}
+		st := measureDistinctWeeks(hosted, t, f.s, weeks)
+		t.Logf("%-28s min=%v median=%v max=%v total=%v over5s=%d/%d",
+			label, st.min, st.median, st.max, st.total, st.overCap, len(weeks))
+		return st
+	}
+
+	// Baseline (a): 1 week cold & warm.
+	runCase("1w cold (app)", []int{1}, true, "pileup-1w-cold")
+	runCase("1w warm (app)", []int{1}, false, "")
+
+	// Lineup editor baseline alone.
+	baseRead, baseWrite := lineupEditorOp(hosted, t, f.s, "pileup-lineup-base", true)
+	t.Logf("%-28s read=%v write=%v", "lineup editor alone", baseRead, baseWrite)
+
+	// Capture profiles around the cold 5w and 11w distinct-week bursts.
+	profDir := os.Getenv("TWR_PROFILE_DIR")
+	suffix := os.Getenv("TWR_PROFILE_SUFFIX")
+	if suffix == "" {
+		suffix = fmt.Sprintf("g%d", runtime.GOMAXPROCS(0))
+	}
+	stopProf := startBurstProfiles(t, profDir, suffix)
+
+	// (b) 5 distinct weeks in parallel: cold & warm.
+	runCase("5w cold (app)", []int{1, 2, 3, 4, 5}, true, "pileup-5w-cold")
+	runCase("5w warm (app)", []int{1, 2, 3, 4, 5}, false, "")
+
+	// (c) 11 distinct weeks in parallel: cold & warm.
+	allWeeks := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
+	runCase("11w cold (app)", allWeeks, true, "pileup-11w-cold")
+	runCase("11w warm (app)", allWeeks, false, "")
+
+	stopProf()
+
+	// (d) Concurrent lineup editor while 5 cold distinct-week results.read run in parallel.
+	changeScore(t, f, first.Games[0].Home, "pileup-5w-editor")
+	var concRead, concWrite time.Duration
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		concRead, concWrite = lineupEditorOp(hosted, t, f.s, "pileup-lineup-conc", true)
+	})
+	stConc := measureDistinctWeeks(hosted, t, f.s, []int{1, 2, 3, 4, 5})
+	wg.Wait()
+	t.Logf("%-28s min=%v median=%v max=%v total=%v over5s=%d/5",
+		"5w cold + editor", stConc.min, stConc.median, stConc.max, stConc.total, stConc.overCap)
+	t.Logf("%-28s read=%v write=%v (vs alone read=%v write=%v)",
+		"lineup editor concurrent", concRead, concWrite, baseRead, baseWrite)
+
+	// (e) Recorded weeks 1..10 (cutoverWeek=11) so recordedStarters.apply also runs on 5w/11w cold.
+	schedule, err := commissioner.ScheduleReading(bracketLeague, mustRecords(t, f.s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	teams := make([]commissioner.RecordedTeamResult, 0, pileupTeams*10)
+	for week := 1; week <= 10; week++ {
+		for team := 1; team <= pileupTeams; team++ {
+			result := "W"
+			if team%2 == 0 {
+				result = "L"
+			}
+			teams = append(teams, commissioner.RecordedTeamResult{
+				Franchise: franchiseID(team), Week: week, Points: leaguerules.Decimal(1000000 + team*1000 + week*100), Result: result,
+			})
+		}
+	}
+	held := &commissioner.RawRecordedResults{Season: 2026, CutoverWeek: 11, Teams: teams}
+	genRec := commissioner.RawCommand{
+		League: bracketLeague, Command: commissioner.ScheduleGenerate,
+		Args:     commissioner.RawArgs{Schedule: &commissioner.RawScheduleArgs{Weeks: pileupWeeks, Fixtures: schedule.Weeks, Recorded: held}},
+		Expected: revision(t, f.s), Request: "pileup-recorded-generate",
+		Effective: "now", Visibility: "league",
+	}
+	runScoreCommand(t, f.s, genRec, "creator")
+	pubRec := commissioner.RawCommand{
+		League: bracketLeague, Command: commissioner.SchedulePublish,
+		Args:     commissioner.RawArgs{Schedule: &commissioner.RawScheduleArgs{}},
+		Expected: revision(t, f.s), Request: "pileup-recorded-publish",
+		Effective: "now", Visibility: "league",
+	}
+	runScoreCommand(t, f.s, pubRec, "creator")
+
+	runCase("5w cold (recorded)", []int{1, 2, 3, 4, 5}, true, "pileup-5w-rec-cold")
+	runCase("5w warm (recorded)", []int{1, 2, 3, 4, 5}, false, "")
+	runCase("11w cold (recorded)", allWeeks, true, "pileup-11w-rec-cold")
+	runCase("11w warm (recorded)", allWeeks, false, "")
 }
