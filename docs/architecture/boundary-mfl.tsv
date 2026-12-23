@@ -6,7 +6,6 @@ fence	internal/ingestion/leagueschedule	-
 fence	internal/ingestion/leaguestandings	-
 fence	internal/ingestion/livescoring	-
 fence	internal/ingestion/pendingtrades	-
-fence	internal/ingestion/playoffs	-
 fence	internal/ingestion/rosters	-
 fence	internal/ingestion/salaryadjustments	-
 fence	internal/ingestion/transactions	-
@@ -20,8 +19,6 @@ seam	internal/composition	-
 debt	internal/app/scoring	internal/ingestion/leagueschedule
 # Mixed reference standings/schedule/rule reading has not been split.
 debt	internal/app/scoring	internal/ingestion/leaguestandings
-# Mixed reference standings/schedule/rule reading has not been split.
-debt	internal/app/season	internal/ingestion/league
 # Mixed reference standings/schedule/rule reading has not been split.
 debt	internal/app/season	internal/ingestion/leaguestandings
 # Shared transport/export helpers still construct MFL read requests.
@@ -63,6 +60,5 @@ fence	internal/mflref/lineup	-
 fence	internal/mflref/bid	-
 fence	internal/store/mflref/moves	-
 # Offline MFL mirror/report fixture builders; never native production dependencies.
-fence	internal/app/season/seasontest	-
 seam	internal/leagueload	-
 seam	internal/mflmirror/mflread	-

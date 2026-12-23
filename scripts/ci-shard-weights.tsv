@@ -59,7 +59,6 @@ github.com/secureprospective/TheWarRoom/internal/ingestion/nflschedule	1.119
 github.com/secureprospective/TheWarRoom/internal/ingestion/pendingtrades	1.019
 github.com/secureprospective/TheWarRoom/internal/ingestion/players	1.017
 github.com/secureprospective/TheWarRoom/internal/ingestion/playerscores	1.013
-github.com/secureprospective/TheWarRoom/internal/ingestion/playoffs	1.025
 github.com/secureprospective/TheWarRoom/internal/ingestion/researchfeeds	1.890
 github.com/secureprospective/TheWarRoom/internal/ingestion/rosters	1.014
 github.com/secureprospective/TheWarRoom/internal/ingestion/salaryadjustments	1.010

@@ -42,7 +42,6 @@ internal/ingestion/nflschedule	control
 internal/ingestion/pendingtrades	trades
 internal/ingestion/players	sources
 internal/ingestion/playerscores	scoring
-internal/ingestion/playoffs	race
 internal/ingestion/researchfeeds	research
 internal/ingestion/rosters	control
 internal/ingestion/salaryadjustments	contracts
@@ -78,7 +77,6 @@ internal/transactions/deadcap	contracts
 internal/transactions/freeagency	contracts
 internal/app/sources	sources
 internal/app/scoring	scoring
-internal/app/season/seasontest	platform
 internal/app/now	now
 internal/commandcatalog	core
 internal/leagueservice	platform

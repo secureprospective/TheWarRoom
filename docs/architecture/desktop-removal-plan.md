@@ -88,7 +88,7 @@ Verdict: **STAY** = kept (test dependency of kept packages, repo guard, or gener
 | `internal/app/season/seasontest` | 98 | 0 | STAY (test dep of `internal/app/now`/`season`) |
 | `internal/ingestion/pendingtrades` | 195 | 70 | STAY (test dep of `internal/ingestion/seasonfeed_test.go`) |
 | `internal/ingestion/playerscores` | 148 | 173 | STAY (test dep of `internal/measures/measures_test.go`) |
-| `internal/ingestion/playoffs` | 197 | 34 | STAY (test dep via `seasontest`) |
+| `internal/ingestion/playoffs` | 197 | 34 | REMOVED (Stage 2, S1-1 Option 1) |
 | `internal/leaguemigration/migrationtest` | 425 | 0 | STAY (MFL-import test fixtures used by server and 6 kept pkgs) |
 | `internal/seams` | 0 | 67 | STAY (`FUTURE-SEAM(` doc-parity guard) |
 | **Total (all 43 packages)** | **28,567** | **17,457** | **46,024 lines** |
