@@ -53,7 +53,6 @@ github.com/secureprospective/TheWarRoom/internal/ingestion/livegame	1.883
 github.com/secureprospective/TheWarRoom/internal/ingestion/livescoring	1.916
 github.com/secureprospective/TheWarRoom/internal/ingestion/marketfeeds	1.346
 github.com/secureprospective/TheWarRoom/internal/ingestion/nflschedule	1.119
-github.com/secureprospective/TheWarRoom/internal/ingestion/pendingtrades	1.019
 github.com/secureprospective/TheWarRoom/internal/ingestion/players	1.017
 github.com/secureprospective/TheWarRoom/internal/ingestion/playerscores	1.013
 github.com/secureprospective/TheWarRoom/internal/ingestion/researchfeeds	1.890

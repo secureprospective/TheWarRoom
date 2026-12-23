@@ -148,3 +148,21 @@ func (m Map) Len() int { return len(m.byMFL) }
 
 // LenPFR is the number of pfr -> gsis entries.
 func (m Map) LenPFR() int { return len(m.byPFR) }
+
+func (m Map) Entry(mflID string) (Entry, bool) {
+	e, ok := m.entries[mflID]
+	return e, ok
+}
+
+func (m Map) Lookup(id playerid.PlayerID) (string, bool) {
+	gsis, ok := m.byMFL[id]
+	return gsis, ok
+}
+
+func (m Map) PFRMap() map[string]string {
+	out := make(map[string]string, len(m.byPFR))
+	for k, v := range m.byPFR {
+		out[k] = v
+	}
+	return out
+}

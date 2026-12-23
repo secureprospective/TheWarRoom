@@ -37,7 +37,6 @@ internal/ingestion/livegame	now
 internal/ingestion/livescoring	control
 internal/ingestion/marketfeeds	market
 internal/ingestion/nflschedule	control
-internal/ingestion/pendingtrades	trades
 internal/ingestion/players	sources
 internal/ingestion/playerscores	scoring
 internal/ingestion/researchfeeds	research

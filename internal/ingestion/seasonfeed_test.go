@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/secureprospective/TheWarRoom/internal/ingestion/livescoring"
-	"github.com/secureprospective/TheWarRoom/internal/ingestion/pendingtrades"
 	"github.com/secureprospective/TheWarRoom/internal/ingestion/transactions"
 	"github.com/secureprospective/TheWarRoom/internal/mfl"
 	"github.com/secureprospective/TheWarRoom/internal/mflkey"
@@ -58,11 +57,6 @@ func TestSeasonFetchRequests(t *testing.T) {
 		{"liveScoring", "5", "", "livescoring/testdata/liveScoring-w5.json",
 			func(ctx context.Context, c *mfl.Client) error {
 				_, err := livescoring.Fetch(ctx, c, "2026", "synthetic-league", 5)
-				return err
-			}},
-		{"pendingTrades", "", "synthetic-key", "",
-			func(ctx context.Context, c *mfl.Client) error {
-				_, err := pendingtrades.Fetch(ctx, c, "2026", "synthetic-league")
 				return err
 			}},
 	}

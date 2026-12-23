@@ -49,22 +49,6 @@ type Map struct {
 	entries map[string]Entry // canonical MFL id -> every row naming it, gsis or not
 }
 
-// Lookup returns the gsis id for an MFL id. A miss is ordinary (commissioner-created players
-// have none).
-func (m Map) Lookup(id playerid.PlayerID) (string, bool) {
-	gsis, ok := m.byMFL[id]
-	return gsis, ok
-}
-
-// PFRMap returns a copy of the pfr -> gsis index for the caller to own.
-func (m Map) PFRMap() map[string]string {
-	out := make(map[string]string, len(m.byPFR))
-	for k, v := range m.byPFR {
-		out[k] = v
-	}
-	return out
-}
-
 // Fetch reads the crosswalk CSV and builds the Map. A row missing either id is skipped; a
 // malformed MFL id fails.
 func Fetch(ctx context.Context, client *http.Client, url string) (Map, error) {

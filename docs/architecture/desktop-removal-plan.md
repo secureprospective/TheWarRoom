@@ -86,7 +86,7 @@ Verdict: **STAY** = kept (test dependency of kept packages, repo guard, or gener
 | `frontend/scripts/nativegen` | 572 | 218 | STAY (retargeted off desktop in PR-A) |
 | `internal/app/now/nowtest` | 52 | 0 | REMOVED (Stage 2, with dead `app/now` reading tests) |
 | `internal/app/season/seasontest` | 98 | 0 | STAY (test dep of `internal/app/now`/`season`) |
-| `internal/ingestion/pendingtrades` | 195 | 70 | STAY (test dep of `internal/ingestion/seasonfeed_test.go`) |
+| `internal/ingestion/pendingtrades` | 195 | 70 | REMOVED (Stage 2, S1-1 Option 1) |
 | `internal/ingestion/playerscores` | 148 | 173 | STAY (test dep of `internal/measures/measures_test.go`) |
 | `internal/ingestion/playoffs` | 197 | 34 | REMOVED (Stage 2, S1-1 Option 1) |
 | `internal/leaguemigration/migrationtest` | 425 | 0 | STAY (MFL-import test fixtures used by server and 6 kept pkgs) |
