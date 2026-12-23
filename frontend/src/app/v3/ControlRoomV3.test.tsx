@@ -3,7 +3,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NativeRequest } from '../commands/native';
-import { hostedReads, observeView } from '../data/hostedReads';
+import * as hostedReads from '../data/hostedReads';
+import { hostedReads as hostedReadsStore, observeView } from '../data/hostedReads';
+import type { ReadTopic } from '../data/session';
 import { createHostedLeagueRoom, type HostedPort } from '../commissioner/hostedRoom';
 import type { HostedControlRoomState } from '../commissioner/HostedControlRoom';
 import type { People } from '../commissioner/people';
@@ -52,7 +54,7 @@ let root: Root;
 let authGeneration = 0;
 
 beforeEach(() => {
-  hostedReads.endSession();
+  hostedReadsStore.endSession();
   authGeneration++;
   observeView({
     authGeneration: String(authGeneration), server: 'https://league.test', league,
@@ -310,5 +312,41 @@ describe('ControlRoomV3 rendered tabs', () => {
     ));
     await vi.waitFor(() => expect(host.textContent).toContain('Scoring updated'));
     expect(host.textContent).toContain('Desert Birds');
+  });
+
+  it('ignores non-league topics (such as scores) when refreshing people', async () => {
+    const listeners: ((topics: ReadTopic[]) => void)[] = [];
+    vi.spyOn(hostedReads, 'onHostedTopics').mockImplementation(listener => {
+      listeners.push(listener);
+      return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
+    });
+    const emit = (topics: ReadTopic[]) => { for (const fn of [...listeners]) fn(topics); };
+    const port = vi.fn<HostedPort>(async (request: NativeRequest) => {
+      if (request.command === 'commish.rules.read') {
+        return { data: { league, name: 'Test League', revision: 7, rollover: '', sections: [] },
+          label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'commish.jobs.read') {
+        return { data: { league, name: 'Test League', revision: 7, jobs: [] },
+          label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'commish.people.read') {
+        return { data: peopleFixture(), label: 'Server', writable: true, football: 'held-pin' };
+      }
+      throw new Error(`Unexpected read ${request.command}`);
+    });
+    const peopleCalls = () => port.mock.calls.filter(([req]) => req.command === 'commish.people.read').length;
+
+    await act(async () => root.render(
+      <ControlRoomV3 league={league} port={port} tab="people" setTab={vi.fn()} badge={null} />,
+    ));
+    await vi.waitFor(() => expect(peopleCalls()).toBe(1));
+
+    await act(async () => { emit([{ league, kind: 'scores', version: '2' }]); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(peopleCalls()).toBe(1);
+
+    await act(async () => { emit([{ league, kind: 'league', version: '3' }]); });
+    await vi.waitFor(() => expect(peopleCalls()).toBe(2));
   });
 });

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -98,7 +100,7 @@ func (c *liveCollector) SetLiveStats(ctx context.Context, season, week int, _ ti
 			candidate.At = packet.At
 		}
 	}
-	candidate.ID = "candidate"
+	candidate.ID = strings.Repeat("0", 64)
 	if err := candidate.Validate(); err != nil {
 		return fmt.Errorf("validate live generation: %w", err)
 	}
@@ -107,9 +109,9 @@ func (c *liveCollector) SetLiveStats(ctx context.Context, season, week int, _ ti
 		return err
 	}
 	candidate.ID = digest
-	publish := c.pins.live.Publish
+	publish := c.pins.live.PublishValidated
 	if c.finished != [2]int{} {
-		publish = c.pins.live.PublishClosed
+		publish = c.pins.live.PublishClosedValidated
 	}
 	if err := publish(candidate); err != nil {
 		return fmt.Errorf("publish live overlay: %w", err)
@@ -117,12 +119,12 @@ func (c *liveCollector) SetLiveStats(ctx context.Context, season, week int, _ ti
 	c.published = true
 	// Acquisition timestamps and packet digests change even when football facts do not.
 	candidate.ID, candidate.At, candidate.Sources = "", time.Time{}, nil
-	body, err := json.Marshal(candidate)
-	if err != nil {
+	hasher := sha256.New()
+	if err := json.NewEncoder(hasher).Encode(candidate); err != nil {
 		return fmt.Errorf("fingerprint live scores: %w", err)
 	}
 	c.notifyMu.Lock()
-	c.scoreDigest = liveDigest(body)
+	c.scoreDigest = hex.EncodeToString(hasher.Sum(nil))
 	c.notifyMu.Unlock()
 	if !c.inPoll {
 		c.notifyScores(season, week)

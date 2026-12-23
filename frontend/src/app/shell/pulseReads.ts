@@ -36,6 +36,7 @@ export type NativePulse = {
   formPending: boolean;
   formError?: string;
   formNote?: string;
+  recentResults?: PulseResults[];
   results?: PulseResults;
   standings?: PulseStandings;
   standingsError?: string;
@@ -127,6 +128,7 @@ export async function readNativePulse(league: string, mine: string, port: Hosted
   if (serverTime && mine && through > 0 && result.fixtures.length) await apply(async () => {
     const history = await readRecentResults(league, held.season,
       result.fixtures.map(game => game.week), through, port);
+    result.recentResults = history;
     const franchises = new Set([mine, ...(result.standings?.rows.map(row => row.franchise) ?? [])]);
     result.forms = Object.fromEntries([...franchises].map(franchise => [franchise,
       recentForm(history, franchise, held.season)]));
@@ -176,14 +178,21 @@ export async function readRecentResults(league: string, season: number, weeks: r
 /** PulseSeason is the published schedule and the result of every week played so far. */
 export type PulseSeason = { schedule: PulseSchedule; played: Record<number, PulseResults> };
 export async function readPulseSeason(league: string, season: number, through: number,
-  port: HostedPort = hostedWorkflow): Promise<PulseSeason> {
+  port: HostedPort = hostedWorkflow,
+  prefetched?: Readonly<Record<number, PulseResults>>): Promise<PulseSeason> {
   const r = await port({ command: 'schedule.read', mode: 'read', arguments: { league } });
   const schedule = parsePulseSchedule(r.data, league);
   // Two weeks at a time: eleven parallel results reads overloaded the server and it refused some.
   const weeks = schedule.weeks.filter(w => w.week <= through).map(w => w.week);
   const played: PulseResults[] = [];
-  for (let i = 0; i < weeks.length; i += 2)
-    played.push(...await Promise.all(weeks.slice(i, i + 2)
+  const missing: number[] = [];
+  for (const week of weeks) {
+    const cached = prefetched?.[week];
+    if (cached && cached.season === season) played.push(cached);
+    else missing.push(week);
+  }
+  for (let i = 0; i < missing.length; i += 2)
+    played.push(...await Promise.all(missing.slice(i, i + 2)
       .map(week => readPulseWeekResults(league, season, week, port))));
   return { schedule, played: Object.fromEntries(played.map(week => [week.week, week])) };
 }
@@ -228,29 +237,4 @@ export async function readPulseProjections(league: string, season: number, week:
     }
   }
   return projections;
-}
-
-/** RailNow is what the shell rail says on every screen: the week being played and where my
- *  matchup stands in it. Lines the league does not hold stay undefined and are left out. */
-export type RailNow = { week?: number; mine?: number; theirs?: number; decided: boolean };
-
-export async function readRailNow(league: string, mine: string, port: HostedPort = hostedWorkflow):
-  Promise<RailNow> {
-  const directory = await port({ command: 'native.directory.read', mode: 'read', arguments: { league } });
-  const held = parsePulseDirectory(directory.data, league);
-  const r = await port({ command: 'week.read', mode: 'read', arguments: { league, franchise: mine,
-    season: held.season, localZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    at: new Date().toISOString() } });
-  const read = parsePulseWeek(r.data, league, mine, held.season);
-  const week = read.week ?? read.nextWeek;
-  if (!week || !mine) return { week, decided: false };
-  const results = await readPulseWeekResults(league, held.season, week, port);
-  const game = results.games.find(g => g.home === mine || g.away === mine);
-  if (!game) return { week, decided: false };
-  const points = (franchise: string) => {
-    const score = results.scores.find(s => s.franchise === franchise);
-    return score?.points ?? score?.provisional;
-  };
-  return { week, mine: points(mine), theirs: points(game.home === mine ? game.away : game.home),
-    decided: Boolean(game.winner) };
 }

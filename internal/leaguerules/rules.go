@@ -1,5 +1,7 @@
 package leaguerules
 
+import "sync"
+
 type RuleSet struct {
 	LeagueID     string
 	Season       int
@@ -50,7 +52,13 @@ func LegacyNFL() RuleSet {
 	}
 }
 
-func ruleFields() []ruleField {
+type ruleFieldIndex struct {
+	fields []ruleField
+	byPath map[FieldPath]ruleField
+}
+
+//nolint:gochecknoglobals // fixed by the code, built once, read-only
+var cachedRuleFields = sync.OnceValue(func() ruleFieldIndex {
 	var result []ruleField
 	result = append(result, leagueFields()...)
 	result = append(result, rosterFields()...)
@@ -73,5 +81,17 @@ func ruleFields() []ruleField {
 	result = append(result, calendarFields()...)
 	result = append(result, draftFields()...)
 	result = append(result, notifyFields()...)
-	return result
+	byPath := make(map[FieldPath]ruleField, len(result))
+	for _, f := range result {
+		byPath[f.pathName()] = f
+	}
+	return ruleFieldIndex{fields: result, byPath: byPath}
+})
+
+// ruleFields returns the shared, read-only list of all rule fields.
+func ruleFields() []ruleField { return cachedRuleFields().fields }
+
+func lookupRuleField(path FieldPath) (ruleField, bool) {
+	f, ok := cachedRuleFields().byPath[path]
+	return f, ok
 }

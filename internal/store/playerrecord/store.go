@@ -65,8 +65,20 @@ func (s *Store) Write(ctx context.Context, listing record.Listing, asOf time.Tim
 		return 0, fmt.Errorf("playerrecord: career: %w", err)
 	}
 	stamp := asOf.UTC().Format(time.RFC3339Nano)
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO player_record(player,listed,name,position,birth_date,college,
+ rookie_season,draft,draft_year,draft_round,draft_pick,draft_overall,draft_team,mislinked,sources,as_of,career)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+ ON CONFLICT(player) DO UPDATE SET listed=excluded.listed,name=excluded.name,position=excluded.position,
+ birth_date=excluded.birth_date,college=excluded.college,rookie_season=excluded.rookie_season,draft=excluded.draft,
+ draft_year=excluded.draft_year,draft_round=excluded.draft_round,draft_pick=excluded.draft_pick,
+ draft_overall=excluded.draft_overall,draft_team=excluded.draft_team,mislinked=excluded.mislinked,
+ sources=excluded.sources,as_of=excluded.as_of,career=excluded.career`)
+	if err != nil {
+		return 0, fmt.Errorf("playerrecord: prepare upsert: %w", err)
+	}
+	defer func() { _ = stmt.Close() }()
 	for _, r := range records {
-		if err := upsert(ctx, tx, r, stamp); err != nil {
+		if err := upsert(ctx, stmt, r, stamp); err != nil {
 			return 0, err
 		}
 	}
@@ -76,7 +88,7 @@ func (s *Store) Write(ctx context.Context, listing record.Listing, asOf time.Tim
 	return len(records), nil
 }
 
-func upsert(ctx context.Context, tx *sql.Tx, r record.Record, stamp string) error {
+func upsert(ctx context.Context, stmt *sql.Stmt, r record.Record, stamp string) error {
 	sources, err := json.Marshal(r.Sources)
 	if err != nil {
 		return fmt.Errorf("playerrecord: encode sources: %w", err)
@@ -90,14 +102,7 @@ func upsert(ctx context.Context, tx *sql.Tx, r record.Record, stamp string) erro
 		birth = r.Birth.UTC().Format(time.RFC3339)
 	}
 	d := r.Draft
-	if _, err := tx.ExecContext(ctx, `INSERT INTO player_record(player,listed,name,position,birth_date,college,
- rookie_season,draft,draft_year,draft_round,draft_pick,draft_overall,draft_team,mislinked,sources,as_of,career)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
- ON CONFLICT(player) DO UPDATE SET listed=excluded.listed,name=excluded.name,position=excluded.position,
- birth_date=excluded.birth_date,college=excluded.college,rookie_season=excluded.rookie_season,draft=excluded.draft,
- draft_year=excluded.draft_year,draft_round=excluded.draft_round,draft_pick=excluded.draft_pick,
- draft_overall=excluded.draft_overall,draft_team=excluded.draft_team,mislinked=excluded.mislinked,
- sources=excluded.sources,as_of=excluded.as_of,career=excluded.career`,
+	if _, err := stmt.ExecContext(ctx,
 		r.ID, r.Listed, r.Name, string(r.Position), birth, r.College, r.Rookie, string(d.Status), d.Year, d.Round, d.Pick,
 		d.Overall, d.Team, r.Mislinked, string(sources), stamp, string(career)); err != nil {
 		return fmt.Errorf("playerrecord: save %s: %w", r.ID, err)

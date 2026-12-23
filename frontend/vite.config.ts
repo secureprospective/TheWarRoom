@@ -50,6 +50,7 @@ function pwaShell(): Plugin {
     }],
     generateBundle(_options, bundle) {
       const assets = Object.values(bundle).filter(output => output.fileName.startsWith('assets/')
+        && !output.fileName.startsWith('assets/snapshot.')
         && /[.-][A-Za-z0-9_-]{8,}\.[^/]+$/.test(output.fileName))
         .map(output => `/app/${output.fileName}`);
       listed = assets;

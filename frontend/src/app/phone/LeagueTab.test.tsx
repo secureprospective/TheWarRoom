@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PulseResults } from '../data/nativePulse';
 import type { LeagueChoice } from '../shell/leaguePicker';
-import type { NativePulse } from '../shell/pulseReads';
+import { readPulseSeason, type NativePulse } from '../shell/pulseReads';
 import { readLeague, LeagueTab, streakClass, type LeagueReading, type LeagueRosterPlayer } from './LeagueTab';
 
 const owner: LeagueChoice = { id: 'lg', name: 'Test League', app: true, franchise: 'a', role: 'Owner' };
@@ -107,6 +107,33 @@ describe('LeagueTab', () => {
     });
     const reading = await readLeague('lg', 'a', false, port as never);
     expect(reading.status?.error).toBe('Assets held');
+  });
+  it('readPulseSeason reuses prefetched recent weeks so each week is requested at most once', async () => {
+    const requestedWeeks: number[] = [];
+    const port = vi.fn(async (request: { command: string; arguments?: Record<string, unknown> }) => {
+      if (request.command === 'schedule.read') {
+        return { label: '', writable: false, football: '', data: {
+          league: 'lg', season: 2026, weeks: [1, 2, 3, 4, 5, 6].map(week => ({
+            week, games: [{ home: 'a', away: 'b' }],
+          })),
+        } };
+      }
+      if (request.command === 'results.read') {
+        const week = Number(request.arguments?.week);
+        requestedWeeks.push(week);
+        return { label: '', writable: false, football: '', data: {
+          league: 'lg', season: 2026, week, revision: 1, published: true, words: '',
+          games: [{ week, home: 'a', away: 'b', homeName: 'Alpha', awayName: 'Bravo',
+            status: 'final', homePoints: 1000000, awayPoints: 900000, winner: 'a', words: '', why: [] }],
+          scores: [], missed: [],
+        } };
+      }
+      throw new Error(`Unexpected command ${request.command}`);
+    });
+    const prefetched = Object.fromEntries([2, 3, 4, 5, 6].map(w => [w, results(w, true)]));
+    const season = await readPulseSeason('lg', 2026, 6, port as never, prefetched);
+    expect(requestedWeeks).toEqual([1]);
+    expect(Object.keys(season.played).map(Number).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6]);
   });
   it('current week with no game in play is not LIVE', async () => {
     const view = await show(owner, async () => loaded(), { readWeek: async (_l, _s, week) =>

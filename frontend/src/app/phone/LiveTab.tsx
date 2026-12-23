@@ -15,7 +15,7 @@ import type { LeagueChoice } from '../shell/leaguePicker';
 import { PhoneSheet } from '../shell/PhoneAppFrame';
 import { espnTeam, pairStarters, pulseRows, scoreOf, starterRows, type PulseRow, type PulseStarterRow }
   from '../shell/pulseModel';
-import { readPulseMatchup, type PulseMatchup } from '../shell/pulseReads';
+import { readPulseMatchup, readPulseWeekResults, type PulseMatchup } from '../shell/pulseReads';
 import { compactLine } from '../shell/statLine';
 import { LiveField, useReducedMotion } from './LiveField';
 import { LivePregame, type PregameGuy } from './LivePregame';
@@ -36,24 +36,32 @@ export function LiveTab({ league, port = hostedWorkflow, readBrief = readLiveBri
   if (!league) return <div className="live6" data-testid="live-tab">
     <p role="status" className="live6__note">{unavailable} · No admitted league.</p></div>;
   return <LiveBody key={league.id} league={league} port={port} readBrief={readBrief}
-    subscribe={subscribe ?? topicsFor(league.id)} forcedReduced={reduced} />;
+    subscribe={subscribe} forcedReduced={reduced} />;
 }
 
 type Sheet = { kind: 'matchups' } | { kind: 'player'; player?: PulseStarterRow; name: string };
 
 function LiveBody({ league, port, readBrief, subscribe, forcedReduced }: {
-  league: LeagueChoice; port: HostedPort; readBrief: BriefReader; subscribe: Subscribe;
+  league: LeagueChoice; port: HostedPort; readBrief: BriefReader; subscribe?: Subscribe;
   forcedReduced?: boolean;
 }) {
   const prefersReduced = useReducedMotion();
   const reduced = forcedReduced ?? prefersReduced;
   const mine = league.franchise ?? '';
-  const changes = useRef(subscribe); changes.current = subscribe;
+  const hasCustomSubscribe = subscribe !== undefined;
+  const changes = useRef<Subscribe>(subscribe ?? topicsFor(league.id));
+  changes.current = subscribe ?? topicsFor(league.id);
   const onChange = useCallback<Subscribe>(load => changes.current(load), []);
   const live = useHostedGames(league.id, port, onChange);
   const [brief, setBrief] = useState<HomeBrief>();
+  const briefRef = useRef<HomeBrief>();
+  briefRef.current = brief;
+  const briefSeq = useRef(0);
+  const briefPending = useRef(false);
+  const scoresMissed = useRef(false);
   const [failure, setFailure] = useState('');
   const [tick, setTick] = useState(0);
+  const [scoresTick, setScoresTick] = useState(0);
   const [picked, pick] = useState<string>();
   const [pickedGame, setPickedGame] = useState(false);
   const [box, setBox] = useState<'nfl' | 'lg'>('nfl');
@@ -61,13 +69,57 @@ function LiveBody({ league, port, readBrief, subscribe, forcedReduced }: {
   const now = useNow(30_000);
   const boxes = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLElement>(null);
-  useEffect(() => onChange(() => setTick(n => n + 1)), [onChange]);
+  useEffect(() => {
+    if (hasCustomSubscribe) return onChange(() => setTick(n => n + 1));
+    return onHostedTopics(topics => {
+      const matching = topics.filter(topic => topic.league === league.id);
+      if (!matching.length) return;
+      const allScores = matching.every(topic => topic.kind === 'scores');
+      if (!allScores || !mine || briefRef.current?.pulse?.week === undefined) setTick(n => n + 1);
+      // A brief in flight may have read its scores before this tick: read them again once it lands.
+      else if (briefPending.current) scoresMissed.current = true;
+      else setScoresTick(n => n + 1);
+    });
+  }, [hasCustomSubscribe, league.id, mine, onChange]);
+  useEffect(() => {
+    const pulse = briefRef.current?.pulse;
+    if (!scoresTick || pulse?.week === undefined) return;
+    let active = true;
+    const seq = briefSeq.current;
+    const current = () => active && seq === briefSeq.current;
+    readPulseWeekResults(league.id, pulse.season, pulse.week, port)
+      .then(results => {
+        if (!current()) return;
+        setBrief(prev => {
+          if (!prev) return prev;
+          const errors = { ...prev.errors };
+          delete errors.results;
+          return { ...prev, results, errors };
+        });
+        setFailure('');
+      })
+      .catch(cause => {
+        if (!current()) return;
+        const words = cause instanceof Error ? cause.message : String(cause);
+        setBrief(prev => prev ? { ...prev, errors: { ...prev.errors, results: words } } : prev);
+      });
+    return () => { active = false; };
+  }, [league.id, port, scoresTick]);
   useEffect(() => {
     let active = true;
     if (!mine) return;
+    const seq = ++briefSeq.current;
+    briefPending.current = true;
+    scoresMissed.current = false;
+    const current = () => active && seq === briefSeq.current;
     readBrief(league.id, mine, port)
-      .then(found => { if (active) { setBrief(found); setFailure(''); } })
-      .catch(cause => { if (active) setFailure(cause instanceof Error ? cause.message : String(cause)); });
+      .then(found => { if (current()) { setBrief(found); setFailure(''); } })
+      .catch(cause => { if (current()) setFailure(cause instanceof Error ? cause.message : String(cause)); })
+      .finally(() => {
+        if (!current()) return;
+        briefPending.current = false;
+        if (scoresMissed.current) setScoresTick(n => n + 1);
+      });
     return () => { active = false; };
   }, [league.id, mine, port, readBrief, tick]);
 

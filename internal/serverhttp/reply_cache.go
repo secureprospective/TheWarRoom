@@ -16,7 +16,8 @@ import (
 // they read the clock or live evidence directly.
 func cachedReadingOperation(reading string) (string, bool) {
 	switch reading {
-	case "commish.rules.read", "commish.corrections.read", "native.assets.read", "native.reserve.check", "native.roster.check":
+	case "commish.rules.read", "commish.corrections.read", "commish.ledger.read", "commish.people.read",
+		"native.assets.read", "native.reserve.check", "native.roster.check":
 		return reading, true
 	case LedgerPath:
 		return "commish.ledger.read", true

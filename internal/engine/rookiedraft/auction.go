@@ -118,15 +118,16 @@ func (a Auction) Spent(franchise string) domain.Money {
 // MaxBid is the most a team may bid now: its room after purchases, less the minimum salary for every
 // roster spot it must still fill after this one. Zero when it has bought its quota.
 func (s AuctionSetup) MaxBid(a Auction, franchise string) domain.Money {
-	bought := a.Bought(franchise)
+	return s.MaxBidAfter(franchise, a.Bought(franchise), a.Spent(franchise))
+}
+
+// MaxBidAfter is MaxBid for a caller that already holds the team's purchase count and spending.
+func (s AuctionSetup) MaxBidAfter(franchise string, bought int, spent domain.Money) domain.Money {
 	if bought >= s.Quota {
 		return 0
 	}
-	left := s.Spots - bought - 1
-	if left < 0 {
-		left = 0
-	}
-	most := s.Room[franchise] - a.Spent(franchise) - domain.Money(left)*s.MinimumSalary
+	left := max(s.Spots-bought-1, 0)
+	most := s.Room[franchise] - spent - domain.Money(left)*s.MinimumSalary
 	if most < s.MinimumSalary {
 		return 0
 	}

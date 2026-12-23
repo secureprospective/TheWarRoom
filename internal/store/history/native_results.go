@@ -245,22 +245,21 @@ func (s *Store) NativeScorePreview(ctx context.Context, raw commissioner.RawComm
 // NativeBracket reads a season's playoffs. The first playoff week's kickoffs are added when the app holds
 // them, so the reading can say whether the playoffs have begun.
 func (s *Store) NativeBracket(ctx context.Context, league string, season int) (commissioner.NativeBracket, error) {
-	mark, err := s.recordsMarkFor(ctx, league)
-	if err != nil {
-		return commissioner.NativeBracket{}, err
-	}
-	args := mark + "|" + fmt.Sprintf("%s|%d", league, season)
-	return shareReading(ctx, &s.flights, "NativeBracket", args,
-		func(ctx context.Context) (commissioner.NativeBracket, error) {
-			return s.readNativeBracket(ctx, league, season)
-		})
-}
-
-func (s *Store) readNativeBracket(ctx context.Context, league string, season int) (commissioner.NativeBracket, error) {
 	records, err := s.nativeRecords(ctx, league)
 	if err != nil {
 		return commissioner.NativeBracket{}, err
 	}
+	mark := recordsMark(records)
+	args := mark + "|" + fmt.Sprintf("%s|%d", league, season)
+	return shareReading(ctx, &s.flights, "NativeBracket", args,
+		func(ctx context.Context) (commissioner.NativeBracket, error) {
+			return s.readNativeBracket(ctx, league, season, records)
+		})
+}
+
+func (s *Store) readNativeBracket(ctx context.Context, league string, season int,
+	records []commissioner.Record) (commissioner.NativeBracket, error) {
+	var err error
 	facts := commissioner.LineupFacts{}
 	if week, ok := commissioner.PlayoffStartWeek(records, season, s.now()); ok && s.lineupEnv != nil {
 		if facts, err = s.weekFacts(ctx, season, week); err != nil {
@@ -309,23 +308,21 @@ func (s *Store) prepareRollover(ctx context.Context, raw commissioner.RawCommand
 
 // NativeOdds reads win chance, power and playoff odds from the league's own results and the values given.
 func (s *Store) NativeOdds(ctx context.Context, league string, season int, values commissioner.OddsValues) (commissioner.NativeOdds, error) {
-	mark, err := s.recordsMarkFor(ctx, league)
-	if err != nil {
-		return commissioner.NativeOdds{}, err
-	}
-	src := s.nativeSources(league, season)
-	args := src.liveKey() + "|" + mark + "|" + oddsArgs(league, season, values)
-	return shareReading(ctx, &s.flights, "NativeOdds", args,
-		func(ctx context.Context) (commissioner.NativeOdds, error) {
-			return s.readNativeOdds(ctx, league, season, values, src)
-		})
-}
-
-func (s *Store) readNativeOdds(ctx context.Context, league string, season int, values commissioner.OddsValues, src *nativeSources) (commissioner.NativeOdds, error) {
 	records, err := s.nativeRecords(ctx, league)
 	if err != nil {
 		return commissioner.NativeOdds{}, err
 	}
+	mark := recordsMark(records)
+	src := s.nativeSources(league, season)
+	args := src.liveKey() + "|" + mark + "|" + oddsArgs(league, season, values)
+	return shareReading(ctx, &s.flights, "NativeOdds", args,
+		func(ctx context.Context) (commissioner.NativeOdds, error) {
+			return s.readNativeOdds(ctx, league, season, values, src, records)
+		})
+}
+
+func (s *Store) readNativeOdds(ctx context.Context, league string, season int, values commissioner.OddsValues,
+	src *nativeSources, records []commissioner.Record) (commissioner.NativeOdds, error) {
 	out, err := commissioner.NativeOddsReadingCached(ctx, league, records, src, season, src.now, values, &s.oddsCache)
 	if err != nil {
 		return commissioner.NativeOdds{}, fmt.Errorf("read native odds: %w", err)

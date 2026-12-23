@@ -109,7 +109,7 @@ func TestImported14432ValueParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner, err := modelrun.New(rosterState{in}, src.Facts, f, "parity")
+	runner, err := modelrun.New(newIndexedRosterState(in), src.Facts, f, "parity")
 	if err != nil {
 		t.Fatal(err)
 	}

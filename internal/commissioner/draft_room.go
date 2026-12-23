@@ -101,7 +101,7 @@ func (d *NativeDraft) addRoom(basis draftBasis, records []Record, facts nativech
 			d.Players[p.ID] = p
 		}
 	}
-	d.Checkpoints = draftCheckpoints(records, basis.key, facts)
+	d.Checkpoints = draftCheckpoints(records, basis.key, facts, d.Auction != nil)
 	if on := Autodrafters(records, basis.key); len(on) > 0 {
 		d.Autodraft = on
 	}
@@ -186,9 +186,10 @@ func namedLabel(r Record, facts nativecheck.Facts) string {
 }
 
 // draftCheckpoints lists, newest first, the draft's start and each change in force since.
-func draftCheckpoints(records []Record, key DraftKey, facts nativecheck.Facts) []DraftCheckpoint {
+func draftCheckpoints(records []Record, key DraftKey, facts nativecheck.Facts,
+	hasAuction bool) []DraftCheckpoint {
 	active := Replay(records).Active
-	inAuction := auctionPhase(records, key)
+	inAuction := auctionPhase(records, key, hasAuction)
 	out := []DraftCheckpoint{}
 	for _, r := range records {
 		opens := r.Command.Command == DraftStart || r.Command.Command == DraftStartupOpen
@@ -207,14 +208,16 @@ func draftCheckpoints(records []Record, key DraftKey, facts nativecheck.Facts) [
 
 // auctionPhase reports whether a record falls in the startup draft's auction: the draft is an auction, and
 // the record came before the auction finished (a hybrid's snake rounds after it keep their usual points).
-func auctionPhase(records []Record, key DraftKey) func(Record) bool {
+func auctionPhase(records []Record, key DraftKey, hasAuction bool) func(Record) bool {
 	never := func(Record) bool { return false }
 	if !key.Startup || len(records) == 0 {
 		return never
 	}
 	at := records[len(records)-1].Receipt.RecordedAt
-	if _, ok, err := ReadAuction(records, key, at); err != nil || !ok {
-		return never
+	if !hasAuction {
+		if _, ok, err := ReadAuction(records, key, at); err != nil || !ok {
+			return never
+		}
 	}
 	finish, _, done := auctionFinished(records, key, at)
 	return func(r Record) bool { return !done || !r.Receipt.RecordedAt.After(finish) }

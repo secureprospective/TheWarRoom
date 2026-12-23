@@ -1,6 +1,7 @@
 package db
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 )
@@ -95,5 +96,51 @@ func TestSavedCheckpointDetectsCoherentRewriteAndRollback(t *testing.T) {
 				t.Fatal("saved checkpoint failed to detect attack")
 			}
 		})
+	}
+}
+
+func BenchmarkVerifyAudit(b *testing.B) {
+	ctx := b.Context()
+	pools, err := Open(ctx, filepath.Join(b.TempDir(), "bench-audit.db"), 1)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { _ = pools.Close() })
+	tx, err := pools.Write().BeginTx(ctx, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE events (id TEXT PRIMARY KEY, payload TEXT NOT NULL)`); err != nil {
+		b.Fatal(err)
+	}
+	const query = `SELECT id,payload FROM events ORDER BY rowid`
+	if err := InitializeAudit(ctx, tx, "league_event", query); err != nil {
+		b.Fatal(err)
+	}
+	const rows = 5000
+	for i := range rows {
+		id := fmt.Sprintf("event.%05d", i)
+		payload := fmt.Sprintf(`{"seq":%d,"kind":"bench"}`, i)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO events VALUES (?,?)`, id, payload); err != nil {
+			b.Fatal(err)
+		}
+		if err := AppendAudit(ctx, tx, "league_event", id, payload); err != nil {
+			b.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		b.Fatal(err)
+	}
+	b.ResetTimer()
+	for b.Loop() {
+		rtx, err := pools.Read().BeginTx(ctx, nil)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if _, err := VerifyAudit(ctx, rtx, "league_event", query); err != nil {
+			_ = rtx.Rollback()
+			b.Fatal(err)
+		}
+		_ = rtx.Rollback()
 	}
 }

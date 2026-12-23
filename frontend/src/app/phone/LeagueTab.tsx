@@ -37,8 +37,11 @@ export async function readLeague(league: string, mine: string, commissioner: boo
   const pulse = await part(() => readNativePulse(league, mine, port, undefined, true, false));
   const p = pulse.value;
   const through = Math.max(p?.standings?.through ?? 0, (p?.week ?? 1) - 1);
+  const prefetched = p?.recentResults
+    ? Object.fromEntries(p.recentResults.map(r => [r.week, r]))
+    : undefined;
   const [season, activity, jobs, status, chatLink] = await Promise.all([
-    p ? part(() => readPulseSeason(league, p.season, through, port))
+    p ? part(() => readPulseSeason(league, p.season, through, port, prefetched))
       : Promise.resolve({ error: pulse.error }),
     part(() => readPulseActivity(league, port)),
     commissioner ? part(async () => {

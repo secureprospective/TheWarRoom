@@ -118,3 +118,49 @@ func TestReadingBurstAfterAWriteComputesOnce(t *testing.T) {
 		t.Fatal("burst readers were not given the frozen reading or read the old scores")
 	}
 }
+
+// TestResultsMemoLivePublishKeepsOtherWeekHit: publishing a live generation for week 2 must keep
+// week 1's memo entry as a hit while week 2 reads fresh.
+func TestResultsMemoLivePublishKeepsOtherWeekHit(t *testing.T) {
+	t.Parallel()
+	f := scoreCacheLeague(t, true)
+	overlay := &LiveOverlay{}
+	f.s.SetLiveOverlay(overlay)
+	w1 := overlayTestGeneration("week1-final", 10000)
+	if err := overlay.PublishClosed(w1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.NativeResults(t.Context(), bracketLeague, 2026, 1); err != nil {
+		t.Fatal(err)
+	}
+	w2 := overlayTestGeneration("week2-a", 10000)
+	w2.Week = 2
+	line := w2.Lines["0099"]
+	line.Week = 2
+	w2.Lines["0099"] = line
+	if err := overlay.Publish(w2); err != nil {
+		t.Fatal(err)
+	}
+	hitsBefore, _, runsBefore := f.s.results.stats()
+	if _, err := f.s.NativeResults(t.Context(), bracketLeague, 2026, 1); err != nil {
+		t.Fatal(err)
+	}
+	hitsAfter, _, runsAfter := f.s.results.stats()
+	if hitsAfter != hitsBefore+1 || runsAfter != runsBefore {
+		t.Fatalf("live publish to week 2 invalidated week 1 memo: hits %d->%d runs %d->%d",
+			hitsBefore, hitsAfter, runsBefore, runsAfter)
+	}
+	// A second live publish to week 2 still keeps week 1 as a hit.
+	w2.ID = "week2-b"
+	if err := overlay.Publish(w2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.NativeResults(t.Context(), bracketLeague, 2026, 1); err != nil {
+		t.Fatal(err)
+	}
+	hitsFinal, _, runsFinal := f.s.results.stats()
+	if hitsFinal != hitsAfter+1 || runsFinal != runsAfter {
+		t.Fatalf("second live publish to week 2 invalidated week 1 memo: hits %d->%d runs %d->%d",
+			hitsAfter, hitsFinal, runsAfter, runsFinal)
+	}
+}

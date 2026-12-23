@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import { object } from '../data/parseValues';
+import * as hostedReads from '../data/hostedReads';
+import type { ReadTopic } from '../data/session';
 import type { HomeBrief } from '../shell/homeReads';
 import type { LeagueChoice } from '../shell/leaguePicker';
 import { LiveTab } from './LiveTab';
@@ -606,5 +608,125 @@ describe('LiveTab', () => {
     expect(host!.querySelector('[aria-label="My matchup"] [role="alert"]')?.textContent)
       .toContain('results.read refused');
     assertZeroHomeOnly();
+  });
+
+  it('scores-only topic refreshes only results.read; league topic re-calls full readBrief', async () => {
+    const listeners: ((topics: ReadTopic[]) => void)[] = [];
+    vi.spyOn(hostedReads, 'onHostedTopics').mockImplementation(listener => {
+      listeners.push(listener);
+      return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
+    });
+    const emit = (topics: ReadTopic[]) => { for (const fn of [...listeners]) fn(topics); };
+
+    let score = 242000;
+    const readBrief = vi.fn(async () => brief([{ ...myGameRow, homeProvisional: score / 10000 }]));
+    const port = vi.fn<HostedPort>(async request => {
+      if (request.command === 'results.read') {
+        return reply({
+          league: 'league', season: 2026, week: 11, revision: 2, published: false, words: '',
+          games: [{ ...myGameRow, homeProvisional: score, awayProvisional: 258000 }], missed: [],
+          scores: [
+            { franchise: 'mine', name: 'Iron Curtain', status: 'Provisional', provisional: score, words: '',
+              adjustment: 0, lineup: { status: 'Valid', words: '', flagged: false },
+              starters: [starter('m1', 'Mahomes, Patrick', 'QB', 181000)] },
+            { franchise: 'other', name: 'Gridlock', status: 'Provisional', provisional: 258000, words: '',
+              adjustment: 0, lineup: { status: 'Valid', words: '', flagged: false },
+              starters: [starter('o1', 'Allen, Josh', 'QB', 204000)] },
+          ],
+        });
+      }
+      if (request.command === 'nfl.games.read') {
+        return reply({ league: 'league', board: { stale: false, source: 'ESPN',
+          at: '2026-11-15T18:00:00Z', failure: '', games: [nflGame] } });
+      }
+      if (request.command === 'nfl.game.read') {
+        return reply({ league: 'league', game: nflGame, at: '2026-11-15T18:00:00Z',
+          stale: false, words: '' });
+      }
+      throw new Error(`Unexpected read ${request.command}`);
+    });
+
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    // Omit subscribe so LiveTab uses its default topic-aware hosted subscription.
+    await act(async () => root!.render(
+      <LiveTab league={league} port={port} readBrief={readBrief} reduced={true} />,
+    ));
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(readBrief).toHaveBeenCalledTimes(1);
+    expect(region('My matchup')).toContain('24.2');
+
+    // A scores-only topic must refresh ONLY results.read, NOT re-call readBrief.
+    score = 337000;
+    await act(async () => { emit([{ league: 'league', kind: 'scores', version: '2' }]); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(readBrief).toHaveBeenCalledTimes(1);
+    expect(port.mock.calls.filter(([r]) => r.command === 'results.read')).toHaveLength(1);
+    expect(region('My matchup')).toContain('33.7');
+    expect(region('My matchup')).toContain('44% WIN');
+
+    // A league topic MUST trigger a full readBrief reload.
+    await act(async () => { emit([{ league: 'league', kind: 'league', version: '3' }]); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(readBrief).toHaveBeenCalledTimes(2);
+  });
+
+  it('scores topic during an in-flight readBrief is read again after the brief lands', async () => {
+    const listeners: ((topics: ReadTopic[]) => void)[] = [];
+    vi.spyOn(hostedReads, 'onHostedTopics').mockImplementation(listener => {
+      listeners.push(listener);
+      return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
+    });
+    const emit = (topics: ReadTopic[]) => { for (const fn of [...listeners]) fn(topics); };
+
+    let resolveSecondBrief!: (value: HomeBrief) => void;
+    let call = 0;
+    const readBrief = vi.fn(() => {
+      call++;
+      if (call === 1) return Promise.resolve(brief([{ ...myGameRow, homeProvisional: 20 }]));
+      return new Promise<HomeBrief>(r => { resolveSecondBrief = r; });
+    });
+    const port = vi.fn<HostedPort>(async request => {
+      if (request.command === 'results.read') {
+        return reply({
+          league: 'league', season: 2026, week: 11, revision: 2, published: false, words: '',
+          games: [{ ...myGameRow, homeProvisional: 210000, awayProvisional: 258000 }], missed: [],
+          scores: [
+            { franchise: 'mine', name: 'Iron Curtain', status: 'Provisional', provisional: 210000, words: '',
+              adjustment: 0, lineup: { status: 'Valid', words: '', flagged: false },
+              starters: [starter('m1', 'Mahomes, Patrick', 'QB', 181000)] },
+            { franchise: 'other', name: 'Gridlock', status: 'Provisional', provisional: 258000, words: '',
+              adjustment: 0, lineup: { status: 'Valid', words: '', flagged: false },
+              starters: [starter('o1', 'Allen, Josh', 'QB', 204000)] },
+          ],
+        });
+      }
+      if (request.command === 'nfl.games.read') {
+        return reply({ league: 'league', board: { stale: false, source: 'ESPN',
+          at: '2026-11-15T18:00:00Z', failure: '', games: [nflGame] } });
+      }
+      if (request.command === 'nfl.game.read') {
+        return reply({ league: 'league', game: nflGame, at: '2026-11-15T18:00:00Z',
+          stale: false, words: '' });
+      }
+      throw new Error(`Unexpected read ${request.command}`);
+    });
+
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    await act(async () => root!.render(
+      <LiveTab league={league} port={port} readBrief={readBrief} reduced={true} />,
+    ));
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    await act(async () => { emit([{ league: 'league', kind: 'league', version: '2' }]); });
+    await act(async () => { emit([{ league: 'league', kind: 'scores', version: '3' }]); });
+    const resultReads = () => port.mock.calls.filter(([r]) => r.command === 'results.read');
+    expect(resultReads()).toHaveLength(0);
+    // The brief read its scores before the tick, so its older 20.0 must not be what stays on screen.
+    await act(async () => { resolveSecondBrief(brief([{ ...myGameRow, homeProvisional: 20 }])); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(readBrief).toHaveBeenCalledTimes(2);
+    expect(resultReads()).toHaveLength(1);
+    expect(region('My matchup')).toContain('21.0');
   });
 });

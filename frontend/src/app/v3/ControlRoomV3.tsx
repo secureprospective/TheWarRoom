@@ -1,12 +1,11 @@
 // Desktop v3 Control Room, after TheWarRoom-mock-v3-FINAL.html (screens.js control.*). The v3 shell draws
 // the tab strip and rail leaves; this file draws the body for the chosen tab. Reads and actions are the
-// hosted room's own (useHostedControlRoom), shared with the old room. A tab without a v3 body yet shows
-// the old room's body for that tab, so every tool keeps working while the v3 bodies land one by one.
+// hosted room's own (useHostedControlRoom), shared with the old room.
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { hostedSnapshot, onHostedChange, onHostedTopics } from '../data/hostedReads';
 import type { HostedPort } from '../commissioner/hostedRoom';
-import { HostedControlRoomBody, useHostedControlRoom, type HostedControlRoomState }
-  from '../commissioner/HostedControlRoom';
+import { useHostedControlRoom, type HostedControlRoomState }
+  from '../commissioner/useHostedControlRoom';
 import { createHostedPeopleQuery } from '../commissioner/HostedControlRoomPeople';
 import type { People } from '../commissioner/people';
 import type { HostedControlTab } from '../commissioner/hostedControlRoomData';
@@ -27,8 +26,8 @@ export type ControlBodyProps = { c: HostedControlRoomState; league: string; port
   badge: ReactNode; people?: People; peoplePending?: boolean; peopleError?: string;
   peopleErrorCode?: string; refreshPeople?: () => void };
 
-/** v3 bodies by tab; a tab missing here falls back to the old room's body. */
-const BODIES: Partial<Record<HostedControlTab, (p: ControlBodyProps) => ReactNode>> = {
+/** v3 bodies by tab; Record enforces full coverage of HostedControlTab. */
+const BODIES: Record<HostedControlTab, (p: ControlBodyProps) => ReactNode> = {
   jobs: p => <CtrlJobsV3 {...p} />,
   situations: p => <CtrlSituationsV3 {...p} />,
   rules: p => <CtrlRulesV3 {...p} />,
@@ -61,7 +60,7 @@ export default function ControlRoomV3({ league, port, tab, setTab, badge }: { le
       identity = next;
     });
     const unsubscribeTopics = onHostedTopics(topics => {
-      if (topics.some(topic => topic.league === league)) refreshPeople();
+      if (topics.some(topic => topic.league === league && topic.kind === 'league')) refreshPeople();
     });
     return () => { unsubscribeIdentity(); unsubscribeTopics(); peopleQuery.dispose(); };
   }, [league, peopleQuery, refreshPeople]);
@@ -76,10 +75,6 @@ export default function ControlRoomV3({ league, port, tab, setTab, badge }: { le
     if (c.tab !== tab) setTab(c.tab);
   }, [c.tab]); // eslint-disable-line react-hooks/exhaustive-deps
   const Body = BODIES[tab];
-  return Body ? <>{Body({ c, league, port, badge, people, peoplePending: peopleReading.pending,
-    peopleError: peopleReading.error, peopleErrorCode: peopleReading.errorCode, refreshPeople })}</>
-    : <div className="wbody"><section className="crx hosted-control-room legacy-cr"
-      style={{ height: '100%', overflow: 'auto' }}>
-      <div className="cr-main on hosted-control-content">
-        <HostedControlRoomBody c={{ ...c, tab }} league={league} port={port} /></div></section></div>;
+  return <>{Body({ c, league, port, badge, people, peoplePending: peopleReading.pending,
+    peopleError: peopleReading.error, peopleErrorCode: peopleReading.errorCode, refreshPeople })}</>;
 }

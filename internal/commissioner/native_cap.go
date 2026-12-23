@@ -77,7 +77,7 @@ func NativeCapCheckReading(scope RawNativeCapScope, records []Record, now time.T
 	if err != nil {
 		return NativeCapCheck{}, err
 	}
-	out := NativeCapCheck{League: league, Name: Replay(records).Name, Revision: int64(len(records)),
+	out := NativeCapCheck{League: league, Name: base.Directory.Name, Revision: int64(len(records)),
 		RulesSeason: base.Rules.Season, Seeded: base.Assets.Seeded, Source: base.source(),
 		Counting: "Committed salary counts active salaries, IR and taxi at the league's shares, " +
 			"plus signed salary adjustments and dead money. Each counted salary and charge is rounded " +
@@ -92,36 +92,59 @@ func NativeCapCheckReading(scope RawNativeCapScope, records []Record, now time.T
 		return NativeCapCheck{}, err
 	}
 	out.Corrections = changes.Items
-	players := map[string][]nativecheck.CapPlayer{}
-	charges := map[string][]domain.Money{}
-	details := map[string][]NativeCharge{}
-	for _, p := range base.Assets.Snapshot.Players {
-		players[p.Franchise] = append(players[p.Franchise], nativecheck.CapPlayer{Salary: p.Salary, Status: p.Status})
-	}
-	for _, c := range base.Assets.Snapshot.Adjustments {
-		if c.Season != 0 && c.Season != out.RulesSeason {
-			continue
-		}
-		charges[c.Franchise] = append(charges[c.Franchise], c.Amount)
-		details[c.Franchise] = append(details[c.Franchise], c)
-	}
+	cuts := capRunwayCuts(base.Records)
+	grouped := groupCapInputs(base.Assets.Snapshot, out.RulesSeason)
 	for _, seat := range base.Directory.Franchises {
-		state, err := recordedCapState(base, seat.Franchise, players[seat.Franchise], charges[seat.Franchise], zone)
+		state, err := recordedCapState(base, seat.Franchise, grouped.players[seat.Franchise],
+			grouped.charges[seat.Franchise], zone)
 		if err != nil {
 			return NativeCapCheck{}, fmt.Errorf("judge salary cap for %s: %w", seat.Name, err)
 		}
-		list, err := nativeCapCharges(details[seat.Franchise], state.QuantumCents)
+		list, err := nativeCapCharges(grouped.details[seat.Franchise], state.QuantumCents)
 		if err != nil {
 			return NativeCapCheck{}, err
 		}
-		runway, err := NativeCapRunway(base, seat.Franchise)
+		runway, err := nativeCapRunwayGrouped(base, seat.Franchise, grouped.rawPlayers[seat.Franchise],
+			grouped.allCharges[seat.Franchise], cuts, NativeCapProjection{})
 		if err != nil {
 			return NativeCapCheck{}, err
 		}
+		contracts := nativeContractYearsGrouped(base.Rules.Season, grouped.rawPlayers[seat.Franchise])
 		out.Franchises = append(out.Franchises, NativeCapFranchise{CapState: state, Franchise: seat.Franchise,
-			Name: seat.Name, Abbreviation: seat.Abbreviation, Charges: list, Runway: runway, Contracts: nativeContractYears(base, seat.Franchise)})
+			Name: seat.Name, Abbreviation: seat.Abbreviation, Charges: list, Runway: runway, Contracts: contracts})
 	}
 	return out, nil
+}
+
+type capInputGroups struct {
+	rawPlayers map[string][]NativePlayer
+	players    map[string][]nativecheck.CapPlayer
+	charges    map[string][]domain.Money
+	details    map[string][]NativeCharge
+	allCharges map[string][]NativeCharge
+}
+
+func groupCapInputs(snapshot *RawNativeSnapshot, season int) capInputGroups {
+	g := capInputGroups{
+		rawPlayers: map[string][]NativePlayer{},
+		players:    map[string][]nativecheck.CapPlayer{},
+		charges:    map[string][]domain.Money{},
+		details:    map[string][]NativeCharge{},
+		allCharges: map[string][]NativeCharge{},
+	}
+	for _, p := range snapshot.Players {
+		g.rawPlayers[p.Franchise] = append(g.rawPlayers[p.Franchise], p)
+		g.players[p.Franchise] = append(g.players[p.Franchise], nativecheck.CapPlayer{Salary: p.Salary, Status: p.Status})
+	}
+	for _, c := range snapshot.Adjustments {
+		g.allCharges[c.Franchise] = append(g.allCharges[c.Franchise], c)
+		if c.Season != 0 && c.Season != season {
+			continue
+		}
+		g.charges[c.Franchise] = append(g.charges[c.Franchise], c.Amount)
+		g.details[c.Franchise] = append(g.details[c.Franchise], c)
+	}
+	return g
 }
 
 func capRuleLines(rules leaguerules.RuleSet, zone *time.Location) []RuleLine {
@@ -149,18 +172,15 @@ func nativeCapCharges(charges []NativeCharge, quantum *domain.Money) ([]NativeCa
 	return out, nil
 }
 
-func nativeContractYears(base NativeBase, franchise string) []NativeContractYears {
-	out := []NativeContractYears{}
-	for _, p := range base.Assets.Snapshot.Players {
-		if p.Franchise != franchise {
-			continue
-		}
+func nativeContractYearsGrouped(season int, players []NativePlayer) []NativeContractYears {
+	out := make([]NativeContractYears, 0, len(players))
+	for _, p := range players {
 		if p.ContractMissing {
 			out = append(out, NativeContractYears{Player: p.ID, Years: []nativecheck.SeasonAmount{}})
 			continue
 		}
 		out = append(out, NativeContractYears{Player: p.ID, Years: nativecheck.ExistingContractSchedule(
-			base.Rules.Season, nativecheck.Contract{Salary: p.Salary, Expiration: p.ExpirationYear,
+			season, nativecheck.Contract{Salary: p.Salary, Expiration: p.ExpirationYear,
 				Schedule: p.ContractSchedule})})
 	}
 	return out

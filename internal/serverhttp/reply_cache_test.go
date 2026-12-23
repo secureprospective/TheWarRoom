@@ -17,7 +17,7 @@ func cachedReads(t *testing.T) []cachedRead {
 	t.Helper()
 	league := `{"protocol":1,"league":"native.hosted"}`
 	out := []cachedRead{{serverhttp.LedgerPath, league}, {serverhttp.PeoplePath, league}}
-	for _, command := range []string{"commish.rules.read", "commish.corrections.read", "native.assets.read", "native.reserve.check", "native.roster.check"} {
+	for _, command := range []string{"commish.rules.read", "commish.corrections.read", "commish.ledger.read", "commish.people.read", "native.assets.read", "native.reserve.check", "native.roster.check"} {
 		raw := workflowRequest(t, command, "read", `{"league":"native.hosted"}`, "")
 		body, err := json.Marshal(serverhttp.RawNativeRequest{Protocol: 1, Workflow: &raw})
 		if err != nil {
@@ -82,5 +82,45 @@ func TestReplyCacheStillAdmits(t *testing.T) {
 		if status, _ := c.f.send(t, read.path, read.body, "not-a-session", ""); status != 401 && status != 503 {
 			t.Fatalf("%s: unknown session status %d after a cached read", read.body, status)
 		}
+	}
+}
+
+// TestReplyCacheWorkflowLedgerAndPeople proves POST /v1/native/workflow caches commish.ledger.read and
+// commish.people.read, isolates different principals, and invalidates on ledger commit.
+func TestReplyCacheWorkflowLedgerAndPeople(t *testing.T) {
+	c := workflowClient(t)
+	owner, partner := c, c
+	owner.bearer, owner.proof = c.f.login(t, "owner", "private-password"), ""
+	partner.bearer, partner.proof = c.f.login(t, "partner", "private-password"), ""
+
+	for _, cmd := range []string{"commish.ledger.read", "commish.people.read"} {
+		c.f.tally.Reset()
+		first := owner.invoke(cmd, "read", []byte(`{"league":"native.hosted"}`), 200)
+		second := owner.invoke(cmd, "read", []byte(`{"league":"native.hosted"}`), 200)
+		if !bytes.Equal(first.Data, second.Data) {
+			t.Fatalf("%s: repeated workflow read differed", cmd)
+		}
+		_, counts := c.f.tally.Snapshot()
+		got := counts[cmd+" read"]
+		if got.Calls != 2 || got.Computed != 1 || got.Cached != 1 {
+			t.Fatalf("%s: expected 2 calls (1 computed, 1 cached), got %+v", cmd, got)
+		}
+	}
+
+	// Private bid commits to the ledger: invalidates cached replies and separates owner from partner.
+	owner.run(owner.command(commissioner.BidPlace, commissioner.RawArgs{
+		Bid: &commissioner.RawBidArgs{Player: "6001", Franchise: "franchise.02", Salary: 500000000, Years: 1},
+	}, "cache.workflow.bid"))
+
+	c.f.tally.Reset()
+	ownerLedger := owner.invoke("commish.ledger.read", "read", []byte(`{"league":"native.hosted"}`), 200)
+	partnerLedger := partner.invoke("commish.ledger.read", "read", []byte(`{"league":"native.hosted"}`), 200)
+	if bytes.Equal(ownerLedger.Data, partnerLedger.Data) {
+		t.Fatal("private bid must isolate owner and partner workflow ledger replies")
+	}
+	_, counts := c.f.tally.Snapshot()
+	got := counts["commish.ledger.read read"]
+	if got.Calls != 2 || got.Computed != 2 || got.Cached != 0 {
+		t.Fatalf("commish.ledger.read after commit/principal switch: got %+v", got)
 	}
 }
