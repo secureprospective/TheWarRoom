@@ -36,7 +36,93 @@ go list ./... | LC_ALL=C sort -u > "$tmp/all_pkgs"
   done
 } | grep "^${mod}" | LC_ALL=C sort -u > "$tmp/reached_pkgs"
 
-comm -23 "$tmp/all_pkgs" "$tmp/reached_pkgs" | awk '{ printf "orphan\t%s\n", $0 }' > "$tmp/now"
+comm -23 "$tmp/all_pkgs" "$tmp/reached_pkgs" > "$tmp/orphan_pkgs"
+awk '{ printf "orphan\t%s\n", $0 }' "$tmp/orphan_pkgs" > "$tmp/now"
+
+# 1b. Declared functions inside orphan packages so unreached code cannot grow unseen inside them.
+if [[ -s $tmp/orphan_pkgs ]]; then
+  cat > "$tmp/orphan_funcs.go" <<'EOF'
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+func baseIdent(expr ast.Expr) string {
+	switch t := expr.(type) {
+	case *ast.Ident:
+		return t.Name
+	case *ast.IndexExpr:
+		return baseIdent(t.X)
+	case *ast.IndexListExpr:
+		return baseIdent(t.X)
+	default:
+		return fmt.Sprintf("%T", expr)
+	}
+}
+
+func funcName(decl *ast.FuncDecl) string {
+	if decl.Recv == nil || len(decl.Recv.List) == 0 {
+		return decl.Name.Name
+	}
+	recv := decl.Recv.List[0].Type
+	if star, ok := recv.(*ast.StarExpr); ok {
+		return fmt.Sprintf("(*%s).%s", baseIdent(star.X), decl.Name.Name)
+	}
+	return fmt.Sprintf("(%s).%s", baseIdent(recv), decl.Name.Name)
+}
+
+func main() {
+	root, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fset := token.NewFileSet()
+	sc := bufio.NewScanner(os.Stdin)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for sc.Scan() {
+		parts := strings.SplitN(sc.Text(), "\t", 2)
+		if len(parts) != 2 || strings.TrimSpace(parts[1]) == "" {
+			continue
+		}
+		dir := parts[0]
+		for _, name := range strings.Fields(parts[1]) {
+			full := filepath.Join(dir, name)
+			rel, err := filepath.Rel(root, full)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			f, err := parser.ParseFile(fset, full, nil, 0)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "parse %s: %v\n", rel, err)
+				os.Exit(1)
+			}
+			rel = filepath.ToSlash(rel)
+			for _, d := range f.Decls {
+				if fn, ok := d.(*ast.FuncDecl); ok {
+					fmt.Printf("func\t%s\t%s\n", rel, funcName(fn))
+				}
+			}
+		}
+	}
+	if err := sc.Err(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+EOF
+  mapfile -t orphan_list < "$tmp/orphan_pkgs"
+  go list -f '{{.Dir}}	{{join .GoFiles " "}}' "${orphan_list[@]}" | GOFLAGS="" go run "$tmp/orphan_funcs.go" >> "$tmp/now"
+fi
 
 # 2. Unreached functions inside reached packages via deadcode.
 if command -v deadcode >/dev/null 2>&1; then
