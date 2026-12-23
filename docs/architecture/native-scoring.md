@@ -289,7 +289,7 @@ a separate engine. Everything below extends `leaguerules.ScoringRules` (data) an
 | Rule ledger | `internal/leaguerules/resolve.go`, `rules.go` | every `ruleField` is a commissioner setting, seeded explicitly per league, changed by `Change` |
 | Scorer | `internal/fantasyscore/score.go` | `Score(rules, position, StatLine)` → points + per-stat `LineItem` breakdown, exact ten-thousandths |
 | Held nflverse adapter | `internal/fantasyscore/source/` | weekly stat lines + PBP distances/return TDs for Legacy |
-| MFL rulebook mirror | `internal/store/rulebook` | raw MFL scoring rows (MFL-era, not the native engine) |
+| MFL rulebook mirror | `internal/store/rulebook` (removed) | raw MFL scoring rows (MFL-era, not the native engine); Go package removed in PR-F, SQLite tables unchanged |
 | MFL-era model | `internal/app/scoring` | ranking-side model, not the rules engine; untouched |
 
 Callers: `internal/commissioner/player_score.go`, `stat_queue.go`, `stat_check.go`.

@@ -1,17 +1,17 @@
 # line-budget-baseline.txt — per-area line budget (area<TAB>lines). Ratchet: only ever goes down.
 # Written by scripts/check-line-budget.sh --write from git ls-files + wc -l. Do not edit by hand.
-docs	56453
+docs	56357
 frontend-generated	5272
 frontend-src	68419
 frontend-tests	44850
-go-prod	159650
+go-prod	152199
 go-prod/cmd/twr	1142
 go-prod/cmd/twr-canary	673
 go-prod/cmd/twr-check	508
 go-prod/cmd/twr-server	10810
 go-prod/frontend	431
 go-prod/internal/accounts	2279
-go-prod/internal/app	13690
+go-prod/internal/app	7497
 go-prod/internal/appvalue	1074
 go-prod/internal/archive	314
 go-prod/internal/commandcatalog	2605
@@ -24,7 +24,7 @@ go-prod/internal/fantasyscore	3580
 go-prod/internal/feedwire	58
 go-prod/internal/governance	1532
 go-prod/internal/headshot	337
-go-prod/internal/ingestion	8640
+go-prod/internal/ingestion	8525
 go-prod/internal/leagueclock	506
 go-prod/internal/leaguefeed	326
 go-prod/internal/leagueload	1275
@@ -40,7 +40,7 @@ go-prod/internal/measures	718
 go-prod/internal/mfl	577
 go-prod/internal/mflkey	138
 go-prod/internal/mflmirror	1652
-go-prod/internal/mflref	2184
+go-prod/internal/mflref	2113
 go-prod/internal/model	2437
 go-prod/internal/modelrun	685
 go-prod/internal/nativecheck	2962
@@ -50,7 +50,7 @@ go-prod/internal/offline	139
 go-prod/internal/offsite	1045
 go-prod/internal/pickvalue	296
 go-prod/internal/playerid	124
-go-prod/internal/playerrecord	398
+go-prod/internal/playerrecord	397
 go-prod/internal/powerrankings	395
 go-prod/internal/projection	113
 go-prod/internal/releasetrust	549
@@ -59,11 +59,11 @@ go-prod/internal/serverhttp	5108
 go-prod/internal/serverstatus	510
 go-prod/internal/serverversion	207
 go-prod/internal/snapshot	738
-go-prod/internal/store	24405
+go-prod/internal/store	23334
 go-prod/internal/tradelens	559
 go-prod/internal/transactions	2046
 go-prod/scripts	56
 go-prod/tools	1772
-go-test	108896
+go-test	105260
 go-testdata	40987
-other	22352
+other	22274
