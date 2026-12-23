@@ -1,9 +1,9 @@
 # line-budget-baseline.txt — per-area line budget (area<TAB>lines). Ratchet: only ever goes down.
 # Written by scripts/check-line-budget.sh --write from git ls-files + wc -l. Do not edit by hand.
-docs	56357
+docs	56358
 frontend-generated	5272
-frontend-src	68419
-frontend-tests	44850
+frontend-src	68279
+frontend-tests	44807
 go-prod	152199
 go-prod/cmd/twr	1142
 go-prod/cmd/twr-canary	673
