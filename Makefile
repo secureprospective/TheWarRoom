@@ -158,8 +158,8 @@ bench-league: bench-league-build
 	scratch=$$(mktemp -d "$$HOME/logs/TheWarRoom/bench-league.XXXXXX"); \
 	echo "Generated benchmark artifacts: $$scratch"; \
 	export BENCH_LEAGUE_SCRATCH="$$scratch"; \
-	go test -v -tags leaguebench -run '^$$' -bench '^BenchmarkLeague' -benchmem -count=5 -timeout $(GO_TEST_TIMEOUT) ./internal/store/history; \
-	go test -v -tags leaguebench -run '^$$' -bench '^BenchmarkLeagueWhatIf$$' -benchmem -count=5 -timeout $(GO_TEST_TIMEOUT) ./internal/app/contracts
+	go test -v -tags leaguebench -run '^$$' -bench '^BenchmarkLeague' -benchmem -count=6 -timeout $(GO_TEST_TIMEOUT) ./internal/store/history; \
+	go test -v -tags leaguebench -run '^$$' -bench '^BenchmarkLeagueWhatIf$$' -benchmem -count=6 -timeout $(GO_TEST_TIMEOUT) ./internal/commissioner/market
 
 .PHONY: test-deploy
 test-deploy:

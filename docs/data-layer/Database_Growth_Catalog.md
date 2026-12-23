@@ -32,11 +32,10 @@ Fixed earlier (in source on main `d3dabe7a`): F1–F8, F10, F11. See `docs/build
 
 ## Kept generated fixture
 
-`make bench-league` (tag `leaguebench`, `-benchmem`, `-count=5`) builds the fixture if missing, then runs
-every bench. `make test`, `make verify` and CI never enable the tag. No database binary is committed.
+`make bench-league` (tag `leaguebench`, `-benchmem`, `-count=6`) builds the fixture if missing, then runs
+every bench (`./internal/store/history` and `./internal/commissioner/market` via `QuoteWhatIfStack`). `make test`, `make verify` and CI never enable the tag. No database binary is committed.
 
-- **thick3:** 32 franchises; a seed-only 2021 startup (1,696 players), then the three busiest real seasons,
-  2022–2024 (1,483 + 1,680 + 1,534 MFL transactions). 7,398 native events; builds in ~35 min.
+- **thick3:** 32 franchises; a seed-only 2021 startup plus three canonical seasons (2022–2024: 2 picks, 2 adds, 2 drops, 1 trade, and 1 proposal per season in the repaired `bigleague_fixture_test.go`, building in ~51 s). Historical 2026-10-23 baselines below came from the original 7,398-event fixture (~35 min build).
 - **Cache:** `~/logs/TheWarRoom/bigleague-fixtures/thick3-<key>.db`; the key is SHA256 over every
   `history/bigleague*_test.go`, so editing any of them rebuilds. An exclusive lock stops concurrent builds.
 - **Growth benches** (`BenchmarkLeagueWrite`, `BenchmarkLeaguePeopleGrowth`) seed 1k–50k records in one
