@@ -23,6 +23,28 @@ So record what went wrong and what to change, not only what was done.
 
 ## Entries
 
+### 2026-12-01 06:35–07:05 · lab · hot patches v162–v164, official statistics switched on (T695)
+
+- **From → to:** v161 0ef37364e → v162 d3f8e32f8 → v163 0a990473e → v164 18b8df902
+- **Why:** T695 step 1 (compare Sleeper forecasts with actual points) could not run. v162: the
+  `sleeper-accuracy` console command from #506 had never been routed ("explicit -fixture mode is required").
+  v163: it can ask the running server (`-status-socket`), which holds the week's live stats. v164: it says why
+  a player has no actual points. That showed every week was "provisional": the Lab had never had official
+  statistics switched on
+- **Config change:** `touch /etc/twr/official-stats` in CT 260, then `rc-service twr-server restart` (07:04 CT).
+  The server now pins each league to nflverse's official weeks as they finish
+- **Approved by:** Christopher, 12-01 ("keep going"); the Lab is Tom's to change
+- **Took:** about 5 minutes per patch; the first official pass was refused by the write pause after the
+  restart and succeeded on retry 20 s later
+- **Checks after:** `native.mfl-14432-2026: pinned … with official weeks [1 … 12]`. `twr-server sleeper-accuracy
+  -status-socket /var/lib/twr/status.sock -league native.mfl-14432-2026 -season 2026 -week 12`: 1,017 players,
+  mean miss 4.59 points, bias -1.05 (Sleeper forecasts low)
+- **What broke:** nothing
+- **Rollback needed:** no
+- **Next time:** check that the Season server has `/etc/twr/official-stats` too (its scores would otherwise stay
+  provisional, and the Monday report card would compare against provisional numbers). Needs Christopher's
+  Saturday OK
+
 ### 2026-11-30 21:15 – 2026-12-01 06:00 · lab · hot patches v159–v161 (team name on join, desktop soak fixes)
 
 - **From → to:** v158 6787159e3 → v159 2ad21efa0 → v160 6db5329e8 → v161 0ef37364e (on Claude-OS: Server tab footer says "The server ledger could not be read." under the refusal)
