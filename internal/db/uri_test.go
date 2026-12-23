@@ -21,7 +21,7 @@ func TestOpenKeepsPathsWithURICharactersApart(t *testing.T) {
 				if _, err := p.Write().ExecContext(t.Context(), "CREATE TABLE marker (value TEXT)"); err != nil {
 					t.Fatalf("%s shares a database with another file: %v", file, err)
 				}
-				if v, err := fileUserVersion(t.Context(), filepath.Join(dir, file)); err != nil || v != 0 {
+				if v, err := probeVersion(t.Context(), filepath.Join(dir, file), "?mode=ro"); err != nil || v != 0 {
 					t.Fatalf("probe %s: %d %v", file, v, err)
 				}
 				if err := p.Close(); err != nil {

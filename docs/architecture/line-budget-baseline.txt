@@ -4,7 +4,7 @@ docs	56339
 frontend-generated	5272
 frontend-src	68279
 frontend-tests	44807
-go-prod	144129
+go-prod	143214
 go-prod/cmd/twr	1142
 go-prod/cmd/twr-canary	673
 go-prod/cmd/twr-check	508
@@ -16,7 +16,7 @@ go-prod/internal/appvalue	1074
 go-prod/internal/archive	314
 go-prod/internal/commandcatalog	2584
 go-prod/internal/commissioner	33182
-go-prod/internal/db	3715
+go-prod/internal/db	2800
 go-prod/internal/deepclone	103
 go-prod/internal/domain	318
 go-prod/internal/engine	4486
@@ -64,6 +64,6 @@ go-prod/internal/tradelens	559
 go-prod/internal/transactions	2046
 go-prod/scripts	56
 go-prod/tools	1772
-go-test	101982
+go-test	101329
 go-testdata	40987
 other	22188
