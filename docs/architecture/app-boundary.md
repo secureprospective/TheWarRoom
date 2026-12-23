@@ -253,7 +253,7 @@ Known follow-up: `host_control.go` SetLeagueWindow/setTradeWindow/setCalendarWin
 and host refresh/read callbacks for every feature. Audit those before claiming Part 2 complete.
 Keep raw state/lock ownership stable while extracting ports; never let feature packages import
 core or siblings to evade the existing depguard. Shared view contracts already live in
-`internal/app/season` and wording in `internal/app/report`.
+`internal/app/season` and wording in `internal/app/report` (removed in Stage 2).
 
 ## Part 1 evidence / remaining work
 

@@ -32,7 +32,7 @@ go list ./... | LC_ALL=C sort -u > "$tmp/all_pkgs"
 {
   go list -deps "${mains[@]}"
   for tag in leaguebench practice labpprof valueboard; do
-    go list -tags "$tag" -deps "${mains[@]}" 2>/dev/null || true
+    go list -tags "$tag" -deps "${mains[@]}"
   done
 } | grep "^${mod}" | LC_ALL=C sort -u > "$tmp/reached_pkgs"
 

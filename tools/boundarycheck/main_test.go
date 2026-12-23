@@ -161,7 +161,7 @@ func TestMFLBoundaryLeavesSharedPackagesAvailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, target := range []string{
-		"internal/domain", "internal/app/report",
+		"internal/domain",
 		"internal/app/season", "internal/engine/bid",
 		"internal/store/state", "internal/snapshot",
 	} {

@@ -163,7 +163,7 @@ fresh output and typecheck rather than hand-fixing its output.
    A new root test file counts against the root ratchet until the move deletes emptied files.
    Compare with the shared `checkGolden(t, feature, name, v)` (`draft_wire_test.go`), not a new
    copy; sample large fixtures (a dozen players per feed) so each golden stays reviewable.
-2. **Shared types.** Reports are built as `internal/app/report` values (`report.Board`,
+2. **Shared types (historical; `internal/app/report` removed in Stage 2).** Reports were built as `internal/app/report` values (`report.Board`,
    `report.Report`, `report.Row`, `report.Choice`, `report.Cells`, `report.ScoreText`). Add what
    the feature needs there; never change a field name or JSON tag. A root helper the service
    needs (the report shell over a held feed, a shared wording) moves there too and the root copy

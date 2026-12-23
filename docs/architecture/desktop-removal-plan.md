@@ -85,7 +85,7 @@ Verdict: **STAY** = kept (test dependency of kept packages, repo guard, or gener
 | `internal/ingestion/sitenews` | 115 | 51 | GONE (PR-F, D1=A) |
 | `frontend/scripts/nativegen` | 572 | 218 | STAY (retargeted off desktop in PR-A) |
 | `internal/app/now/nowtest` | 52 | 0 | REMOVED (Stage 2, with dead `app/now` reading tests) |
-| `internal/app/season/seasontest` | 98 | 0 | STAY (test dep of `internal/app/now`/`season`) |
+| `internal/app/season/seasontest` | 98 | 0 | REMOVED (Stage 2, with dead `app/season` tests) |
 | `internal/ingestion/pendingtrades` | 195 | 70 | REMOVED (Stage 2, S1-1 Option 1) |
 | `internal/ingestion/playerscores` | 148 | 173 | STAY (test dep of `internal/measures/measures_test.go`) |
 | `internal/ingestion/playoffs` | 197 | 34 | REMOVED (Stage 2, S1-1 Option 1) |
@@ -95,7 +95,7 @@ Verdict: **STAY** = kept (test dependency of kept packages, repo guard, or gener
 | **Less 8 STAY packages** | **-1,687** | **-562** | **-2,249 lines** |
 | **Removable (35 GO packages)** | **26,880** | **16,895** | **43,775 lines** |
 
-Kept packages NOT in the table above (already linked by server, CLI, or stayed tools): `internal/app/{now,report,season,sources}`, `internal/snapshot`, `scripts/release` (56/41), `tools/boundarycheck` (521/293 — keep MFL fence, drop composition/core half in PR-D), `tools/fit`, `tools/hostedfixture`, `tools/stresscheck`, `tools/twr-practice`, `cmd/twr-check`.
+Kept packages NOT in the table above (already linked by server, CLI, or stayed tools): `internal/app/{now,season}` (`report`, `sources` removed in Stage 2), `internal/snapshot`, `scripts/release` (56/41), `tools/boundarycheck` (521/293 — keep MFL fence, drop composition/core half in PR-D), `tools/fit`, `tools/hostedfixture`, `tools/stresscheck`, `tools/twr-practice`, `cmd/twr-check`.
 
 Second-wave desktop code inside kept packages (PR-G and PR-H):
 - `internal/serverclient/desktop*.go`: 1,265 prod (5 files), 940 test (5 files)
