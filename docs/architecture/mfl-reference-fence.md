@@ -1,7 +1,8 @@
 # Frozen MFL reference boundary
 
-MFL import remains supported. What-if sessions, local bid/trade/roster/lineup plans
-and their watchers remain visible and unchanged. No command submits a move to MFL.
+MFL import and hosted "My MFL moves" remain supported. The old one-owner desktop
+`internal/app/mflref/*`, `internal/mflref/whatif`, `internal/store/mflref/tradeplans`,
+and `internal/store/rulebook` packages were removed (D1=A). No command submits a move to MFL.
 
 ## Owners and allowlists
 
@@ -14,10 +15,11 @@ and their watchers remain visible and unchanged. No command submits a move to MF
   whole. Existing metadata such as `unset` and `both` is compatibility inventory,
   not permission to publish a remote command. Sending invitations is not exercised
   or authorized by this fence.
-- Reference envelope/check/predicate and lineup policy belongs under
-  `internal/mflref`; local SQL belongs under `internal/store/mflref`; bid-plan and
-  held-seed adapters belong under `internal/app/mflref`. Go package names stay
-  stable for generated model compatibility.
+- Reference envelope/check/predicate and lineup policy stays under
+  `internal/mflref/{envelope,lineup}`; hosted move SQL stays under
+  `internal/store/mflref/moves`; read-only mirror helpers stay under `internal/mflmirror/**`.
+  The former `internal/app/mflref/*`, `internal/mflref/whatif`,
+  `internal/store/mflref/tradeplans`, and `internal/store/rulebook` packages were removed.
 
 `make boundary` rejects new reference packages, unreviewed commands, new direct
 imports and native production paths reaching reference packages transitively.
@@ -28,13 +30,10 @@ import through composition or legacy debt. The import graph excludes test files.
 ## Persistence and compatibility
 
 Only code ownership changed. Table names, JSON keys, IDs, migration versions and
-ordering are unchanged. State still owns the shared whatif database migration,
-including trade-plan DDL. Composition injects its initializer into the independent
-trade-plan repository before every Save/List; no store imports another store.
-Literal old session/plan JSON survives close/reopen. Old stored lineup/trade intent
-names are normalized on reading without rewriting append-only rows; new plans must
-use qualified names. These stored-data aliases have no expiry and are not command
-aliases. No public command alias was added or removed.
+ordering are unchanged. State still owns the shared whatif database migration DDL.
+No store imports another store. Literal old session/plan JSON survives close/reopen;
+old stored lineup/trade intent names remain normalized on reading without rewriting
+append-only rows. No public command alias was added or removed.
 
 ## Making an MFL fix
 
@@ -48,11 +47,9 @@ aliases. No public command alias was added or removed.
 
 ## Honest remaining scope
 
-Direct exceptions are 47 → 44: seed translation and lineup ownership remove three;
-reference fixture classification removes eight; explicit mixed-facade ports exposed
-by the new envelope/store/bid fences add eight. Source transport/normalization,
-rulebook mirror storage, standings services and mixed source-reading application
-adapters remain named debt. Shared NFL sources stay shared. Shared bid arithmetic
-stays in the engine because transaction pricing uses its minimum-salary function;
-native policy remains in nativecheck, not reference plan checks. Shared state ledger,
-raw session records and migrations were not duplicated or moved into competing stores.
+`docs/architecture/boundary-mfl.tsv` currently lists **23** `fence` packages, **16** direct
+`debt` pairs, **10** `native` roots, and **3** `seam` entries (after PR-F removed the 12 dead
+desktop MFL reference packages; `internal/ingestion/researchfeeds` remains because
+`cmd/twr-server/nfl_reference.go` uses it). Shared NFL sources stay shared. Shared bid
+arithmetic stays in `internal/engine/bid` because transaction pricing uses its minimum-salary
+function; native policy remains in `nativecheck`, not reference plan checks.

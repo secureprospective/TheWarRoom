@@ -1086,7 +1086,7 @@
 "kind": "IN",
 "feeds": "value.read,projections.read,contract.quote,player.usage.read,player.agearc.read,player.note.read",
 "D": "D24,D26,D13,D45",
-"owner": "shell/HQInspector.tsx, shell/WarRoomInspector.tsx, shell/PlayerInspector.tsx",
+"owner": "shell/HQInspector.tsx, shell/WarRoomInspector.tsx, research/PlayerInspector.tsx",
 "state": "THIN",
 "plan": "Reuse HQInspector/WarRoomInspector; one inspector read module (warroomInspectorReads).",
 "parent": ""
