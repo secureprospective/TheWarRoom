@@ -19,10 +19,8 @@ github.com/secureprospective/TheWarRoom/internal/app/offers/personal	1.013
 github.com/secureprospective/TheWarRoom/internal/app/offers/pool	1.025
 github.com/secureprospective/TheWarRoom/internal/app/platform	1.039
 github.com/secureprospective/TheWarRoom/internal/app/race	14.947
-github.com/secureprospective/TheWarRoom/internal/app/report	1.019
 github.com/secureprospective/TheWarRoom/internal/app/research	7.876
 github.com/secureprospective/TheWarRoom/internal/app/scoring	1.034
-github.com/secureprospective/TheWarRoom/internal/app/sources	20.954
 github.com/secureprospective/TheWarRoom/internal/archive	1.079
 github.com/secureprospective/TheWarRoom/internal/commandcatalog	1.039
 github.com/secureprospective/TheWarRoom/internal/commissioner	252.301
@@ -49,7 +47,6 @@ github.com/secureprospective/TheWarRoom/internal/ingestion/feeds	1.034
 github.com/secureprospective/TheWarRoom/internal/ingestion/freeagents	1.023
 github.com/secureprospective/TheWarRoom/internal/ingestion/injuries	1.032
 github.com/secureprospective/TheWarRoom/internal/ingestion/league	1.052
-github.com/secureprospective/TheWarRoom/internal/ingestion/leaguearchive	1.484
 github.com/secureprospective/TheWarRoom/internal/ingestion/leagueschedule	1.011
 github.com/secureprospective/TheWarRoom/internal/ingestion/leaguestandings	1.029
 github.com/secureprospective/TheWarRoom/internal/ingestion/livegame	1.883

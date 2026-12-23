@@ -190,7 +190,7 @@ assets remain visible as unavailable rather than disappearing.
 | `power_rankings_app.go` | `powerRankings`, behind the race readings; no binding |
 | `transactions_app.go` | `TransactionRequest` and `buildRequest`, shared by the what-if ledger and release rebase; no binding |
 | `internal/app/control/api.go`, `control_host.go` | `control.API` binds `MFLKeyStatus`, `SetMFLKey`, `DeleteMFLKey` (keyring presence and verified replacement), `GetParams`, `SetParam`, `ResetParam` (the Engine Admin console; reset returns a parameter to its shipped default), `TargetLeagueSettings` (M-091, M-097), `TargetAccounting` and `TargetOpenMFLAccounting` (M-098, M-197; the app only opens MFL's page), `TargetBylaws` (M-185, the league rulebook by section), `TargetSiteNews` (M-141, refreshed when an hour old), `TargetAlerts`, `TargetSeason`, `TargetShellStatus` and `TargetSetWindow(kind, at)` (sets one league window). Its unbound `Held` keeps the private rule names and site news. `control_host.go` is the unbound Host adapter, `control_alerts.go` gathers the alert tray's held inputs and `internal/app/core/host_control.go` copies the season feeds and writes league dates; `frontend/src/app/control/api.ts` alone touches Control transport. |
-| `internal/app/sources/api.go`, `internal/app/core/host_sources.go`, `sources_runtime.go` | `sources.API` binds `LoadCrosswalk`, `GetCrosswalkReport`, `TargetCrosswalk`, `TargetDataSources`, `TargetDataRefresh(scope)` and `SetLeagueArchiveDir(dir)`. Its unbound `Held` deep-clones private crosswalk/signals reports on publication and reads. Core retains shared lookup/season state and whole-operation serializers; main wires shared settings, directory acquisition, league refresh and database-check readings through lower-level callbacks. Startup workers and shared settings remain unbound at root. `frontend/src/app/datasources/api.ts` alone touches Sources transport and owns its shared-provider event subscription. |
+| `internal/app/sources/api.go` (removed in Stage 2), `internal/app/core/host_sources.go`, `sources_runtime.go` | `sources.API` binds `LoadCrosswalk`, `GetCrosswalkReport`, `TargetCrosswalk`, `TargetDataSources`, `TargetDataRefresh(scope)` and `SetLeagueArchiveDir(dir)`. Its unbound `Held` deep-clones private crosswalk/signals reports on publication and reads. Core retains shared lookup/season state and whole-operation serializers; main wires shared settings, directory acquisition, league refresh and database-check readings through lower-level callbacks. Startup workers and shared settings remain unbound at root. `frontend/src/app/datasources/api.ts` alone touches Sources transport and owns its shared-provider event subscription. |
 | `asset_board.go` | `TargetAssetBoard` (C-01 from held weekly scores and the native player record; never fetches) |
 | `draft_reports_app.go` | `TargetDraftReports` (held exports and model scores only), `TargetDraftReportsRefresh(force)`, `TargetOpenMFLDraftRoom`, `TargetNFLDraft` (held detailed players only) |
 | `internal/app/comms/api.go` | `TargetComms`, `TargetCommsRefresh(force)`, `TargetOpenComms` on the feature API |
@@ -470,7 +470,7 @@ League Pulse › Now: `now_app.go` owns each opened week's NFL schedule, the sea
 
 #### Data and sources
 
-- `internal/ingestion/leaguearchive`: offline, prevalidated MFL file-tree import through the archive Sink.
+- `internal/ingestion/leaguearchive`: (removed in Stage 2) offline, prevalidated MFL file-tree import.
 - `internal/manifest`: pinned-input identity, body resolution and last-good snapshot standing; no I/O except the injected body reader.
 - `league_archive_app.go`, `data_sources_app.go`, `data_sources_reading.go`: settings, scoped refresh, manifest publishing and Go-written Control Room reports.
 - `internal/store/history/inputs.go`: archive locators, input manifests and append-only compile attempts (metadata, not fact tables); `snapshot_checks` keeps each attempt's check results beside it.
@@ -896,7 +896,7 @@ in the ledger and on each note; the reusable `app/governed/GovernedGlyph` shows 
 The commissioner package imports nothing that can reach a network or a mail system, and a test enforces it.
 Ledger filters gain the kind "notices". Control Room › Data and sources gains "Read data again":
 `TargetCacheScopes` lists the held copies and `TargetCacheClear` runs the refresh each screen already has, asked
-to ignore the copy held (`internal/app/sources/settings.go`, wired in `internal/composition/sources_runtime.go`); the refresh scopes there are the existing S-09 Acts. The lazy
+to ignore the copy held (`internal/app/sources/settings.go` removed in Stage 2, wired in `internal/composition/sources_runtime.go`); the refresh scopes there are the existing S-09 Acts. The lazy
 `LeagueOps` screen shows notices, What's New, the mail log and the digest in League ops; `NoteForm` posts in the
 shared side tray with Go's preview.
 

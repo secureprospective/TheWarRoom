@@ -26,6 +26,9 @@ import (
 // SourceURL is the DynastyProcess crosswalk. Fetch takes the URL so tests can use a fixture.
 const SourceURL = "https://raw.githubusercontent.com/dynastyprocess/data/master/files/db_playerids.csv"
 
+// DynastyProcessSource names the DynastyProcess crosswalk in the player directory.
+const DynastyProcessSource = "dynastyprocess"
+
 // Columns are bound by name; mfl_id and gsis_id are required, the rest optional.
 const (
 	colMFLID = "mfl_id"

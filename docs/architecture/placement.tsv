@@ -2,7 +2,6 @@
 # feature from the SYSTEM_MAP.md feature table. One row per path: <path><TAB><feature>.
 # scripts/check-placement.sh enforces it (make lint, CI). Add the row in the same commit as the file.
 path	feature
-internal/app/report	platform
 internal/app/season	platform
 internal/archive	sources
 internal/commissioner	commissioner
@@ -32,7 +31,6 @@ internal/ingestion/feeds	sources
 internal/ingestion/freeagents	offers
 internal/ingestion/injuries	research
 internal/ingestion/league	control
-internal/ingestion/leaguearchive	sources
 internal/ingestion/leagueschedule	control
 internal/ingestion/leaguestandings	race
 internal/ingestion/livegame	now
@@ -75,7 +73,6 @@ internal/transactions/acquisitions	contracts
 internal/transactions/contracts	contracts
 internal/transactions/deadcap	contracts
 internal/transactions/freeagency	contracts
-internal/app/sources	sources
 internal/app/scoring	scoring
 internal/app/now	now
 internal/commandcatalog	core
