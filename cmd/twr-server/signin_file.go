@@ -23,10 +23,6 @@ func signInPath(leaguePath string) string {
 	return filepath.Join(filepath.Dir(leaguePath), signInFileName)
 }
 
-// pendingSignIns is where a conversion builds the sign-in file; it becomes the sign-in file only after
-// the league file has committed the move.
-func pendingSignIns(leaguePath string) string { return signInMove.pending(leaguePath) }
-
 //nolint:gochecknoglobals // fixed by the code, read only
 var signInMove = fileMove{what: "sign-ins", file: signInFileName, held: "accounts", record: signInMoveTable,
 	build: buildSignInMove, after: checkpointLeague}

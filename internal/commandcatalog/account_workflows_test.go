@@ -52,7 +52,7 @@ func TestHomeLayoutWorkflowsUseAccountScopeWithoutLeagueInput(t *testing.T) {
 	if league, err := read.League(); err != nil || league != "" {
 		t.Fatalf("account preference league = %q err=%v", league, err)
 	}
-	data, err := RunAccountWorkflow(t.Context(), repository, "trusted-account", read)
+	data, err := (WorkflowCatalog{}).RunAccountWorkflow(t.Context(), repository, "trusted-account", read)
 	if err != nil || repository.accountID != "trusted-account" {
 		t.Fatalf("read account=%q err=%v", repository.accountID, err)
 	}
@@ -60,20 +60,20 @@ func TestHomeLayoutWorkflowsUseAccountScopeWithoutLeagueInput(t *testing.T) {
 	if err := json.Unmarshal(data, &state); err != nil || state.Revision != 4 {
 		t.Fatalf("read workflow data = %+v err=%v", state, err)
 	}
-	if _, err := RunWorkflow(t.Context(), nil, read); err == nil {
+	if _, err := (WorkflowCatalog{}).RunWorkflow(t.Context(), nil, read); err == nil {
 		t.Fatal("account preference ran without its authenticated owner scope")
 	}
 
 	set := RawWorkflow{Command: "home.layout.set", Version: "1", Mode: "execute",
 		Arguments: json.RawMessage(`{"layout":{"mode":"default","tiles":[],"over":[],"pins":{}},"expectedRevision":4}`)}
-	if _, err := RunAccountWorkflow(t.Context(), repository, "trusted-account", set); err != nil {
+	if _, err := (WorkflowCatalog{}).RunAccountWorkflow(t.Context(), repository, "trusted-account", set); err != nil {
 		t.Fatal(err)
 	}
 	if repository.accountID != "trusted-account" || repository.input.ExpectedRevision != 4 {
 		t.Fatalf("write scope = %q %+v", repository.accountID, repository.input)
 	}
 	set.Arguments = json.RawMessage(`{"layout":{"mode":"default","tiles":[],"over":[],"pins":{}},"expectedRevision":4,"accountId":"attacker"}`)
-	if _, err := RunAccountWorkflow(t.Context(), repository, "trusted-account", set); err == nil {
+	if _, err := (WorkflowCatalog{}).RunAccountWorkflow(t.Context(), repository, "trusted-account", set); err == nil {
 		t.Fatal("request-selected account identity accepted")
 	}
 }

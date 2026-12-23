@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/secureprospective/TheWarRoom/internal/app/sources"
 	"github.com/secureprospective/TheWarRoom/internal/ingestion/crosswalk"
 	"github.com/secureprospective/TheWarRoom/internal/store/history"
 )
@@ -37,7 +36,7 @@ func linkLiveIdentities(ctx context.Context, client *http.Client, url string, st
 	for i, l := range links {
 		rows[i] = history.PlayerIDLink{IDType: l.IDType, IDValue: l.IDValue, PlayerID: l.MFLID}
 	}
-	if _, err := store.LinkPlayerIDs(ctx, sources.DynastyProcessSource, rows); err != nil {
+	if _, err := store.LinkPlayerIDs(ctx, crosswalk.DynastyProcessSource, rows); err != nil {
 		return 0, fmt.Errorf("live identities: %w", err)
 	}
 	return len(rows), nil

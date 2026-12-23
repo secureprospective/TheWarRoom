@@ -2,24 +2,24 @@
 
 MFL import and hosted "My MFL moves" remain supported. The old one-owner desktop
 `internal/app/mflref/*`, `internal/mflref/whatif`, `internal/store/mflref/tradeplans`,
-and `internal/store/rulebook` packages were removed (D1=A). No command submits a move to MFL.
+`internal/store/rulebook`, `internal/store/playerrecord`, and `internal/ingestion/sitenews`
+packages were removed (D1=A). No command submits a move to MFL.
 
 ## Owners and allowlists
 
 - `boundary-mfl.tsv` lists exact reference packages, the composition seam, native
   closure roots and remaining direct import pairs. Each pair has its own reason.
   This is not a claim that mixed application adapters have native-only closure.
-- `boundary-mfl-commands.tsv` freezes the 11 qualified local operations, their
-  contracts/trades desktop facades, platform compatibility facade, and six migration
-  operations. Generic platform readings are included to freeze that facade as a
-  whole. Existing metadata such as `unset` and `both` is compatibility inventory,
-  not permission to publish a remote command. Sending invitations is not exercised
-  or authorized by this fence.
+- `boundary-mfl-commands.tsv` freezes the 11 qualified local operations and six migration
+  operations (the 15 dead `contracts`/`trades` desktop facades were removed in Stage 2, S1-2).
+  Existing metadata is compatibility inventory, not permission to publish a remote command.
+  Sending invitations is not exercised or authorized by this fence.
 - Reference envelope/check/predicate and lineup policy stays under
   `internal/mflref/{envelope,lineup}`; hosted move SQL stays under
   `internal/store/mflref/moves`; read-only mirror helpers stay under `internal/mflmirror/**`.
   The former `internal/app/mflref/*`, `internal/mflref/whatif`,
-  `internal/store/mflref/tradeplans`, and `internal/store/rulebook` packages were removed.
+  `internal/store/mflref/tradeplans`, `internal/store/rulebook`,
+  `internal/store/playerrecord`, and `internal/ingestion/sitenews` packages were removed.
 
 `make boundary` rejects new reference packages, unreviewed commands, new direct
 imports and native production paths reaching reference packages transitively.
@@ -47,7 +47,7 @@ append-only rows. No public command alias was added or removed.
 
 ## Honest remaining scope
 
-`docs/architecture/boundary-mfl.tsv` currently lists **23** `fence` packages, **16** direct
+`docs/architecture/boundary-mfl.tsv` currently lists **19** `fence` packages, **13** direct
 `debt` pairs, **10** `native` roots, and **3** `seam` entries (after PR-F removed the 12 dead
 desktop MFL reference packages; `internal/ingestion/researchfeeds` remains because
 `cmd/twr-server/nfl_reference.go` uses it). Shared NFL sources stay shared. Shared bid

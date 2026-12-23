@@ -1,14 +1,11 @@
 package researchfeeds
 
 import (
-	"context"
 	"fmt"
-	"net/http"
 	"sort"
 	"time"
 
 	"github.com/secureprospective/TheWarRoom/internal/fantasyscore/source"
-	"github.com/secureprospective/TheWarRoom/internal/ingestion"
 )
 
 type RawDepth = source.RawDepth
@@ -65,11 +62,4 @@ func ParseDepth(body []byte) ([]RawDepth, error) {
 }
 func DepthURL(season int) string {
 	return source.DepthHistoryURL(season)
-}
-func FetchDepth(ctx context.Context, client *http.Client, season int) ([]RawDepth, error) {
-	body, err := ingestion.Get(ctx, client, DepthURL(season), 32<<20)
-	if err != nil {
-		return nil, fmt.Errorf("depth charts: %w", err)
-	}
-	return ParseDepth(body)
 }

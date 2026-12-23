@@ -25,24 +25,6 @@ func checkMFLNames(native, mfl []Command) error {
 func TestMFLCommandNamesAreSeparate(t *testing.T) {
 	native := NativeCommands(Schema{})
 	mfl := append(MFLCommands(MFLShapes{}), MFLPlanCommands()...)
-	for _, door := range []struct{ feature, method, id string }{
-		{"contracts", "TargetDraftLineup", "mfl.lineup.set"},
-		{"trades", "TargetDraftTradeAccept", "mfl.trade.accept"},
-	} {
-		found := false
-		for _, command := range DesktopCommands(door.feature, nil) {
-			if command.Method == door.method {
-				if command.ID != door.id {
-					t.Errorf("%s ID = %q, want %q", door.method, command.ID, door.id)
-				}
-				mfl = append(mfl, command)
-				found = true
-			}
-		}
-		if !found {
-			t.Errorf("missing MFL desktop method %s", door.method)
-		}
-	}
 	if err := checkMFLNames(native, mfl); err != nil {
 		t.Fatal(err)
 	}

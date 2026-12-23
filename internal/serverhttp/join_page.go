@@ -28,6 +28,10 @@ func JoinPageLink(league, code, franchise string) string {
 }
 
 func (h Hosted) joinPage(w http.ResponseWriter, r *http.Request) {
+	serveNoncePage(w, r, joinPageHTML)
+}
+
+func serveNoncePage(w http.ResponseWriter, r *http.Request, pageHTML string) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")
 		http.Error(w, "use GET", http.StatusMethodNotAllowed)
@@ -40,7 +44,7 @@ func (h Hosted) joinPage(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", pageCSP(nonce))
-	body := strings.ReplaceAll(joinPageHTML, pageNoncePlaceholder, nonce)
+	body := strings.ReplaceAll(pageHTML, pageNoncePlaceholder, nonce)
 	if _, err := w.Write([]byte(body)); err != nil {
 		return
 	}

@@ -5,8 +5,6 @@ fence	internal/ingestion/league	-
 fence	internal/ingestion/leagueschedule	-
 fence	internal/ingestion/leaguestandings	-
 fence	internal/ingestion/livescoring	-
-fence	internal/ingestion/pendingtrades	-
-fence	internal/ingestion/playoffs	-
 fence	internal/ingestion/rosters	-
 fence	internal/ingestion/salaryadjustments	-
 fence	internal/ingestion/transactions	-
@@ -16,14 +14,10 @@ fence	internal/leaguemigration/migrationtest	-
 fence	internal/mfl	-
 fence	internal/mflkey	-
 seam	internal/composition	-
-# Mixed now board still reads MFL weekly results.
-debt	internal/app/now	internal/ingestion/weeklyresults
 # Mixed reference standings/schedule/rule reading has not been split.
 debt	internal/app/scoring	internal/ingestion/leagueschedule
 # Mixed reference standings/schedule/rule reading has not been split.
 debt	internal/app/scoring	internal/ingestion/leaguestandings
-# Mixed reference standings/schedule/rule reading has not been split.
-debt	internal/app/season	internal/ingestion/league
 # Mixed reference standings/schedule/rule reading has not been split.
 debt	internal/app/season	internal/ingestion/leaguestandings
 # Shared transport/export helpers still construct MFL read requests.
@@ -38,8 +32,6 @@ debt	internal/ingestion/nflschedule	internal/mfl
 debt	internal/ingestion/players	internal/mfl
 # Shared source reader still uses MFL read transport; not an MFL policy relocation.
 debt	internal/ingestion/playerscores	internal/mfl
-# Shared source reader still uses MFL read transport; not an MFL policy relocation.
-debt	internal/ingestion/researchfeeds	internal/mfl
 # MFL schedule/standings service remains a shared reference dependency.
 debt	internal/m2service	internal/ingestion/league
 # MFL schedule/standings service remains a shared reference dependency.
@@ -65,7 +57,5 @@ fence	internal/mflref/lineup	-
 fence	internal/mflref/bid	-
 fence	internal/store/mflref/moves	-
 # Offline MFL mirror/report fixture builders; never native production dependencies.
-fence	internal/app/season/seasontest	-
-fence	internal/app/now/nowtest	-
 seam	internal/leagueload	-
 seam	internal/mflmirror/mflread	-

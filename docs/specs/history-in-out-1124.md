@@ -1,4 +1,4 @@
-> **DRAFT for Christopher's approval** (11-24 overnight). Written by Luna (gpt-6-luna), citations spot-checked by Tom. GATE part 4. The League Lab's tools/league-history lives on its own branch, not on this repo's main.
+> **DRAFT for Christopher's approval** (11-24 overnight). Written by Luna (gpt-6-luna), citations spot-checked by Tom. GATE part 4. The League Lab's tools/league-history lives on its own branch, not on this repo's main. (Stage 2 note: `internal/app/sources` and `internal/ingestion/leaguearchive` cited below were removed.)
 
 # GATE part 4 — history in and out
 

@@ -37,27 +37,9 @@ metadata/artifact/config tampering, all four expiries, three release-role rollba
 restart, both sides of threshold rotation and public-only bootstrap. These are in-memory
 repository tests; actual hosted TLS/cache behavior and offline custody need the delivery drill.
 
-## Desktop staging
+## Desktop staging (removed in Stage 2)
 
-`Client.Stage(installedVersion)` downloads `desktop-<os>-<arch>.json` as a TUF target,
-then its executable target. The strict manifest contains only `version` (canonical `vX.Y.Z`),
-`target` (safe basename) and `sha256` (lowercase hex of the executable). Publish the native
-executable directly, not a tar/zip archive. The extra digest binds the manifest and executable
-even if metadata is refreshed between downloads. The existing publisher accepts both as
-`--artifact` arguments; no new signing system or dependency is introduced.
-
-Flow: hosted refusal → `serverclient.Desktop.Act` remembers the required side → webview
-blocking screen → explicit Update and reopen → fresh TUF verification → version admission →
-verified private executable → atomic staged file and remembered application version → start
-child with the same fixed league origin → quit old window. Server-too-old instead asks the
-commissioner to update the server and offers a return to sign-in. No update request opens
-league files, extracts paths, replaces the installed executable, or runs migrations.
-
-The authenticated installer must provision `bootstrap-config.json` and `bootstrap-root.json`
-in `os.UserConfigDir()/TheWarRoom/updates` (private owner directory). These are public but
-trusted install material, never downloaded on trust failure. `composition.runNative` holds
-its instance lock for the full window lifetime; a staged child waits up to ten seconds for
-that lock before opening. A missing setup produces an actionable failure on the same screen.
+`stage.go` (`Client.Stage`) was removed in Stage 2 after desktop app removal; TUF download verification remains in this package.
 Development stamps cannot install owner updates. `serverclient.ConfigureUpdater` owns launch;
 its webview handler shares the existing origin/JSON/input validation boundary.
 

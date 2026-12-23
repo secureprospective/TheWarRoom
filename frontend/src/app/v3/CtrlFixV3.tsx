@@ -1,7 +1,6 @@
 // Desktop v3 Control Room, Fix tab, after TheWarRoom-mock-v3-FINAL.html (screens.js control.fix): the fix
 // actions, the exceptions in force and the recent fixes that can be undone. Reads and actions are the old
 // room's own (c.fixState, c.openTool, the commissioner act tray); nothing here is invented.
-import type { ReactNode } from 'react';
 import { FailureAlert } from '../data/FailureAlert';
 import { HQAct } from '../shell/HQAct';
 import { hostedCommandAvailable } from '../commands/native';
@@ -10,6 +9,7 @@ import { HostedCommissionerActTray } from '../commissioner/CommissionerActTray';
 import type { HostedFixReadings } from '../commissioner/hostedControlRoomData';
 import { memberDisplayName, type People } from '../commissioner/people';
 import type { ControlBodyProps } from './ControlRoomV3';
+import { Panel, St } from './ctrlLayout';
 
 const fixCommands = [
   'commish.stat.correct', 'commish.score.player', 'commish.score.franchise',
@@ -17,15 +17,6 @@ const fixCommands = [
   'commish.standings.record.adjust', 'commish.contract.edit', 'commish.correction.revert',
 ] as const;
 
-const St = ({ children }: { children: ReactNode }) =>
-  <div className="st"><div className="eng">{children}</div></div>;
-function Panel({ title, badge, children, foot, style, tag }: { title: string; badge: ReactNode;
-  children: ReactNode; foot?: ReactNode; style?: React.CSSProperties; tag?: ReactNode }) {
-  return <section className="pc panel sz-L" style={style}>
-    <div className="ph">{badge}<b className="pt">{title}</b><span className="sp" />{tag}</div>
-    <div className="pb">{children}</div>
-    {foot && <div className="pf"><span className="ell">{foot}</span></div>}</section>;
-}
 
 export type FixException = { key: string; what: string; franchise: string; ends: string; entry: string };
 

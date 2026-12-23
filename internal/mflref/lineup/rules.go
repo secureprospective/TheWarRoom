@@ -56,15 +56,6 @@ func (r Rules) Order(pos domain.Position) int {
 	return len(r.order)
 }
 
-// minimum is a position's fewest starters, 0 when the limits leave it open.
-func (r Rules) minimum(pos domain.Position) int {
-	b, ok := r.Native.Positions.Value[native(pos)]
-	if !ok || b.Min.State != leaguerules.IsKnown {
-		return 0
-	}
-	return b.Min.Value
-}
-
 // native names a held position the way the league's rules do: MFL's kicker is PK there.
 func native(pos domain.Position) leaguerules.Position {
 	if pos == domain.PosK {

@@ -1,14 +1,11 @@
 package league
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/secureprospective/TheWarRoom/internal/ingestion"
-	"github.com/secureprospective/TheWarRoom/internal/mfl"
 )
 
 // RuleDictionaryExport is MFL's dictionary of scoring events, served league-less from the api host.
@@ -22,18 +19,6 @@ type mflText struct {
 type RawRuleCode struct {
 	Code  mflText `json:"abbreviation"`
 	Short mflText `json:"shortDescription"`
-}
-
-// FetchRuleDictionary reads MFL's scoring-event dictionary.
-func FetchRuleDictionary(ctx context.Context, c *mfl.Client, year string) ([]RawRuleCode, error) {
-	resp, err := c.Do(ctx, mfl.Request{Type: RuleDictionaryExport, Year: year})
-	if err != nil {
-		return nil, fmt.Errorf("league: fetch rule dictionary: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("league: rule dictionary unexpected status %d", resp.StatusCode)
-	}
-	return ParseRuleDictionary(resp.Body)
 }
 
 // ParseRuleDictionary reads the allRules export; every entry needs a code.

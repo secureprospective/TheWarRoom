@@ -2,7 +2,11 @@
 package season
 
 import (
+	"time"
+
 	"github.com/secureprospective/TheWarRoom/internal/domain"
+	"github.com/secureprospective/TheWarRoom/internal/ingestion/leaguestandings"
+	"github.com/secureprospective/TheWarRoom/internal/leaguefeed"
 	"github.com/secureprospective/TheWarRoom/internal/m2service"
 )
 
@@ -101,4 +105,20 @@ func PowerKey(view, mode string) string {
 		return view
 	}
 	return view + ":" + mode
+}
+
+// Feed is a published payload and its read metadata. Callers must not mutate payloads.
+type Feed[T any] struct {
+	Value        T
+	FetchedAt    time.Time
+	RefreshError string
+	ReadPending  bool
+}
+
+// Held contains detached indexes of immutable published feed payloads.
+type Held struct {
+	Weeks     Feed[[]leaguefeed.WeekResult]
+	Brackets  Feed[[]leaguefeed.Bracket]
+	Standings Feed[[]leaguestandings.RawStanding]
+	Power     map[string]PowerRankingsResult
 }

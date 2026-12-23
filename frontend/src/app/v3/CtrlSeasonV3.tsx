@@ -1,7 +1,7 @@
 // Desktop v3 Control Room, Season tab: calendar windows, schedule summary, playoff picture,
 // rollover with its backup step, divisions status, and the act tray its actions open, drawn with
 // v3 panels and rows. Reads and action state come from useHostedSeason and useHostedControlRoom.
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { deadlineLabel } from '../clock/labels';
 import { FailureAlert } from '../data/FailureAlert';
 import { HQAct } from '../shell/HQAct';
@@ -10,21 +10,11 @@ import { HostedCommissionerActTray } from '../commissioner/CommissionerActTray';
 import { HostedBackupNow } from '../commissioner/HostedBackupNow';
 import { useHostedSeason } from '../commissioner/HostedControlRoomSeason';
 import type { ControlBodyProps } from './ControlRoomV3';
+import { Panel, St } from './ctrlLayout';
 
 export type SeasonWindow = NonNullable<ReturnType<typeof useHostedSeason>['state']['windows']>[number];
 export type WindowFilter = 'all' | 'live';
 export type ScheduleSummary = { draft: number; published: number; games: number };
-
-const St = ({ children }: { children: ReactNode }) =>
-  <div className="st"><div className="eng">{children}</div></div>;
-
-function Panel({ title, badge, children, foot, style, tag }: { title: string; badge: ReactNode;
-  children: ReactNode; foot?: ReactNode; style?: React.CSSProperties; tag?: ReactNode }) {
-  return <section className="pc panel sz-L" style={style}>
-    <div className="ph">{badge}<b className="pt">{title}</b><span className="sp" />{tag}</div>
-    <div className="pb">{children}</div>
-    {foot && <div className="pf"><span className="ell">{foot}</span></div>}</section>;
-}
 
 export const DIVISIONS_UNAVAILABLE = 'Division alignment cannot be changed here yet.';
 

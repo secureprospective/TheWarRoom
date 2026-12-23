@@ -79,11 +79,6 @@ func (s *Store) BidFacts(ctx context.Context, id string) (envelope.BidFacts, err
 	return f, nil
 }
 
-// AllBidFacts reads every plan's facts by correlation id.
-func (s *Store) AllBidFacts(ctx context.Context) (map[string]envelope.BidFacts, error) {
-	return s.queryBidFacts(ctx, "")
-}
-
 func (s *Store) queryBidFacts(ctx context.Context, id string) (map[string]envelope.BidFacts, error) {
 	rows, err := s.pools.Read().QueryContext(ctx, `
 SELECT f.correlation_id, f.player, salary_cents, years, points_milli, snipe, beat_milli, evidence, closes,

@@ -169,16 +169,6 @@ type NativeOdds struct {
 	Games      []OddsGame     `json:"games"`
 }
 
-// NativeOddsReading reads the standings and the playoff rules the bracket uses, then wires the existing power
-// blend (powerrankings.Blend), expected score (powerrankings.ExpectedPoints) and game chance
-// (powerrankings.WinProbability) to them. Playoff odds play the open games out with that same chance, rank each
-// season with the league's tie-breakers (competition.RankStandings), break a still-level line with a coin flip
-// drawn from the recorded seed, and seed it with the bracket's own field rules (competition.SeedField).
-func NativeOddsReading(ctx context.Context, league string, records []Record, src ResultSources, season int,
-	now time.Time, values OddsValues) (NativeOdds, error) {
-	return NativeOddsReadingCached(ctx, league, records, src, season, now, values, nil)
-}
-
 // NativeOddsReadingCached reuses only playoff simulation counts; revision-specific reading metadata is rebuilt.
 func NativeOddsReadingCached(ctx context.Context, league string, records []Record, src ResultSources, season int,
 	now time.Time, values OddsValues, cache *OddsCache) (NativeOdds, error) {

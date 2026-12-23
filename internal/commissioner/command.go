@@ -472,9 +472,6 @@ func (r RawCommand) validatePeoplePlacement() error {
 // Decode rejects identity/role fields and unknown arguments even for direct IPC calls.
 func Decode(body string) (RawCommand, error) { return decode(body, true) }
 
-// DecodePreview reads a command for a dry run: every check of Decode except the typed reason.
-func DecodePreview(body string) (RawCommand, error) { return decode(body, false) }
-
 func decode(body string, requireReason bool) (RawCommand, error) {
 	var raw RawCommand
 	decoder := json.NewDecoder(bytes.NewBufferString(body))

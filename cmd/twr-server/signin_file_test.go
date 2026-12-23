@@ -197,7 +197,7 @@ func TestConversionMismatchRefusesAndChangesNothing(t *testing.T) {
 			if digestFile(t, s.path) != original {
 				t.Fatal("league file changed after a refused move")
 			}
-			if fileExists(signInPath(s.path)) || fileExists(pendingSignIns(s.path)) {
+			if fileExists(signInPath(s.path)) || fileExists(signInMove.pending(s.path)) {
 				t.Fatal("a refused move left a sign-in file behind")
 			}
 			conversionStep = func(string, string) {}

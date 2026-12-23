@@ -26,6 +26,9 @@ import (
 // SourceURL is the DynastyProcess crosswalk. Fetch takes the URL so tests can use a fixture.
 const SourceURL = "https://raw.githubusercontent.com/dynastyprocess/data/master/files/db_playerids.csv"
 
+// DynastyProcessSource names the DynastyProcess crosswalk in the player directory.
+const DynastyProcessSource = "dynastyprocess"
+
 // Columns are bound by name; mfl_id and gsis_id are required, the rest optional.
 const (
 	colMFLID = "mfl_id"
@@ -44,22 +47,6 @@ type Map struct {
 	byMFL   map[playerid.PlayerID]string
 	byPFR   map[string]string
 	entries map[string]Entry // canonical MFL id -> every row naming it, gsis or not
-}
-
-// Lookup returns the gsis id for an MFL id. A miss is ordinary (commissioner-created players
-// have none).
-func (m Map) Lookup(id playerid.PlayerID) (string, bool) {
-	gsis, ok := m.byMFL[id]
-	return gsis, ok
-}
-
-// PFRMap returns a copy of the pfr -> gsis index for the caller to own.
-func (m Map) PFRMap() map[string]string {
-	out := make(map[string]string, len(m.byPFR))
-	for k, v := range m.byPFR {
-		out[k] = v
-	}
-	return out
 }
 
 // Fetch reads the crosswalk CSV and builds the Map. A row missing either id is skipped; a

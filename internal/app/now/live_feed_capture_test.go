@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/secureprospective/TheWarRoom/internal/fantasyscore/source"
 	"github.com/secureprospective/TheWarRoom/internal/ingestion/livegame"
@@ -70,68 +69,4 @@ type capturedSleeperHistory struct {
 
 func (h *capturedSleeperHistory) SourceIDs(context.Context, string) (map[string]string, error) {
 	return map[string]string{"0099": h.id}, nil
-}
-
-func TestCapturedScoreboardReachesLiveReadWithoutLegacyWindows(t *testing.T) {
-	body := capturedLiveFeed(t, "espn-week8-live")
-	games, err := livegame.ParseScoreboard(body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(games) != 14 || games[0].Status != "in" || games[0].Week != 8 {
-		t.Fatalf("captured board: %+v", games)
-	}
-	at := games[0].Kickoff.Add(30 * time.Minute)
-	held := &Held{}
-	publications := 0
-	var poll LiveStatsPoller
-	// Stop stat acquisition after the board: clocks must survive even an identity outage.
-	poll.poll(t.Context(), LiveStatsRun{Season: 2026, Week: func() int { return 8 },
-		Network: livePollTransport{body: string(body)}, Board: func(week int, board livegame.Held) {
-			publications++
-			board.At = at
-			held.PublishScoreboard(week, board)
-		}}, &livePollHistory{fail: true})
-	if publications != 1 {
-		t.Fatal("scoreboard not published")
-	}
-	live := held.SnapshotLive()
-	view, err := RefreshLiveGame(t.Context(), &live, true, "", "", LiveSource{
-		Start: func(*livegame.Adapter) error { return nil }, Now: func() time.Time { return at },
-		Week: func() int { return 8 }, Windows: func() []livegame.Window { return nil },
-		Poll:   func(context.Context, *LiveGame, time.Time, bool) {},
-		Spines: func(context.Context, *LiveGameView, livegame.Adapter, string) error { return nil },
-	})
-	if err != nil || !view.Active || len(view.Games) != 14 || view.Games[0].Clock != "15:00" || view.Games[0].Period != 2 {
-		t.Fatalf("live board lost: %+v %v", view, err)
-	}
-	// Publication and snapshots cannot alias the worker's mutable data.
-	live.Adapter.Board.Games[0].Clock = "0:00"
-	if held.SnapshotLive().Adapter.Board.Games[0].Clock != "15:00" {
-		t.Fatal("snapshot aliased board")
-	}
-}
-
-func TestSharedScoreboardPreservesDetailsAndRejectsOlderPublication(t *testing.T) {
-	at := time.Now()
-	held := &Held{}
-	held.PublishLive(LiveGame{Week: 8, Adapter: livegame.Adapter{
-		Board: livegame.Held{At: at}, Details: map[string]livegame.Detail{"1": {At: at}},
-	}})
-	board := livegame.Held{At: at.Add(time.Second), Source: "ESPN", Games: []livegame.Game{{ID: "1", Clock: "3:00"}}}
-	held.PublishScoreboard(8, board)
-	board.Games[0].Clock = "0:00"
-	live := held.SnapshotLive()
-	if live.Adapter.Board.Games[0].Clock != "3:00" || live.Adapter.Details["1"].At != at {
-		t.Fatal("publication aliased board or lost followed details")
-	}
-	held.PublishScoreboard(7, livegame.Held{At: at})
-	if held.SnapshotLive().Week != 8 {
-		t.Fatal("older publication reset week")
-	}
-	held.PublishScoreboard(9, livegame.Held{At: at.Add(2 * time.Second)})
-	live = held.SnapshotLive()
-	if live.Week != 9 || len(live.Adapter.Details) != 0 {
-		t.Fatal("new week retained old details")
-	}
 }

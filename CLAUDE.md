@@ -18,8 +18,9 @@ strategic reference is `North_Star.md`; read it before deciding what earns build
   the front door and must be flawless for any league size or type.
 - **Solo-owner tools.** Hosted "My MFL moves" (`internal/mflref/{envelope,lineup}`,
   `internal/store/mflref/moves`, `internal/mflmirror/**`) stays; the old one-owner desktop
-  `internal/app/mflref/*`, `whatif`, `tradeplans`, and `rulebook` packages were removed (D1=A).
-  MFL remains import and reference only.
+  `internal/app/mflref/*`, `internal/mflref/whatif`, `internal/store/mflref/tradeplans`,
+  `internal/store/rulebook`, `internal/store/playerrecord`, and `internal/ingestion/sitenews`
+  packages were removed (D1=A). MFL remains import and reference only.
 - **The engines are the value.** The fitted model (`internal/model`, `model/fit`, `modelrun`,
   `appvalue`, `powerrankings`, `m2service`, `measures`, `projection`, `pickvalue`, `store/params`),
   the signal pipelines that feed it and the league mechanics under `internal/engine/*`. Do not break them.

@@ -1,7 +1,7 @@
 // Desktop v3 Control Room, Server tab, after TheWarRoom-mock-v3-FINAL.html (screens.js control.server):
 // the league ledger, commissioner backup via HostedBackupNow, and operator-only notices for restore, feeds
 // and upgrades. Everything comes from the hosted room's own ledger query and backup command.
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo } from 'react';
 import { FailureAlert } from '../data/FailureAlert';
 import { HostedBackupNow } from '../commissioner/HostedBackupNow';
 import { createHostedLedgerQuery } from '../commissioner/hostedControlRoomData';
@@ -9,16 +9,8 @@ import { memberDisplayName, type People } from '../commissioner/people';
 import type { LedgerEntry } from '../commissioner/proxy';
 import { hostedWorkflow } from '../control/nativeApi';
 import type { ControlBodyProps } from './ControlRoomV3';
+import { Panel, St } from './ctrlLayout';
 
-const St = ({ children }: { children: ReactNode }) =>
-  <div className="st"><div className="eng">{children}</div></div>;
-function Panel({ title, badge, children, foot, style, tag }: { title: string; badge: ReactNode;
-  children: ReactNode; foot?: ReactNode; style?: React.CSSProperties; tag?: ReactNode }) {
-  return <section className="pc panel sz-L" style={style}>
-    <div className="ph">{badge}<b className="pt">{title}</b><span className="sp" />{tag}</div>
-    <div className="pb">{children}</div>
-    {foot && <div className="pf"><span className="ell">{foot}</span></div>}</section>;
-}
 
 /** Formats a ledger entry's actor display name, reason and safeguard for display. */
 export function ledgerDetail(entry: LedgerEntry, people?: Pick<People, 'seats'>): string {

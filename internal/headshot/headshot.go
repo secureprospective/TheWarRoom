@@ -126,15 +126,6 @@ func (s *Service) Photo(ctx context.Context, mflID string) ([]byte, string, erro
 	return nil, "", s.markMissing(mflID)
 }
 
-// Stats returns this launch's counts and the number and size of cached photos.
-func (s *Service) Stats() (Stats, int, int64) {
-	s.smu.Lock()
-	st := s.stats
-	s.smu.Unlock()
-	files, size := s.photos()
-	return st, len(files), size
-}
-
 func (s *Service) count(f func(*Stats)) {
 	s.smu.Lock()
 	f(&s.stats)

@@ -1,42 +1,5 @@
 package catalog
 
-// DesktopCommands preserves the solo-owner MFL contracts/trades catalog views until PR-G.
-func DesktopCommands(feature string, _ []Command) []Command {
-	switch feature {
-	case "contracts":
-		return contractsDesktop()
-	case "trades":
-		return tradesDesktop()
-	default:
-		return nil
-	}
-}
-
-func contractsDesktop() []Command {
-	return []Command{
-		{ID: Unset, Method: "TargetAcquisition", Version: Unset, Role: "gm,commish", Gravity: "G1", Availability: "both"},
-		{ID: Unset, Method: "TargetCheckLineup", Version: Unset, Role: "gm,commish,admin", Gravity: "G0", Availability: "both"},
-		{ID: Unset, Method: "TargetContractActs", Version: Unset, Role: "gm,commish", Gravity: "G2", Availability: "both"},
-		{ID: Unset, Method: "TargetContracts", Version: Unset, Role: "gm,commish,admin", Gravity: "G0", Availability: "both"},
-		{ID: "mfl.lineup.set", Method: "TargetDraftLineup", Version: Unset, Role: "gm,commish", Gravity: "G1", Availability: "both"},
-		{ID: Unset, Method: "TargetLineup", Version: Unset, Role: "gm,commish,admin", Gravity: "G0", Availability: "both", Modes: []Mode{Read}},
-		{ID: Unset, Method: "TargetPlayerContract", Version: Unset, Role: "gm,commish,admin", Gravity: "G0", Availability: "both"},
-		{ID: Unset, Method: "TargetReleasePlans", Version: Unset, Role: "gm,commish", Gravity: "G2", Availability: "desktop"},
-		{ID: Unset, Method: "TargetRosterReports", Version: Unset, Role: "gm,commish,admin", Gravity: "G0", Availability: "both"},
-		{ID: Unset, Method: "TargetWhatIf", Version: Unset, Role: "gm,commish", Gravity: "G1", Availability: "both"},
-	}
-}
-
-func tradesDesktop() []Command {
-	return []Command{
-		{ID: "mfl.trade.accept", Method: "TargetDraftTradeAccept", Version: Unset, Role: "gm,commish", Gravity: "G2", Availability: "both"},
-		{ID: Unset, Method: "TargetTradeBuilder", Version: Unset, Role: "gm,commish", Gravity: "G2", Availability: "desktop"},
-		{ID: Unset, Method: "TargetTradeBuilderPreview", Version: Unset, Role: "gm,commish", Gravity: "G1", Availability: "desktop", Modes: []Mode{Preview}},
-		{ID: Unset, Method: "TargetTradeBuilderRead", Version: Unset, Role: "gm,commish", Gravity: "G0", Availability: "desktop", Modes: []Mode{Read}},
-		{ID: Unset, Method: "TargetTrades", Version: Unset, Role: "gm,commish,admin", Gravity: "G0", Availability: "both", Modes: []Mode{Read}},
-	}
-}
-
 type MFLShapes struct{ Bid, Plan, Pool, Owner Schema }
 
 func MFLCommands(shapes MFLShapes) []Command {

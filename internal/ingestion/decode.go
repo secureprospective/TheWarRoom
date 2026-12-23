@@ -51,12 +51,6 @@ func LeagueExport(ctx context.Context, c *mfl.Client, export, year, leagueID str
 	return leagueExport(ctx, c, mfl.Request{Type: export, Year: year}, leagueID, extra)
 }
 
-// KeyedLeagueExport fetches an export MFL serves only to a logged-in league member: the client adds the owner's
-// key privately (mfl.Request.Keyed) and needs the league host already discovered.
-func KeyedLeagueExport(ctx context.Context, c *mfl.Client, export, year, leagueID string, extra map[string]string) ([]byte, error) {
-	return leagueExport(ctx, c, mfl.Request{Type: export, Year: year, Keyed: true}, leagueID, extra)
-}
-
 func leagueExport(ctx context.Context, c *mfl.Client, req mfl.Request, leagueID string, extra map[string]string) ([]byte, error) {
 	export := req.Type
 	req.Params = map[string]string{"L": leagueID}
@@ -90,10 +84,6 @@ func FetchLeagueExport[Env any](ctx context.Context, c *mfl.Client, export, year
 		return env, fmt.Errorf("decode %s: %w", export, err)
 	}
 	return env, nil
-}
-
-func SameExport(raw, export string, season int) bool {
-	return sameExport(raw, export, season, false)
 }
 
 // SameLeaguelessExport matches an archived copy of one of MFL's league-less exports, fetched

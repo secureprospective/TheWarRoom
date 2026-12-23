@@ -1,7 +1,7 @@
 // Desktop v3 Control Room, Jobs tab, after TheWarRoom-mock-v3-FINAL.html (screens.js control.jobs): the
 // commissioner's lanes with kind filter, snooze/wake and open-tool, a season clock and league health.
 // Everything comes from the hosted room's own reads and actions (useHostedControlRoom via `c`).
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { FailureAlert } from '../data/FailureAlert';
 import { HQAct } from '../shell/HQAct';
 import { HostedCommissionerActTray } from '../commissioner/CommissionerActTray';
@@ -11,16 +11,8 @@ import { filterJobLanes, jobKind, jobKinds, jobLanes, jobSnoozeChoices, orderJob
 import { activeJobSnoozes, countdown, type Job, type Jobs } from '../commissioner/jobs';
 import { when } from '../control/room/room';
 import type { ControlBodyProps } from './ControlRoomV3';
+import { Panel, St } from './ctrlLayout';
 
-const St = ({ children }: { children: ReactNode }) =>
-  <div className="st"><div className="eng">{children}</div></div>;
-function Panel({ title, badge, children, foot, style, tag }: { title: string; badge: ReactNode;
-  children: ReactNode; foot?: ReactNode; style?: React.CSSProperties; tag?: ReactNode }) {
-  return <section className="pc panel sz-L" style={style}>
-    <div className="ph">{badge}<b className="pt">{title}</b><span className="sp" />{tag}</div>
-    <div className="pb">{children}</div>
-    {foot && <div className="pf"><span className="ell">{foot}</span></div>}</section>;
-}
 
 /** The jobs that have a deadline, soonest first (passed deadlines lead). */
 export function seasonClock(jobs: Jobs | undefined): Job[] {

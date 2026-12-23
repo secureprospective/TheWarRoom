@@ -1,7 +1,7 @@
 // Desktop v3 Control Room, Picks tab, after the mock's control.picks: every pick in the league with
 // year / round / traded filters and a team search, plus the one real pick action (correct an owner).
 // Reads come from the same native.assets.read the old picks body uses; actions are the old act tray.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FailureAlert } from '../data/FailureAlert';
 import { HQAct } from '../shell/HQAct';
 import { onHostedTopics } from '../data/hostedReads';
@@ -13,19 +13,11 @@ import { hostedWorkflow } from '../commissioner/api';
 import { parseHostedRoster, type HostedRoster } from '../commissioner/hostedReadings';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import type { ControlBodyProps } from './ControlRoomV3';
+import { Panel, St } from './ctrlLayout';
 
 type PickRow = HostedRoster['picks'][number];
 export type PickFilters = { year: string; round: string; trade: string; search: string };
 
-const St = ({ children }: { children: ReactNode }) =>
-  <div className="st"><div className="eng">{children}</div></div>;
-function Panel({ title, badge, children, foot, style, tag }: { title: string; badge: ReactNode;
-  children: ReactNode; foot?: ReactNode; style?: React.CSSProperties; tag?: ReactNode }) {
-  return <section className="pc panel sz-L" style={style}>
-    <div className="ph">{badge}<b className="pt">{title}</b><span className="sp" />{tag}</div>
-    <div className="pb">{children}</div>
-    {foot && <div className="pf"><span className="ell">{foot}</span></div>}</section>;
-}
 
 function createPicksQuery(league: string, port: HostedPort = hostedWorkflow) {
   return createReadQuery('commissioner.TargetNativeAssets', {

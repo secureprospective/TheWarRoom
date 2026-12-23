@@ -13,14 +13,6 @@ func digits(s string) bool {
 	return s != "" && strings.IndexFunc(s, func(r rune) bool { return r < '0' || r > '9' }) < 0
 }
 
-// FeedID checks an MFL numeric identifier such as a trade id.
-func FeedID(raw string) error {
-	if !digits(raw) {
-		return fmt.Errorf("invalid feed ID %q", raw)
-	}
-	return nil
-}
-
 // FeedFranchise checks an MFL franchise id: always four digits ("0025").
 func FeedFranchise(raw string) error {
 	if len(raw) != 4 || !digits(raw) {

@@ -1,7 +1,6 @@
 // Desktop v3 Control Room, League tab: post official notices or league notes, read posted
 // notices and notes, and inspect the filtered league ledger. Shares all reads and state with
 // HostedControlRoomLeague via useHostedLeague.
-import type { ReactNode } from 'react';
 import { FailureAlert } from '../data/FailureAlert';
 import { HQAct } from '../shell/HQAct';
 import { ledgerChips, useHostedLeague }
@@ -12,17 +11,7 @@ import { memberDisplayName, type People } from '../commissioner/people';
 import type { LedgerEntry } from '../commissioner/proxy';
 import { when } from '../control/room/room';
 import type { ControlBodyProps } from './ControlRoomV3';
-
-const St = ({ children }: { children: ReactNode }) =>
-  <div className="st"><div className="eng">{children}</div></div>;
-
-function Panel({ title, badge, children, foot, style, tag }: { title: string; badge: ReactNode;
-  children: ReactNode; foot?: ReactNode; style?: React.CSSProperties; tag?: ReactNode }) {
-  return <section className="pc panel sz-L" style={style}>
-    <div className="ph">{badge}<b className="pt">{title}</b><span className="sp" />{tag}</div>
-    <div className="pb">{children}</div>
-    {foot && <div className="pf"><span className="ell">{foot}</span></div>}</section>;
-}
+import { Panel, St } from './ctrlLayout';
 
 /** Active (non-withdrawn) notices followed by active league notes, preserving server order. */
 export function activeNoticesAndNotes(reading: LeagueNotes | undefined): Note[] {

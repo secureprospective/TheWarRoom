@@ -239,7 +239,7 @@ func TestMigrationBackupsRetainNewestFiveIncludingLegacy(t *testing.T) {
 		if info.Mode().Perm() != 0600 {
 			t.Fatalf("backup mode: %v", info.Mode())
 		}
-		version, err := fileUserVersion(t.Context(), backup)
+		version, err := probeVersion(t.Context(), backup, "?mode=ro")
 		if err != nil || version != 0 {
 			t.Fatalf("backup version: %d %v", version, err)
 		}

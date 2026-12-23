@@ -98,16 +98,6 @@ func migrationHandler(c migrationCommand, in MigrationInputs) Handler {
 	}
 }
 
-// RunMigration is the desktop adapter to the same validated migration command handlers.
-func RunMigration(ctx context.Context, in MigrationInputs, command string, body json.RawMessage) (json.RawMessage, error) {
-	for _, c := range migrationCommands() {
-		if c.id == command {
-			return migrationHandler(c, in)(ctx, body)
-		}
-	}
-	return nil, fmt.Errorf("choose a league move command")
-}
-
 // RawMigrationStep keeps an optional write-only credential out of the assistant's persisted step.
 type RawMigrationStep struct {
 	leaguemigration.RawStep

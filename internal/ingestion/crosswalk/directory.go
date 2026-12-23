@@ -28,12 +28,6 @@ const (
 	ReasonSharedGSIS  = "its NFL id is shared with another MFL id in DynastyProcess"
 )
 
-// Entry returns DynastyProcess's row for an MFL id, gsis or not.
-func (m Map) Entry(mflID string) (Entry, bool) {
-	e, ok := m.entries[mflID]
-	return e, ok
-}
-
 // Links returns the player directory: every id DynastyProcess carries, pointed at its MFL id. A
 // clean miss beats a mis-attributed player, so two guards apply. An id DynastyProcess ties to two
 // MFL ids links to neither. And no id links to an MFL id that MFL lists under a different name:

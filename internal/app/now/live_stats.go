@@ -2,6 +2,8 @@ package now
 
 import (
 	"context"
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -247,4 +249,19 @@ func (run LiveStatsRun) httpClient() *http.Client {
 		return run.Client
 	}
 	return &http.Client{Timeout: 10 * time.Second, Transport: run.Network}
+}
+
+//go:embed livegame_sources.json
+var liveGameSources []byte
+
+// LiveEndpoints is the checked-in ESPN endpoint set the live-game poller reads.
+func LiveEndpoints() (livegame.Endpoints, error) {
+	var endpoints livegame.Endpoints
+	if err := json.Unmarshal(liveGameSources, &endpoints); err != nil {
+		return livegame.Endpoints{}, fmt.Errorf("live game sources: %w", err)
+	}
+	if err := endpoints.Validate(); err != nil {
+		return livegame.Endpoints{}, fmt.Errorf("live game sources: %w", err)
+	}
+	return endpoints, nil
 }

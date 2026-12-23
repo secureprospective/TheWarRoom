@@ -312,10 +312,6 @@ func workflowJSON[T workflowOutput](value T, err error) (json.RawMessage, error)
 	return body, nil
 }
 
-func RunWorkflow(ctx context.Context, service *leagueservice.Service, raw RawWorkflow) (json.RawMessage, error) {
-	return (WorkflowCatalog{}).RunWorkflow(ctx, service, raw)
-}
-
 func (c WorkflowCatalog) RunWorkflow(ctx context.Context, service *leagueservice.Service, raw RawWorkflow) (json.RawMessage, error) {
 	command, err := c.validatedCommand(raw)
 	if err != nil {

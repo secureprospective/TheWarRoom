@@ -11,10 +11,8 @@ Removed screens do not justify removing shared operational code or stored histor
   needs its parallel retirement overlay. No table, raw archive or stored personal offer is deleted.
 - `internal/app/offers` stays for live pool, bids and personal-list callers; `draft` for live draft
   reports/NFL selections; `market` for the approved asset board and held market reports/pool facts.
-- `internal/app/sources` stays for background Signals ingestion, crosswalk linking, checked-fact
-  compilation, status-strip health, settings and the named refresh/cache/parameter commands. The
-  command state still rereads Sources/crosswalk/parameters after actions; those reads are live even
-  without the removed view. Their API and wire tests stay. Commissioner catalogue rows remain kept.
+- `internal/app/sources` was removed in Stage 2 (no live server/CLI entrypoint remained;
+  `crosswalk.DynastyProcessSource` moved to `internal/ingestion/crosswalk/fetcher.go`).
 
 Source trace: composition command bindings, `sources_runtime.go`, `offers_reading.go`, browser
 `commands/registry.ts`, `datasources/state.ts`, `pool/provider.ts` and `personal/state.ts`.

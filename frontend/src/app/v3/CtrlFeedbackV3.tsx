@@ -1,22 +1,13 @@
 // Desktop v3 Control Room, Feedback tab: problem reports sent from the league's app screens, read via
 // commish.feedback.read and refreshed from c.feedbackRefreshVersion.
-import type { ReactNode } from 'react';
 import { FailureAlert } from '../data/FailureAlert';
 import { hostedWorkflow } from '../control/nativeApi';
 import { memberDisplayName } from '../commissioner/people';
 import type { ProblemReport } from '../commissioner/problemReports';
 import { useProblemReports } from '../commissioner/HostedControlRoomFeedback';
 import type { ControlBodyProps } from './ControlRoomV3';
+import { Panel, St } from './ctrlLayout';
 
-const St = ({ children }: { children: ReactNode }) =>
-  <div className="st"><div className="eng">{children}</div></div>;
-function Panel({ title, badge, children, foot, tag }: { title: string; badge: ReactNode;
-  children: ReactNode; foot?: ReactNode; tag?: ReactNode }) {
-  return <section className="pc panel sz-L">
-    <div className="ph">{badge}<b className="pt">{title}</b><span className="sp" />{tag}</div>
-    <div className="pb">{children}</div>
-    {foot && <div className="pf"><span className="ell">{foot}</span></div>}</section>;
-}
 
 /** One-line device and release summary for a problem report row. */
 export function reportMeta(

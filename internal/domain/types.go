@@ -18,12 +18,6 @@ type PlayerRecord struct {
 	FranchiseID    string // owning franchise, "0001"–"0032"
 }
 
-// NeedsAdminReview reports an unknown position or contract status, surfaced for manual
-// resolution rather than dropped or guessed.
-func (r PlayerRecord) NeedsAdminReview() bool {
-	return r.Position == PosFlag || r.ContractStatus == CStatusFlag
-}
-
 // Roster is one franchise's full set of normalized player records.
 type Roster struct {
 	FranchiseID string

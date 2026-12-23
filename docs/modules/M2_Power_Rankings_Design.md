@@ -112,8 +112,7 @@ slider (default 0.60). Pure aggregation package + depguard, app-level IPC `GetPo
 - `output.Reader().Scores(ctx, season, cfgVersion)` → per-player `SeasonScore`
   incl. `AdjustedScore`, `MFLID`. (`internal/output/output.go:176`, `helpers.go:21`)
 - `state.Reader().Player(mflID)` → `FranchiseID` for per-franchise aggregation.
-- `rulebook.FranchiseNames()` → id→name map (M4 slice-3 added/uses this;
-  `internal/store/rulebook/helpers.go:21`). Rail/rows show real team names, id fallback.
+- `rulebook.FranchiseNames()` → id→name map (former `internal/store/rulebook/helpers.go:21`, removed under D1=A). Rail/rows show real team names, id fallback.
 - M1 IPC pattern to mirror: `rankings_app.go` `GetRankings()` (degrade-safe name resolution,
   proxy label, timeout).
 

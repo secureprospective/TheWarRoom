@@ -36,16 +36,25 @@ func runJoinLink(ctx context.Context, args []string, input io.Reader, output io.
 	if *noLogin {
 		return takeWithoutLogin(ctx, *path, *league, *take, output)
 	}
+	return withCommissionerJoinService(ctx, *path, *league, input,
+		func(service *accounts.JoinService, principal governance.Principal) error {
+			choice := joinChoice{rotate: *rotate, revoke: *revoke, release: *release, take: *take}
+			return joinAction(ctx, service, *league, choice, principal, output)
+		})
+}
+
+func withCommissionerJoinService(ctx context.Context, path, league string, input io.Reader,
+	fn func(*accounts.JoinService, governance.Principal) error) error {
 	raw, err := readConsoleCredentials(input)
 	if err != nil {
 		return err
 	}
-	files, err := openStateFiles(ctx, *path)
+	files, err := openStateFiles(ctx, path)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = files.Close() }()
-	store, err := leagueStore(ctx, files, *league)
+	store, err := leagueStore(ctx, files, league)
 	if err != nil {
 		return err
 	}
@@ -57,8 +66,7 @@ func runJoinLink(ctx context.Context, args []string, input io.Reader, output io.
 	if err != nil {
 		return fmt.Errorf("commissioner identity: %w", err)
 	}
-	service := accounts.NewJoin(signInStore(files), leagueservice.JoinSeats{Store: store}, nil)
-	return joinAction(ctx, service, *league, joinChoice{rotate: *rotate, revoke: *revoke, release: *release, take: *take}, principal, output)
+	return fn(accounts.NewJoin(signInStore(files), leagueservice.JoinSeats{Store: store}, nil), principal)
 }
 
 // joinChoice is the one console action asked for.
