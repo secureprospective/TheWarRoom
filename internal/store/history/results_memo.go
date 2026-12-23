@@ -13,7 +13,7 @@ import (
 // readingMemoTTL bounds how long one reading is reused even when nothing in its key moved.
 const readingMemoTTL = 30 * time.Second
 
-// readingMemoLimit bounds the readings held; past it the memo starts empty.
+// readingMemoLimit bounds the readings held; past it expired entries then the oldest are evicted.
 const readingMemoLimit = 64
 
 // readingMemo keeps a week's results (or a season's standings), viewer-independent, so every phone polling
@@ -62,15 +62,20 @@ type readingMemoFlight[T any] struct {
 }
 
 // readingFlightKey names one reading's flight, or reports that the ledger is untimed and never shared. week 0
-// names the whole season's live lines.
+// names the whole season's live lines. Single-week readings (week > 0) depend only on that week's overlay
+// entry (overlay + gen), so a live publish to a different week leaves finished weeks in the memo.
 func (s *Store) readingFlightKey(src *nativeSources, records []commissioner.Record, mark string,
 	season, week int) (readingFlightKey, bool) {
 	epoch, _, ok := commissioner.ReadingEpoch(records, src.now, nil)
 	if !ok {
 		return readingFlightKey{}, false
 	}
+	live := ""
+	if week == 0 {
+		live = src.liveKey()
+	}
 	return readingFlightKey{league: src.league, mark: mark, view: commissioner.RecordsViewKey(records),
-		live: src.liveKey(), overlay: src.weekKey(season, week), gen: s.liveGeneration(season, week), season: season,
+		live: live, overlay: src.weekKey(season, week), gen: s.liveGeneration(season, week), season: season,
 		week: week, epoch: epoch}, true
 }
 
@@ -98,7 +103,12 @@ func sharedReading[T any](ctx context.Context, s *Store, memo *readingMemo[T], s
 			return readingMemoKey{}, false
 		}
 		named := flight
-		named.gen, named.live, named.overlay = s.liveGeneration(season, week), src.liveKey(), src.weekKey(season, week)
+		named.gen, named.overlay = s.liveGeneration(season, week), src.weekKey(season, week)
+		if week == 0 {
+			named.live = src.liveKey()
+		} else {
+			named.live = ""
+		}
 		return readingMemoKey{readingFlightKey: named, revision: revision}, true
 	}
 	return memo.load(ctx, flight, full, src.now, read)
@@ -165,13 +175,35 @@ func (m *readingMemo[T]) lookup(ctx context.Context, full func() (readingMemoKey
 		}
 		out = kept
 	}
+	m.store(key, now, kept)
+	return out, nil
+}
+
+// store records a reading, evicting expired entries first and then the oldest entry if still full.
+func (m *readingMemo[T]) store(key readingMemoKey, now time.Time, kept T) {
 	m.mu.Lock()
-	if m.entries == nil || len(m.entries) >= readingMemoLimit {
+	defer m.mu.Unlock()
+	if m.entries == nil {
 		m.entries = map[readingMemoKey]readingMemoEntry[T]{}
+	} else if len(m.entries) >= readingMemoLimit {
+		for k, e := range m.entries {
+			if now.Sub(e.at) >= readingMemoTTL || now.Before(e.at) {
+				delete(m.entries, k)
+			}
+		}
+		if len(m.entries) >= readingMemoLimit {
+			var oldestKey readingMemoKey
+			var oldestAt time.Time
+			first := true
+			for k, e := range m.entries {
+				if first || e.at.Before(oldestAt) {
+					oldestKey, oldestAt, first = k, e.at, false
+				}
+			}
+			delete(m.entries, oldestKey)
+		}
 	}
 	m.entries[key] = readingMemoEntry[T]{at: now, out: kept}
-	m.mu.Unlock()
-	return out, nil
 }
 
 // begin registers a flight; the caller holds mu.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { kickoffText } from '../now/LiveGame';
 import {
   parseHostedGame, parseHostedGames, parseHostedPregame, type Game, type LiveView,
@@ -28,50 +28,84 @@ export function clockWords(g: Game) {
 export function useHostedGames(league: string, port: NonNullable<PulseScope['port']>,
   onChange: (load: () => void) => () => void):
   ReturnType<typeof usePulseLive> & { prefer: (key: string) => void; heldAt?: number } {
-  const [held, setHeld] = useState<{ view?: LiveView; error: string; at?: number }>({ error: '' });
+  const [board, setBoard] = useState<{ view?: LiveView; error: string; at?: number; seq: number }>({
+    error: '', seq: 0,
+  });
+  const [detail, setDetail] = useState<{ gameId: string; followed: Game | null; error?: string }>();
   const [chosen, choose] = useState('');
   const [preferred, prefer] = useState('');
+  const detailGeneration = useRef(0);
   useEffect(() => {
     let live = true;
     let generation = 0;
-    const load = async () => {
+    const loadBoard = async () => {
       const request = ++generation;
       const current = () => live && request === generation;
       try {
         const reply = await port({ command: 'nfl.games.read', mode: 'read', arguments: { league } });
         const view = parseHostedGames(reply.data, league);
-        const key = chosen || preferred;
-        const selected = view.games.find(g => `${g.away.abbreviation}-${g.home.abbreviation}` === key)
-          ?? view.games.find(g => g.status === 'in');
-        if (current()) setHeld(prior => ({ view: { ...view,
-          followed: prior.view?.followed?.id === selected?.id ? prior.view?.followed ?? null : null },
-          error: '', at: Date.now() }));
-        if (!selected) return;
-        const detail = await port({ command: 'nfl.game.read', mode: 'read',
-          arguments: { league, game: selected.id } });
-        let followed = parseHostedGame(detail.data, league, selected.id)
+        if (current()) setBoard({ view, error: '', at: Date.now(), seq: request });
+      } catch (e: unknown) {
+        const error = e instanceof Error ? e.message : String(e);
+        if (current()) setBoard(prior => ({ ...prior, error }));
+      }
+    };
+    void loadBoard();
+    const off = onChange(() => { void loadBoard(); });
+    return () => { live = false; off(); };
+  }, [league, port, onChange]);
+
+  const key = chosen || preferred;
+  const selected = useMemo(() => {
+    if (!board.view) return undefined;
+    return board.view.games.find(g => `${g.away.abbreviation}-${g.home.abbreviation}` === key)
+      ?? board.view.games.find(g => g.status === 'in');
+  }, [board.view, key]);
+  const selectedId = selected?.id ?? '';
+
+  useEffect(() => {
+    if (!selected || !selectedId) return;
+    let live = true;
+    const request = ++detailGeneration.current;
+    const current = () => live && request === detailGeneration.current;
+    const loadDetail = async () => {
+      try {
+        const reply = await port({ command: 'nfl.game.read', mode: 'read',
+          arguments: { league, game: selectedId } });
+        let followed = parseHostedGame(reply.data, league, selectedId)
           ?? (selected.status === 'pre' ? selected : null);
         if (followed && followed.status === 'pre') {
           try {
             const pre = await port({ command: 'nfl.game.pregame.read', mode: 'read',
-              arguments: { league, game: selected.id } });
-            followed = { ...followed, ...parseHostedPregame(pre.data, league, selected.id) };
+              arguments: { league, game: selectedId } });
+            followed = { ...followed, ...parseHostedPregame(pre.data, league, selectedId) };
           } catch (error: unknown) {
             // Older servers or unavailable pre-game cache still render the preview without these fields.
             console.debug('Pre-game read failed:', error);
           }
         }
-        view.followed = followed;
-        if (current()) setHeld({ view, error: '', at: Date.now() });
+        if (current()) setDetail({ gameId: selectedId, followed, error: '' });
       } catch (e: unknown) {
         const error = e instanceof Error ? e.message : String(e);
-        if (current()) setHeld(prior => ({ view: prior.view, error, at: prior.at }));
+        if (current()) setDetail(prior => ({
+          gameId: selectedId,
+          followed: prior?.gameId === selectedId ? prior.followed : null,
+          error,
+        }));
       }
     };
-    void load();
-    const off = onChange(() => { void load(); });
-    return () => { live = false; off(); };
-  }, [league, port, onChange, chosen, preferred]);
+    void loadDetail();
+    return () => { live = false; };
+    // Re-read detail when the board refreshes (board.seq) or the selected game changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [league, port, board.seq, selectedId]);
+
+  const view = useMemo<LiveView | undefined>(() => {
+    if (!board.view) return undefined;
+    const followed = selectedId && detail?.gameId === selectedId ? detail.followed : null;
+    return { ...board.view, followed };
+  }, [board.view, detail, selectedId]);
+  const error = board.error || (selectedId ? detail?.error ?? '' : '');
   // heldAt: when the last held board read resolved (the view's asOf is only a display string).
-  return { view: held.view, error: held.error, heldAt: held.at, follow: choose, prefer };
+  return { view, error, heldAt: board.at, follow: choose, prefer };
 }

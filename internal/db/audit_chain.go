@@ -169,9 +169,49 @@ func checkAuditTip(ctx context.Context, tx *sql.Tx, head AuditHead) error {
 	return nil
 }
 
+type auditChainRow struct {
+	sequence int64
+	entryKey string
+	digest   string
+	previous string
+	hash     string
+}
+
+func readAuditChain(ctx context.Context, tx *sql.Tx, source string) ([]auditChainRow, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT sequence,entry_key,digest,previous,hash FROM audit_chain WHERE source=? ORDER BY sequence`,
+		source)
+	if err != nil {
+		return nil, fmt.Errorf("verify audit chain: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var chain []auditChainRow
+	for rows.Next() {
+		var r auditChainRow
+		if err := rows.Scan(&r.sequence, &r.entryKey, &r.digest, &r.previous, &r.hash); err != nil {
+			return nil, fmt.Errorf("verify audit chain row: %w", err)
+		}
+		chain = append(chain, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("verify audit chain: %w", err)
+	}
+	return chain, nil
+}
+
+func auditChainMatches(link auditChainRow, size int64, key, digest, previous, hash string) bool {
+	return link.sequence == size && link.entryKey == key && link.digest == digest &&
+		link.previous == previous && link.hash == hash
+}
+
 // VerifyAudit compares every original row (before decoding/upcasting) and chain link in one snapshot.
 func VerifyAudit(ctx context.Context, tx *sql.Tx, source, query string) (AuditHead, error) {
 	head, err := ReadAuditHead(ctx, tx, source)
+	if err != nil {
+		return AuditHead{}, err
+	}
+	// Close the audit_chain cursor before opening the source cursor on the same SQLite tx.
+	chain, err := readAuditChain(ctx, tx, source)
 	if err != nil {
 		return AuditHead{}, err
 	}
@@ -188,12 +228,9 @@ func VerifyAudit(ctx context.Context, tx *sql.Tx, source, query string) (AuditHe
 			return AuditHead{}, fmt.Errorf("verify audit row: %w", err)
 		}
 		size++
-		hash := auditHash(source, size, key, auditDigest(payload), previous)
-		var matches bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM audit_chain WHERE source=? AND sequence=? AND entry_key=? AND digest=? AND previous=? AND hash=?)`, source, size, key, auditDigest(payload), previous, hash).Scan(&matches); err != nil {
-			return AuditHead{}, fmt.Errorf("verify audit link: %w", err)
-		}
-		if !matches {
+		digest := auditDigest(payload)
+		hash := auditHash(source, size, key, digest, previous)
+		if int(size) > len(chain) || !auditChainMatches(chain[size-1], size, key, digest, previous, hash) {
 			return AuditHead{}, fmt.Errorf("audit integrity check failed at entry %d", size)
 		}
 		previous = hash
@@ -201,10 +238,7 @@ func VerifyAudit(ctx context.Context, tx *sql.Tx, source, query string) (AuditHe
 	if err := rows.Err(); err != nil {
 		return AuditHead{}, fmt.Errorf("verify audit rows: %w", err)
 	}
-	var count int64
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM audit_chain WHERE source=?`, source).Scan(&count); err != nil {
-		return AuditHead{}, fmt.Errorf("verify audit size: %w", err)
-	}
+	count := int64(len(chain))
 	if count != size || head.Size != size || head.Hash != previous || head.Baseline < 0 || head.Baseline > size {
 		return AuditHead{}, fmt.Errorf("audit integrity check failed: head or tail mismatch")
 	}

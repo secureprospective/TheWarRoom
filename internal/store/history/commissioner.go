@@ -42,8 +42,20 @@ func commissionerRecords(events []LeagueEvent) ([]commissioner.Record, error) {
 // Decoded records are cached read-only; each caller gets a deep copy it may change freely.
 type recordRevision struct {
 	revision int64
+	used     uint64
 	records  []commissioner.Record
 	lineups  *commissioner.LineupLedger
+}
+
+// nextRecordUse returns a monotonic access counter for s.records; caller holds recordsMu.
+func (s *Store) nextRecordUse() uint64 {
+	var maxUsed uint64
+	for _, hit := range s.records {
+		if hit.used > maxUsed {
+			maxUsed = hit.used
+		}
+	}
+	return maxUsed + 1
 }
 
 // transactionRecords returns records the caller owns outright (write and preview paths change them).
@@ -109,12 +121,20 @@ func (s *Store) cachedTransactionRecords(ctx context.Context, tx *sql.Tx, league
 	}
 	s.recordsMu.Lock()
 	defer s.recordsMu.Unlock()
-	hit := s.records[league]
-	if hit.revision > revision {
-		hit = recordRevision{}
+	hit, ok := s.records[league]
+	if ok && hit.revision > revision {
+		hit, ok = recordRevision{}, false
+		if revision == 0 {
+			delete(s.records, league)
+		}
 	}
-	if hit.revision == revision {
+	if ok && hit.revision == revision {
+		hit.used = s.nextRecordUse()
+		s.records[league] = hit
 		return hit.records, nil
+	}
+	if revision == 0 {
+		return nil, nil
 	}
 	rows, err := tx.QueryContext(ctx, eventsQuery, league, commissioner.Stream, hit.revision)
 	if err != nil {
@@ -776,7 +796,7 @@ func (s *Store) prepareCommissionerTrial(ctx context.Context, raw *commissioner.
 }
 
 const (
-	maxCachedLeagues = 4
+	maxCachedLeagues = 16
 	maxCachedRecords = 100_000
 )
 
@@ -791,13 +811,30 @@ func (s *Store) cacheRecords(league string, revision int64, records []commission
 	for _, hit := range s.records {
 		retained += len(hit.records)
 	}
-	if retained > maxCachedRecords || len(s.records) >= maxCachedLeagues {
-		clear(s.records)
+	for retained > maxCachedRecords || len(s.records) >= maxCachedLeagues {
+		if len(s.records) == 0 {
+			break
+		}
+		var oldestLeague string
+		var oldestUsed uint64
+		first := true
+		for k, hit := range s.records {
+			if first || hit.used < oldestUsed {
+				oldestLeague, oldestUsed, first = k, hit.used, false
+			}
+		}
+		retained -= len(s.records[oldestLeague].records)
+		delete(s.records, oldestLeague)
 	}
 	if s.records == nil {
 		s.records = map[string]recordRevision{}
 	}
 	records = commissioner.WithReplayCache(records)
-	s.records[league] = recordRevision{revision: revision, records: records, lineups: commissioner.NewLineupLedger(records)}
+	s.records[league] = recordRevision{
+		revision: revision,
+		used:     s.nextRecordUse(),
+		records:  records,
+		lineups:  commissioner.NewLineupLedger(records),
+	}
 	return records
 }

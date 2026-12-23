@@ -1,6 +1,7 @@
 package history
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -83,26 +84,28 @@ func (candidate LiveGeneration) Validate() error {
 		return fmt.Errorf("invalid or oversized live generation")
 	}
 
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
 	size := 0
 	for _, line := range candidate.Lines {
 		if err := candidate.validateLine(line); err != nil {
 			return err
 		}
-		body, err := json.Marshal(line)
-		if err != nil {
+		buf.Reset()
+		if err := enc.Encode(line); err != nil {
 			return fmt.Errorf("measure live line: %w", err)
 		}
-		size += len(body)
+		size += buf.Len() - 1 // json.Encoder.Encode appends a trailing '\n'
 		if size > 16<<20 {
 			return fmt.Errorf("live lines exceed 16 MiB")
 		}
 	}
 
-	body, err := json.Marshal(candidate)
-	if err != nil {
+	buf.Reset()
+	if err := enc.Encode(candidate); err != nil {
 		return fmt.Errorf("measure live generation: %w", err)
 	}
-	if len(body) > 16<<20 {
+	if buf.Len()-1 > 16<<20 {
 		return fmt.Errorf("live generation exceeds 16 MiB")
 	}
 	return nil
@@ -132,6 +135,14 @@ func (o *LiveOverlay) Publish(candidate LiveGeneration) error {
 	if err := candidate.Validate(); err != nil {
 		return err
 	}
+	return o.PublishValidated(candidate)
+}
+
+// PublishValidated stores a generation that the caller already passed through Validate.
+func (o *LiveOverlay) PublishValidated(candidate LiveGeneration) error {
+	if candidate.ID == "" {
+		return fmt.Errorf("invalid or oversized live generation")
+	}
 	held := deepclone.Of(candidate)
 	o.current.Store(&held)
 	return nil
@@ -142,6 +153,14 @@ func (o *LiveOverlay) Publish(candidate LiveGeneration) error {
 func (o *LiveOverlay) PublishClosed(candidate LiveGeneration) error {
 	if err := candidate.Validate(); err != nil {
 		return err
+	}
+	return o.PublishClosedValidated(candidate)
+}
+
+// PublishClosedValidated stores a finished week's generation that the caller already validated.
+func (o *LiveOverlay) PublishClosedValidated(candidate LiveGeneration) error {
+	if candidate.ID == "" {
+		return fmt.Errorf("invalid or oversized live generation")
 	}
 	held := deepclone.Of(candidate)
 	for {

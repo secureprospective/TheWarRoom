@@ -83,6 +83,10 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		rec.judge = t.Judge
 	}
 	rec.secret = req.URL.Query().Get("APIKEY")
+	if rec.secret != "" {
+		rec.secretBytes = []byte(rec.secret)
+		rec.escapedBytes = []byte(url.QueryEscape(rec.secret)) // never shorter than the key itself
+	}
 	gz.Reset(&rec.buf)
 	resp.Body = rec
 	return resp, nil
@@ -91,20 +95,22 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 // recorder tees a response body into a hash and a gzip buffer, and records once: at the end
 // of the body, or at Close if the caller stopped early.
 type recorder struct {
-	body   io.ReadCloser
-	sink   Sink
-	ctx    context.Context //nolint:containedctx // the record outlives the request's own context
-	fetch  Fetch
-	hash   hash.Hash
-	buf    bytes.Buffer
-	gz     *gzip.Writer
-	size   int64
-	done   bool
-	secret string
-	tail   []byte
-	leaked bool
-	judge  func(url string, body []byte) string
-	head   []byte // the body's first judgedBytes+1 bytes, kept only for judge
+	body         io.ReadCloser
+	sink         Sink
+	ctx          context.Context //nolint:containedctx // the record outlives the request's own context
+	fetch        Fetch
+	hash         hash.Hash
+	buf          bytes.Buffer
+	gz           *gzip.Writer
+	size         int64
+	done         bool
+	secret       string
+	secretBytes  []byte
+	escapedBytes []byte
+	tail         []byte
+	leaked       bool
+	judge        func(url string, body []byte) string
+	head         []byte // the body's first judgedBytes+1 bytes, kept only for judge
 }
 
 func (r *recorder) Read(p []byte) (int, error) {
@@ -112,14 +118,12 @@ func (r *recorder) Read(p []byte) (int, error) {
 	if n > 0 && !r.done {
 		if r.secret != "" && !r.leaked {
 			r.tail = append(r.tail, p[:n]...)
-			joined := r.tail
-			escaped := url.QueryEscape(r.secret) // never shorter than the key itself
-			r.leaked = bytes.Contains(joined, []byte(r.secret)) || bytes.Contains(joined, []byte(escaped))
-			keep := len(escaped) - 1
-			if len(joined) > keep {
-				joined = joined[len(joined)-keep:]
+			r.leaked = bytes.Contains(r.tail, r.secretBytes) || bytes.Contains(r.tail, r.escapedBytes)
+			keep := len(r.escapedBytes) - 1
+			if len(r.tail) > keep {
+				copy(r.tail, r.tail[len(r.tail)-keep:])
+				r.tail = r.tail[:keep]
 			}
-			r.tail = append([]byte(nil), joined...)
 		}
 		if r.judge != nil && len(r.head) <= judgedBytes {
 			r.head = append(r.head, p[:min(n, judgedBytes+1-len(r.head))]...)

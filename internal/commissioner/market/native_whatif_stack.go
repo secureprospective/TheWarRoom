@@ -85,11 +85,7 @@ func QuoteWhatIfStack(raw RawWhatIfStack, records []commissioner.Record, now tim
 		return WhatIfStack{}, fmt.Errorf("read baseline cap runway: %w", err)
 	}
 	original := *base.Assets.Snapshot
-	state := whatIfState{base: base, schedules: make(map[string][]nativecheck.SeasonAmount),
-		removed: make(map[string]bool), statuses: make(map[string]domain.ContractStatus),
-		trails: make(map[string]nativecheck.Trail),
-		used:   contractDecisionTrail(records, franchise, "", base.Rules.Season).Used,
-		quotes: make([]ContractQuote, 0, len(raw.Moves))}
+	state := newWhatIfState(base, records, franchise, len(raw.Moves))
 	out := WhatIfStack{League: raw.League, Revision: int64(len(records)), Season: base.Rules.Season, Before: before}
 	if err := state.quoteMoves(raw, records, zone, facts, franchise, original); err != nil {
 		return WhatIfStack{}, err
@@ -102,6 +98,29 @@ func QuoteWhatIfStack(raw RawWhatIfStack, records []commissioner.Record, now tim
 		return WhatIfStack{}, fmt.Errorf("read stacked cap runway: %w", err)
 	}
 	return out, nil
+}
+
+func newWhatIfState(base commissioner.NativeBase, records []commissioner.Record, franchise string,
+	moveCount int) whatIfState {
+	baseAdjustments := make([]commissioner.NativeCharge, 0)
+	for _, c := range base.Assets.Snapshot.Adjustments {
+		if c.Franchise == franchise {
+			baseAdjustments = append(baseAdjustments, c)
+		}
+	}
+	latest := latestContractDecisions(records)
+	used := make(map[nativecheck.ContractAction]int)
+	for id, record := range latest {
+		if id.franchise == franchise && id.season == base.Rules.Season {
+			used[nativecheck.ContractAction(record.Command.Args.ContractDecision.Action)]++
+		}
+	}
+	return whatIfState{base: base, latest: latest, baseAdjustments: baseAdjustments,
+		schedules: make(map[string][]nativecheck.SeasonAmount),
+		removed:   make(map[string]bool), statuses: make(map[string]domain.ContractStatus),
+		trails: make(map[string]nativecheck.Trail),
+		used:   used,
+		quotes: make([]ContractQuote, 0, moveCount)}
 }
 
 func (s *whatIfState) quoteMoves(raw RawWhatIfStack, records []commissioner.Record, zone *time.Location,
@@ -124,7 +143,7 @@ func (s *whatIfState) quoteMoves(raw RawWhatIfStack, records []commissioner.Reco
 			MoveCents: move.MoveCents, AmountCents: move.AmountCents, Reason: move.Reason}
 		trail, ok := s.trails[move.Player]
 		if !ok {
-			trail = whatIfDecisionTrail(records, franchise, move.Player, s.base.Rules.Season)
+			trail = whatIfDecisionTrailFrom(s.latest, franchise, move.Player, s.base.Rules.Season)
 		}
 		trail.Used = s.used
 		s.trails[move.Player] = trail
@@ -145,24 +164,46 @@ func (s *whatIfState) quoteMoves(raw RawWhatIfStack, records []commissioner.Reco
 }
 
 type whatIfState struct {
-	base      commissioner.NativeBase
-	quotes    []ContractQuote
-	schedules map[string][]nativecheck.SeasonAmount
-	removed   map[string]bool
-	statuses  map[string]domain.ContractStatus
-	trails    map[string]nativecheck.Trail
-	used      map[nativecheck.ContractAction]int
-	charges   []commissioner.NativeCharge
+	base            commissioner.NativeBase
+	latest          map[decisionKey]commissioner.Record
+	baseAdjustments []commissioner.NativeCharge
+	quotes          []ContractQuote
+	schedules       map[string][]nativecheck.SeasonAmount
+	removed         map[string]bool
+	statuses        map[string]domain.ContractStatus
+	trails          map[string]nativecheck.Trail
+	used            map[nativecheck.ContractAction]int
+	charges         []commissioner.NativeCharge
 }
 
-func whatIfDecisionTrail(records []commissioner.Record, franchise, player string, season int) nativecheck.Trail {
-	trail := contractDecisionTrail(records, franchise, player, season)
-	for key, record := range latestContractDecisions(records) {
-		if key.franchise == franchise && key.player == player && key.season == season &&
-			nativecheck.ContractAction(record.Command.Args.ContractDecision.Action) == nativecheck.ActionExtension {
+func whatIfDecisionTrailFrom(latest map[decisionKey]commissioner.Record, franchise, player string,
+	season int) nativecheck.Trail {
+	trail := nativecheck.Trail{Used: map[nativecheck.ContractAction]int{}}
+	tags := map[int]nativecheck.Pricing{}
+	for id, record := range latest {
+		if id.franchise != franchise {
+			continue
+		}
+		action := nativecheck.ContractAction(record.Command.Args.ContractDecision.Action)
+		if id.season == season {
+			if id.player != player {
+				trail.Used[action]++
+			} else if action == nativecheck.ActionExtension {
+				trail.Extensions++
+			}
+			continue
+		}
+		if id.player != player {
+			continue
+		}
+		if action == nativecheck.ActionExtension {
 			trail.Extensions++
 		}
+		if action == nativecheck.ActionTag {
+			tags[id.season] = record.Command.Args.ContractDecisionOutcome.Pricing
+		}
 	}
+	trail.ConsecutiveTags, trail.FirstTag = consecutiveTags(tags, season, trail.FirstTag)
 	return trail
 }
 
@@ -224,7 +265,7 @@ func (s whatIfState) readingBase(original commissioner.RawNativeSnapshot, season
 		}
 		seed.Players = append(seed.Players, player)
 	}
-	seed.Adjustments = append(slices.Clone(original.Adjustments), s.charges...)
+	seed.Adjustments = append(slices.Clone(s.baseAdjustments), s.charges...)
 	assets := s.base.Assets
 	assets.Snapshot = &seed
 	base := s.base

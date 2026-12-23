@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -150,9 +151,15 @@ func validateNames(names Value[map[string]string]) error {
 	return nil
 }
 
-// menus is every closed list of options a rule value may take, by the value's type name.
-func menus() map[string][]string {
-	return map[string][]string{
+// menuIndex holds the closed option lists and matching lookup sets, built once and read-only.
+type menuIndex struct {
+	lists map[string][]string
+	sets  map[string]map[string]struct{}
+}
+
+//nolint:gochecknoglobals // fixed by the code, built once, read-only
+var cachedMenus = sync.OnceValue(func() menuIndex {
+	lists := map[string][]string{
 		"LineupLock":     {"each_player_game", "first_kickoff"},
 		"StartingAssets": {"empty", "held"},
 		"Format":         {"head_to_head"}, "InitialRosters": {"draft", "free_agency"},
@@ -171,17 +178,28 @@ func menus() map[string][]string {
 		"Position":    {"QB", "RB", "WR", "TE", "PK", "DT", "DE", "LB", "CB", "S", "OL"},
 		"LineupGroup": {"offense", "defense", "total"},
 	}
-}
+	sets := make(map[string]map[string]struct{}, len(lists))
+	for kind, options := range lists {
+		set := make(map[string]struct{}, len(options))
+		for _, opt := range options {
+			set[opt] = struct{}{}
+		}
+		sets[kind] = set
+	}
+	return menuIndex{lists: lists, sets: sets}
+})
+
+// menus is every closed list of options a rule value may take, by the value's type name.
+// The returned map and slices are shared and read-only.
+func menus() map[string][]string { return cachedMenus().lists }
 
 func validateMenu(kind, value string) error {
-	choices, found := menus()[kind]
+	set, found := cachedMenus().sets[kind]
 	if !found {
 		return nil
 	}
-	for _, choice := range choices {
-		if value == choice {
-			return nil
-		}
+	if _, ok := set[value]; ok {
+		return nil
 	}
 	return fmt.Errorf("choose an available option")
 }

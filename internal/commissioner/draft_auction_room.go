@@ -77,15 +77,36 @@ func auctionRoom(records []Record, key DraftKey, at time.Time) (*DraftAuction, b
 	case a.Paused:
 		out.Phase = "paused"
 	}
-	for _, f := range s.Order {
-		out.Teams = append(out.Teams, DraftAuctionTeam{Franchise: f, Room: s.Room[f], Spent: a.Spent(f),
-			MaxBid: s.MaxBid(a, f), Bought: a.Bought(f)})
-	}
+	spentByTeam := make(map[string]domain.Money, len(s.Order))
+	boughtByTeam := make(map[string]int, len(s.Order))
+	out.Sales = make([]DraftAuctionSale, 0, len(a.Sales))
 	for _, sale := range a.Sales {
+		spentByTeam[sale.Franchise] += sale.Salary
+		boughtByTeam[sale.Franchise]++
 		out.Sales = append(out.Sales, DraftAuctionSale{Player: sale.Player, Franchise: sale.Franchise,
 			Salary: sale.Salary, SoldAt: sale.SoldAt})
 	}
+	out.Teams = make([]DraftAuctionTeam, 0, len(s.Order))
+	for _, f := range s.Order {
+		bought := boughtByTeam[f]
+		spent := spentByTeam[f]
+		out.Teams = append(out.Teams, DraftAuctionTeam{Franchise: f, Room: s.Room[f], Spent: spent,
+			MaxBid: auctionMaxBid(s, f, bought, spent), Bought: bought})
+	}
 	return out, true, nil
+}
+
+// auctionMaxBid mirrors rookiedraft.AuctionSetup.MaxBid using pre-aggregated team totals.
+func auctionMaxBid(s rookiedraft.AuctionSetup, franchise string, bought int, spent domain.Money) domain.Money {
+	if bought >= s.Quota {
+		return 0
+	}
+	left := max(s.Spots-bought-1, 0)
+	most := s.Room[franchise] - spent - domain.Money(left)*s.MinimumSalary
+	if most < s.MinimumSalary {
+		return 0
+	}
+	return most
 }
 
 // auctionTaken is every player sold or on the block, so the board drops them.

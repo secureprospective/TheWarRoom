@@ -3,7 +3,6 @@ package commissioner
 import (
 	"cmp"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/secureprospective/TheWarRoom/internal/domain"
@@ -34,26 +33,65 @@ func NativeCapRunway(base NativeBase, franchise string) ([]NativeCapYear, error)
 }
 
 func NativeCapRunwayProjected(base NativeBase, franchise string, projection NativeCapProjection) ([]NativeCapYear, error) {
-	seed, rules := base.Assets.Snapshot, base.Rules
-	cuts := map[string]bool{}
-	for _, record := range base.Records {
+	seed := base.Assets.Snapshot
+	cuts := capRunwayCuts(base.Records)
+	players := filterFranchisePlayers(seed.Players, franchise)
+	charges := filterFranchiseCharges(seed.Adjustments, franchise, projection.Charges)
+	return nativeCapRunwayGrouped(base, franchise, players, charges, cuts, projection)
+}
+
+func capRunwayCuts(records []Record) map[string]bool {
+	cuts := make(map[string]bool, len(records))
+	for _, record := range records {
 		cuts[record.Receipt.Entry] = record.Command.Command == RosterCut || (record.Command.Command == RosterAdd &&
 			record.Command.Args.Waiver != nil && record.Command.Args.Waiver.Drop != "")
 	}
-	horizon := runwayHorizon(seed.Players, franchise, rules.Season, rules.Contracts.MaximumYears.Value)
+	return cuts
+}
+
+func filterFranchisePlayers(players []NativePlayer, franchise string) []NativePlayer {
+	var out []NativePlayer
+	for _, p := range players {
+		if p.Franchise == franchise {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func filterFranchiseCharges(baseCharges []NativeCharge, franchise string, extra []NativeCharge) []NativeCharge {
+	var out []NativeCharge
+	for _, c := range baseCharges {
+		if c.Franchise == franchise {
+			out = append(out, c)
+		}
+	}
+	for _, c := range extra {
+		if c.Franchise == franchise {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func nativeCapRunwayGrouped(base NativeBase, franchise string, players []NativePlayer,
+	projectedCharges []NativeCharge, cuts map[string]bool,
+	projection NativeCapProjection) ([]NativeCapYear, error) {
+	seed, rules := base.Assets.Snapshot, base.Rules
+	horizon := runwayHorizonGrouped(players, rules.Season, rules.Contracts.MaximumYears.Value)
 	for _, schedule := range projection.Salaries {
 		horizon = max(horizon, lastScheduleSeason(schedule)-rules.Season+1)
 	}
-	projectedCharges := append(slices.Clone(seed.Adjustments), projection.Charges...)
+	missing := seed.CheckContracts(franchise)
 	out := make([]NativeCapYear, 0, horizon)
 	for season := rules.Season; season < rules.Season+horizon; season++ {
-		players := runwayPlayers(seed, franchise, projection, season)
-		charges, liveCharges := runwayCharges(projectedCharges, cuts, franchise, season)
-		total, err := nativecheck.CheckCap(rules.Cap, players, charges, time.UTC)
+		capPlayers := runwayPlayersGrouped(players, projection, season)
+		charges, liveCharges := runwayChargesGrouped(projectedCharges, cuts, season)
+		total, err := nativecheck.CheckCap(rules.Cap, capPlayers, charges, time.UTC)
 		if err != nil {
 			return nil, fmt.Errorf("count cap runway for %s in %d: %w", franchise, season, err)
 		}
-		live, err := nativecheck.CheckCap(rules.Cap, players, liveCharges, time.UTC)
+		live, err := nativecheck.CheckCap(rules.Cap, capPlayers, liveCharges, time.UTC)
 		if err != nil {
 			return nil, fmt.Errorf("count commitments for %s in %d: %w", franchise, season, err)
 		}
@@ -61,22 +99,22 @@ func NativeCapRunwayProjected(base NativeBase, franchise string, projection Nati
 		if err != nil {
 			return nil, fmt.Errorf("count dead cap for %s in %d: %w", franchise, season, err)
 		}
-		row := capRunwayYear(season, live, total, dead, counted, seed.CheckContracts(franchise))
+		row := capRunwayYear(season, live, total, dead, counted, missing)
 		out = append(out, row)
 	}
 	return out, nil
 }
 
-func runwayPlayers(seed *RawNativeSnapshot, franchise string, projection NativeCapProjection,
+func runwayPlayersGrouped(franchisePlayers []NativePlayer, projection NativeCapProjection,
 	season int) []nativecheck.CapPlayer {
-	players := []nativecheck.CapPlayer{}
-	for _, player := range seed.Players {
+	players := make([]nativecheck.CapPlayer, 0, len(franchisePlayers))
+	for _, player := range franchisePlayers {
 		schedule := projection.Salaries[player.ID]
 		if len(schedule) == 0 {
 			schedule = player.ContractSchedule
 		}
 		lastSeason := max(player.ExpirationYear, lastScheduleSeason(schedule))
-		if player.Franchise == franchise && !projection.Removed[player.ID] && cmp.Or(lastSeason, season) >= season {
+		if !projection.Removed[player.ID] && cmp.Or(lastSeason, season) >= season {
 			players = append(players, nativecheck.CapPlayer{Salary: projectedSalary(schedule, season, player.Salary),
 				Status: player.Status})
 		}
@@ -84,11 +122,11 @@ func runwayPlayers(seed *RawNativeSnapshot, franchise string, projection NativeC
 	return players
 }
 
-func runwayCharges(projected []NativeCharge, cuts map[string]bool, franchise string, season int) (
+func runwayChargesGrouped(projected []NativeCharge, cuts map[string]bool, season int) (
 	[]domain.Money, []domain.Money) {
-	charges, live := []domain.Money{}, []domain.Money{}
+	charges, live := make([]domain.Money, 0, len(projected)), make([]domain.Money, 0, len(projected))
 	for _, charge := range projected {
-		if charge.Franchise != franchise || charge.Season != 0 && charge.Season != season {
+		if charge.Season != 0 && charge.Season != season {
 			continue
 		}
 		charges = append(charges, charge.Amount)
@@ -116,12 +154,10 @@ func projectedSalary(schedule []nativecheck.SeasonAmount, season int, fallback d
 	return fallback
 }
 
-func runwayHorizon(players []NativePlayer, franchise string, firstSeason, maxYears int) int {
+func runwayHorizonGrouped(players []NativePlayer, firstSeason, maxYears int) int {
 	horizon := max(maxYears, 1)
 	for _, p := range players {
-		if p.Franchise == franchise {
-			horizon = max(horizon, p.ExpirationYear-firstSeason+1)
-		}
+		horizon = max(horizon, p.ExpirationYear-firstSeason+1)
 	}
 	return horizon
 }

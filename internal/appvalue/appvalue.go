@@ -129,7 +129,7 @@ func Value(ctx context.Context, facts Facts, set params.Set, franchise string, i
 	if err != nil {
 		return out, fmt.Errorf("league values: %w", err)
 	}
-	scores, err := valuation.Scores(rosterState{in}, spec)
+	scores, err := valuation.Scores(newIndexedRosterState(in), spec)
 	if err != nil {
 		return out, fmt.Errorf("league values: %w", err)
 	}
@@ -443,21 +443,43 @@ func countable(all []Player) map[string][]powerrankings.CountValue {
 	return byFranchise
 }
 
+// indexedRosterState pre-indexes rosters once per Value call, avoiding 32x full-league copy+sort.
+type indexedRosterState struct {
+	list    []string
+	rosters map[string][]state.PlayerState
+}
+
+func newIndexedRosterState(in Inputs) indexedRosterState {
+	ids := sortedOwners(in.Owner)
+	rosters := make(map[string][]state.PlayerState, len(in.Franchises))
+	for _, id := range ids {
+		fid := in.Owner[id]
+		if fid == "" {
+			continue
+		}
+		p := in.Contracts[id]
+		p.MFLID = id
+		rosters[fid] = append(rosters[fid], p)
+	}
+	return indexedRosterState{list: franchises(in), rosters: rosters}
+}
+
+func (r indexedRosterState) Franchises() []string { return r.list }
+func (r indexedRosterState) Roster(fid string) ([]state.PlayerState, bool) {
+	return r.rosters[fid], true
+}
+func (indexedRosterState) FranchiseState(string) (state.FranchiseState, bool) {
+	return state.FranchiseState{}, false
+}
+func (indexedRosterState) CapUsed(string) (domain.Money, bool)     { return 0, false }
+func (indexedRosterState) Player(string) (state.PlayerState, bool) { return state.PlayerState{}, false }
+
 // rosterState supplies the selected league's contracts to the existing run adjustment.
 type rosterState struct{ in Inputs }
 
 func (r rosterState) Franchises() []string { return franchises(r.in) }
 func (r rosterState) Roster(fid string) ([]state.PlayerState, bool) {
-	var out []state.PlayerState
-	for _, id := range sortedOwners(r.in.Owner) {
-		if r.in.Owner[id] != fid {
-			continue
-		}
-		p := r.in.Contracts[id]
-		p.MFLID = id
-		out = append(out, p)
-	}
-	return out, true
+	return newIndexedRosterState(r.in).Roster(fid)
 }
 func (rosterState) FranchiseState(string) (state.FranchiseState, bool) {
 	return state.FranchiseState{}, false

@@ -90,19 +90,26 @@ func buildCatalogue() []CatalogueField {
 	return result
 }
 
-func sectionLabels() map[string]string {
+//nolint:gochecknoglobals // fixed by the code, built once, read-only
+var cachedSectionLabels = sync.OnceValue(func() map[string]string {
 	return map[string]string{"league": "League shape", "roster": "Roster", "lineup": "Lineup",
 		"scoring": "Scoring", "standings": "Standings", "cap": "Salary cap", "contracts": "Contracts",
 		"ir": "IR", "taxi": "Taxi squad", "waivers": "Waivers", "bids": "Free-agent bids", "trades": "Trades",
-		"transactions": "Reference transactions", "mfl": "MFL reference", "schedule": "Schedule", "playoffs": "Playoffs", "house": "House rules", "calendar": "Calendar",
+		"transactions": "Reference transactions", "mfl": "MFL reference", "schedule": "Schedule",
+		"playoffs": "Playoffs", "house": "House rules", "calendar": "Calendar",
 		"draft": "Draft", "notify": "Notifications", "players": "Player pools"}
-}
+})
 
-// percentFields hold a share of one, which a GM reads as a percentage.
-func percentFields() map[FieldPath]bool {
+func sectionLabels() map[string]string { return cachedSectionLabels() }
+
+//nolint:gochecknoglobals // fixed by the code, built once, read-only
+var cachedPercentFields = sync.OnceValue(func() map[FieldPath]bool {
 	return map[FieldPath]bool{"cap.irShare": true, "cap.taxiShare": true, "contracts.deadCap": true,
 		"contracts.restructuredDeadCap": true}
-}
+})
+
+// percentFields hold a share of one, which a GM reads as a percentage.
+func percentFields() map[FieldPath]bool { return cachedPercentFields() }
 
 func fieldBounds(path FieldPath, schema *ValueSchema) {
 	switch path {
@@ -204,28 +211,26 @@ func catalogueChoices(kind string) []Choice {
 }
 
 func DecodeSetting(path FieldPath, body json.RawMessage) (Setting, error) {
-	for _, f := range ruleFields() {
-		if f.pathName() != path {
-			continue
-		}
-		v := reflect.New(reflect.TypeOf(f.read(RuleSet{}))).Elem()
-		if err := decodeNatural(body, v); err != nil {
-			return nil, fmt.Errorf("%s: %w", f.labelText(), err)
-		}
-		setting, ok := v.Interface().(Setting)
-		if !ok {
-			return nil, fmt.Errorf("choose the correct kind of rule value")
-		}
-		var r RuleSet
-		if err := f.apply(&r, setting); err != nil {
-			return nil, err
-		}
-		if err := validateRules(r); err != nil {
-			return nil, err
-		}
-		return setting, nil
+	f, ok := lookupRuleField(path)
+	if !ok {
+		return nil, fmt.Errorf("choose a recognised league rule")
 	}
-	return nil, fmt.Errorf("choose a recognised league rule")
+	v := reflect.New(reflect.TypeOf(f.read(RuleSet{}))).Elem()
+	if err := decodeNatural(body, v); err != nil {
+		return nil, fmt.Errorf("%s: %w", f.labelText(), err)
+	}
+	setting, ok := v.Interface().(Setting)
+	if !ok {
+		return nil, fmt.Errorf("choose the correct kind of rule value")
+	}
+	var r RuleSet
+	if err := f.apply(&r, setting); err != nil {
+		return nil, err
+	}
+	if err := validateRules(r); err != nil {
+		return nil, err
+	}
+	return setting, nil
 }
 
 func isValueType(t reflect.Type) bool {
@@ -386,30 +391,28 @@ func EncodeStored(s Setting) (json.RawMessage, error) {
 
 // DecodeStored reads a value written by EncodeStored and validates it for its field.
 func DecodeStored(path FieldPath, body json.RawMessage) (Setting, error) {
-	for _, f := range ruleFields() {
-		if f.pathName() != path {
-			continue
-		}
-		v := reflect.New(reflect.TypeOf(f.read(RuleSet{})))
-		decoder := json.NewDecoder(bytes.NewReader(body))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(v.Interface()); err != nil {
-			return nil, fmt.Errorf("%s: read recorded value: %w", f.labelText(), err)
-		}
-		if err := decoder.Decode(&struct{}{}); err != io.EOF {
-			return nil, fmt.Errorf("%s: send one recorded value", f.labelText())
-		}
-		setting, ok := v.Elem().Interface().(Setting)
-		if !ok {
-			return nil, fmt.Errorf("choose the correct kind of rule value")
-		}
-		var r RuleSet
-		if err := f.apply(&r, setting); err != nil {
-			return nil, err
-		}
-		return setting, nil
+	f, ok := lookupRuleField(path)
+	if !ok {
+		return nil, fmt.Errorf("choose a recognised league rule")
 	}
-	return nil, fmt.Errorf("choose a recognised league rule")
+	v := reflect.New(reflect.TypeOf(f.read(RuleSet{})))
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(v.Interface()); err != nil {
+		return nil, fmt.Errorf("%s: read recorded value: %w", f.labelText(), err)
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return nil, fmt.Errorf("%s: send one recorded value", f.labelText())
+	}
+	setting, ok := v.Elem().Interface().(Setting)
+	if !ok {
+		return nil, fmt.Errorf("choose the correct kind of rule value")
+	}
+	var r RuleSet
+	if err := f.apply(&r, setting); err != nil {
+		return nil, err
+	}
+	return setting, nil
 }
 
 func ReadSettings(r RuleSet) []SettingReading {
