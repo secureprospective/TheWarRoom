@@ -527,6 +527,56 @@ func BenchmarkLiveCommitCommand(b *testing.B) {
 	b.Run("LineupSet7500", func(b *testing.B) { runCommitLineupSetBench(b, 7500) })
 }
 
+// BenchmarkLiveCommissionerRead7500 measures steady-state Commissioner readings on the cached 7,500-event ledger.
+// Caller trace: cmd/twr-server -> internal/leagueservice/commissioner_api.go -> Store.Commissioner*.
+func BenchmarkLiveCommissionerRead7500(b *testing.B) {
+	s, _, _ := openCommitBenchLeague(b, 7500)
+	ctx := b.Context()
+	if _, err := s.nativeRecords(ctx, liveBenchLeague); err != nil {
+		b.Fatal(err)
+	}
+	b.Run("People", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := s.CommissionerPeople(ctx, liveBenchLeague, "creator"); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("Rules", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := s.CommissionerRules(ctx, liveBenchLeague); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("Jobs", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := s.CommissionerJobs(ctx, liveBenchLeague); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("Notes", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := s.CommissionerNotes(ctx, liveBenchLeague); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("Digests", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := s.CommissionerDigests(ctx, liveBenchLeague, "creator", nil); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
+
 func seedAutoPickBenchDB(b *testing.B) (string, time.Time, nativecheck.Facts, fixedDraftRanking) {
 	b.Helper()
 	path := filepath.Join(b.TempDir(), "autopick-seed.db")
