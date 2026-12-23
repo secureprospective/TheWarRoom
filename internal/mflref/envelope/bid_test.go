@@ -130,11 +130,13 @@ func TestBidMismatchCanStillLandWhenTheContractMatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	predicate := BidPredicate{Facts: bidFacts(t)}
-	off, err := handed.Observe(bidAt().Add(2*time.Hour), bidObservation(t, "0001", 450_000_000, 3, bidAt().Add(time.Hour)), predicate)
+	v1 := predicate.Evaluate(handed.Receipt().Spec, bidObservation(t, "0001", 450_000_000, 3, bidAt().Add(time.Hour)))
+	off, err := handed.move(bidAt().Add(2*time.Hour), v1.Event, v1.Note)
 	if err != nil || off.State() != NotVerified {
 		t.Fatal(off.Receipt(), err)
 	}
-	fixed, err := off.Observe(bidAt().Add(4*time.Hour), bidObservation(t, "0001", 500_000_000, 3, bidAt().Add(3*time.Hour)), predicate)
+	v2 := predicate.Evaluate(off.Receipt().Spec, bidObservation(t, "0001", 500_000_000, 3, bidAt().Add(3*time.Hour)))
+	fixed, err := off.move(bidAt().Add(4*time.Hour), v2.Event, v2.Note)
 	if err != nil || fixed.State() != Landed {
 		t.Fatal(fixed.Receipt(), err)
 	}
@@ -160,7 +162,7 @@ func TestWithdrawBidEndsALocalPlanEvenAfterPosting(t *testing.T) {
 			t.Errorf("%s left Withdrawn", event)
 		}
 	}
-	posted, err := handed.Await(bidAt().Add(2*time.Minute), AwaitBid)
+	posted, err := handed.move(bidAt().Add(2*time.Minute), AwaitBid, "owner reports the bid is posted")
 	if err != nil {
 		t.Fatal(err)
 	}

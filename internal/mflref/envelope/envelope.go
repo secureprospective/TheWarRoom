@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/secureprospective/TheWarRoom/internal/domain"
+	"github.com/secureprospective/TheWarRoom/internal/leaguefeed"
 	"github.com/secureprospective/TheWarRoom/internal/playerid"
+	"github.com/secureprospective/TheWarRoom/internal/snapshot"
 )
 
 const RemovePlanNote = "Removed by you before it was handed off."
@@ -329,26 +331,6 @@ func (e Envelope) Invalidate(at time.Time, note string) (Envelope, error) {
 	return e.move(at, Invalidate, note)
 }
 
-// Rebase returns a stale or failed plan to Draft. The note says what the revalidation found,
-// because it is the entry a Draft plan's status line shows.
-func (e Envelope) Rebase(at time.Time, note string) (Envelope, error) {
-	return e.move(at, Rebase, note)
-}
-
-// Await records that MFL accepted the submission and it now waits on a resolution only the
-// intent's own process can give (DOT review, bid award, waiver run).
-func (e Envelope) Await(at time.Time, event Event) (Envelope, error) {
-	intents := map[Event]string{AwaitDOT: "trade.propose", AwaitBid: "bid.submit", AwaitWaiver: "waiver.claim"}
-	if intent, ok := intents[event]; !ok || intent != e.spec.Intent {
-		return Envelope{}, ErrIllegalTransition{From: e.state, Event: event}
-	}
-	note := "submission observed; awaiting resolution"
-	if event == AwaitBid {
-		note = "owner reports the bid is posted; awaiting the award"
-	}
-	return e.move(at, event, note)
-}
-
 // WithdrawBid ends the local plan; it cannot take a post down from ProBoards.
 func (e Envelope) WithdrawBid(at time.Time, note string) (Envelope, error) {
 	if e.spec.Intent != BidIntent {
@@ -391,21 +373,6 @@ func Restore(id string, created time.Time, spec Spec, audit []AuditEntry) (Envel
 	return e, nil
 }
 
-// WithdrawRoster ends only the local IR/taxi plan, never a submitted MFL move.
-func (e Envelope) WithdrawRoster(at time.Time) (Envelope, error) {
-	if e.spec.Intent != "roster.ir" && e.spec.Intent != "roster.taxi" {
-		return Envelope{}, ErrIllegalTransition{From: e.state, Event: Withdraw}
-	}
-	note := RemovePlanNote
-	for _, entry := range e.audit {
-		if entry.To == HandedOff {
-			note = "Withdrawn: you said you did not submit this roster move on MFL."
-			break
-		}
-	}
-	return e.move(at, Withdraw, note)
-}
-
 // WithdrawLineup ends only the local lineup plan, never a lineup already saved on MFL.
 func (e Envelope) WithdrawLineup(at time.Time) (Envelope, error) {
 	if e.spec.Intent != "mfl.lineup.set" {
@@ -427,4 +394,173 @@ func ValidateMoveURL(target string) error {
 		return fmt.Errorf("move URL: HTTPS MFL host without user info required")
 	}
 	return nil
+}
+
+const (
+	CutIntent    = "roster.drop"
+	BuyoutIntent = "roster.buyout"
+)
+
+func IsRelease(intent string) bool { return intent == CutIntent || intent == BuyoutIntent }
+
+func IsContract(intent string) bool {
+	return slices.Contains([]string{"rfa.tender", "fa.resign", "contract.tag", "contract.extend", "contract.restructure"}, intent)
+}
+
+func IsTrade(intent string) bool {
+	return slices.Contains([]string{"mfl.trade.accept", "trade.propose", "trade.reject", "trade.revoke"}, intent)
+}
+
+type ExpectedTrade struct {
+	TradeID        string   `json:"tradeId"`
+	Offering       string   `json:"offering"`
+	Accepting      string   `json:"accepting"`
+	OfferingGives  []string `json:"offeringGives"`
+	AcceptingGives []string `json:"acceptingGives"`
+}
+
+func tradeSubject(t ExpectedTrade) (Subject, error) {
+	out := Subject{Players: []playerid.PlayerID{}, Picks: []string{}}
+	for _, token := range append(slices.Clone(t.OfferingGives), t.AcceptingGives...) {
+		assets, err := leaguefeed.ParseAssets(token)
+		if err != nil {
+			return Subject{}, fmt.Errorf("trade subject: %w", err)
+		}
+		if len(assets) != 1 || assets[0].BlindBidCents != nil {
+			return Subject{}, fmt.Errorf("trade subject: player or pick required")
+		}
+		if assets[0].Player != nil {
+			out.Players = append(out.Players, *assets[0].Player)
+		} else {
+			out.Picks = append(out.Picks, leaguefeed.AssetToken(assets[0]))
+		}
+	}
+	return out, nil
+}
+
+func validateTradeExpected(s Spec) error {
+	t := s.Expected.Trade
+	if t == nil || !validTradeIntentScope(s.Intent, *t, s.FranchiseID) ||
+		s.Expected.Lineup != nil || !s.Expected.Player.IsZero() || s.Expected.RosterStatus != "" {
+		return fmt.Errorf("envelope: trade requires both sides and accepting franchise, without other changes")
+	}
+	subject, err := tradeSubject(*t)
+	if err != nil {
+		return fmt.Errorf("envelope: %w", err)
+	}
+	if !samePlayers(subject.Players, s.Subject.Players) || !sameTokens(subject.Picks, s.Subject.Picks) ||
+		len(subject.Players) != len(s.Subject.Players) || len(subject.Picks) != len(s.Subject.Picks) {
+		return fmt.Errorf("envelope: trade subjects must equal both full asset sets")
+	}
+	return nil
+}
+
+func validTradeIntentScope(intent string, t ExpectedTrade, mine string) bool {
+	if intent == "mfl.trade.accept" || intent == "trade.reject" {
+		return validTradeScope(t, mine)
+	}
+	return t.TradeID != "" && t.Offering == mine && t.Accepting != "" && t.Accepting != mine &&
+		len(t.OfferingGives) > 0 && len(t.AcceptingGives) > 0
+}
+
+func validTradeScope(t ExpectedTrade, franchiseID string) bool {
+	return t.TradeID != "" && t.Offering != "" && t.Accepting != "" &&
+		t.Offering != t.Accepting && franchiseID == t.Accepting &&
+		len(t.OfferingGives) > 0 && len(t.AcceptingGives) > 0
+}
+
+func canonicalTokens(tokens []string) ([]string, error) {
+	out := make([]string, 0, len(tokens))
+	for _, token := range tokens {
+		assets, err := leaguefeed.ParseAssets(token)
+		if err != nil {
+			return nil, fmt.Errorf("canonical trade token: %w", err)
+		}
+		if len(assets) != 1 {
+			return nil, fmt.Errorf("canonical trade token: one asset required")
+		}
+		out = append(out, leaguefeed.AssetToken(assets[0]))
+	}
+	return out, nil
+}
+
+func sameTokens(a, b []string) bool {
+	left, err := canonicalTokens(a)
+	if err != nil {
+		return false
+	}
+	right, err := canonicalTokens(b)
+	if err != nil {
+		return false
+	}
+	slices.Sort(left)
+	slices.Sort(right)
+	return slices.Equal(slices.Compact(left), slices.Compact(right))
+}
+
+func reasonNote(reasons []string) string {
+	parts := make([]string, 0, len(reasons))
+	for _, reason := range reasons {
+		if text := strings.TrimRight(reason, ".; "); text != "" {
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, ". ")
+}
+
+type CheckResult struct {
+	Blocked bool
+	Note    string
+}
+
+type Check interface {
+	Evaluate(Spec, snapshot.Snapshot) CheckResult
+}
+
+func (e Envelope) Check(at time.Time, snap snapshot.Snapshot, check Check) (Envelope, error) {
+	if check == nil {
+		return Envelope{}, fmt.Errorf("envelope: check required")
+	}
+	result := check.Evaluate(cloneSpec(e.spec), snap)
+	if e.spec.Deadline != nil && at.After(*e.spec.Deadline) {
+		result = CheckResult{Blocked: true, Note: "supplied deadline passed"}
+	}
+	if e.spec.Target.Kind == Unmapped {
+		result = CheckResult{Blocked: true, Note: strings.TrimPrefix(result.Note+"; MFL target not verified", "; ")}
+	}
+	event := ChecksPass
+	if result.Blocked {
+		event = ChecksBlock
+	}
+	return e.move(at, event, result.Note)
+}
+
+type Source string
+
+const (
+	Rosters       Source = "rosters"
+	Contracts     Source = "contracts"
+	Transactions  Source = "transactions"
+	Lineups       Source = "lineups"
+	PendingTrades Source = "pendingTrades"
+)
+
+type Observation struct {
+	HandedOffAt   time.Time
+	LeagueID      string
+	Rosters       snapshot.Sourced[[]snapshot.Roster]
+	Transactions  snapshot.Sourced[[]leaguefeed.Transaction]
+	Lineups       snapshot.Sourced[leaguefeed.Lineups]
+	PendingTrades snapshot.Sourced[[]leaguefeed.PendingTrade]
+	TradeProposed bool
+}
+
+type Verdict struct {
+	Event Event
+	Note  string
+}
+
+type Predicate interface {
+	Evaluate(Spec, Observation) Verdict
+	Sources() []Source
 }

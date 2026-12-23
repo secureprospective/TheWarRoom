@@ -50,9 +50,9 @@ func TestBidFactsRoundTripWithAndWithoutBidToBeat(t *testing.T) {
 	if err := s.SaveBid(ctx, e2, facts2); err != nil {
 		t.Fatal(err)
 	}
-	all, err := s.AllBidFacts(ctx)
-	if err != nil || len(all) != 2 || all["bid-2"].Beat != nil || all["bid-2"].Snipe {
-		t.Fatalf("all facts = %+v, %v", all, err)
+	got2, err := s.BidFacts(ctx, "bid-2")
+	if err != nil || got2.Beat != nil || got2.Snipe {
+		t.Fatalf("bid-2 facts = %+v, %v", got2, err)
 	}
 	if _, err := s.BidFacts(ctx, "missing"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("missing facts: %v", err)
@@ -147,8 +147,8 @@ func TestMigrationUpFromADatabaseWithoutBidFacts(t *testing.T) {
 	if err := s.SaveBid(ctx, e, facts); err != nil {
 		t.Fatalf("bid after upgrade: %v", err)
 	}
-	if all, err := s.AllBidFacts(ctx); err != nil || len(all) != 1 {
-		t.Errorf("bid facts after upgrade: %v, %v", all, err)
+	if got, err := s.BidFacts(ctx, "bid-new"); err != nil || got.Salary != facts.Salary {
+		t.Errorf("bid facts after upgrade: %+v, %v", got, err)
 	}
 	if list, err := s.List(ctx, "1", ""); err != nil || len(list) != 2 {
 		t.Errorf("list after upgrade: %d, %v", len(list), err)
@@ -187,8 +187,5 @@ func TestBidFactsStayFrozenWhenAHandedOffPlanIsWithdrawn(t *testing.T) {
 	got, err := s.BidFacts(ctx, "bid-1")
 	if err != nil || got.Salary != facts.Salary || got.Years != facts.Years || got.Points != facts.Points {
 		t.Errorf("facts after withdrawal = %+v, %v", got, err)
-	}
-	if list, err := s.Awaiting(ctx); err != nil || len(list) != 0 {
-		t.Errorf("the watcher still waits on a withdrawn plan: %d, %v", len(list), err)
 	}
 }

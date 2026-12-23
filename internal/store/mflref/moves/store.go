@@ -117,7 +117,7 @@ WHERE correlation_id = ? ORDER BY sequence`, id)
 
 // List returns each envelope's latest receipt, newest first; empty filters match all.
 func (s *Store) List(ctx context.Context, league, franchise string) ([]envelope.Receipt, error) {
-	entries, err := s.selectEnvelopes(ctx, league, franchise, false)
+	entries, err := s.selectEnvelopes(ctx, league, franchise)
 	if err != nil {
 		return nil, err
 	}
@@ -128,20 +128,13 @@ func (s *Store) List(ctx context.Context, league, franchise string) ([]envelope.
 	return receipts, nil
 }
 
-// Awaiting returns envelopes whose state waits on MFL evidence: the landing watcher's work.
-func (s *Store) Awaiting(ctx context.Context) ([]envelope.Envelope, error) {
-	return s.selectEnvelopes(ctx, "", "", true)
-}
-
-func (s *Store) selectEnvelopes(
-	ctx context.Context, league, franchise string, awaiting bool,
-) ([]envelope.Envelope, error) {
+func (s *Store) selectEnvelopes(ctx context.Context, league, franchise string) ([]envelope.Envelope, error) {
 	tx, err := s.pools.Read().BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("moves: list begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	ids, err := selectIDs(ctx, tx, league, franchise, awaiting)
+	ids, err := selectIDs(ctx, tx, league, franchise)
 	if err != nil {
 		return nil, err
 	}
@@ -159,19 +152,13 @@ func (s *Store) selectEnvelopes(
 	return entries, nil
 }
 
-func selectIDs(ctx context.Context, tx *sql.Tx, league, franchise string, awaiting bool) ([]string, error) {
+func selectIDs(ctx context.Context, tx *sql.Tx, league, franchise string) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `
 SELECT correlation_id FROM move_envelopes AS e
 WHERE (? = '' OR json_extract(spec, '$.leagueId') = ?)
 AND (? = '' OR json_extract(spec, '$.franchiseId') = ?)
-AND (NOT ? OR (
- SELECT to_state FROM move_audit AS a WHERE a.correlation_id = e.correlation_id
- ORDER BY sequence DESC LIMIT 1
-) IN (?, ?, ?, ?, ?, ?))
 ORDER BY created DESC, correlation_id DESC`,
-		league, league, franchise, franchise, awaiting,
-		envelope.HandedOff, envelope.NotYetDone, envelope.NotVerified,
-		envelope.DOTReview, envelope.BidPending, envelope.WaiverPending)
+		league, league, franchise, franchise)
 	if err != nil {
 		return nil, fmt.Errorf("moves: list IDs: %w", err)
 	}
