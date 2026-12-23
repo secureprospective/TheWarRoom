@@ -53,10 +53,10 @@ func TestConditionalDropVersionsAreAppendOnlyAndFreezeWithBid(t *testing.T) {
 		t.Fatal(err)
 	}
 	staleReceipt := stale.Receipt()
-	rebasedAudit := append(staleReceipt.Audit, envelope.AuditEntry{
+	staleReceipt.Audit = append(staleReceipt.Audit, envelope.AuditEntry{
 		At: bidAt().Add(2 * time.Minute), From: envelope.Stale, Event: envelope.Rebase, To: envelope.Draft, Note: "condition changed",
 	})
-	draft, err := envelope.Restore(stale.ID(), stale.Created(), staleReceipt.Spec, rebasedAudit)
+	draft, err := envelope.Restore(stale.ID(), stale.Created(), staleReceipt.Spec, staleReceipt.Audit)
 	if err != nil {
 		t.Fatal(err)
 	}

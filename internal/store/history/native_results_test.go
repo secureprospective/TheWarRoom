@@ -531,11 +531,7 @@ func TestMatchedRestoreKeepsPopulatedNativeResults(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	body, err := os.ReadFile(snap)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(f.path, body, 0600); err != nil {
+	if err := os.Rename(snap, f.path); err != nil {
 		t.Fatal(err)
 	}
 	f.s, f.pools = statStore(t, f.path)
