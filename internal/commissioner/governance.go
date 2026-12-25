@@ -57,46 +57,10 @@ func GovernanceStateAt(records []Record, at time.Time) (governance.State, error)
 	return GovernanceState(atRecords)
 }
 
-// WaiverClaimHoldsSeatAt reports whether c's author still holds c.Franchise in govAtClose.
-// Unseated direct-prepare test fixtures stay eligible when the seat was also vacant at claim time.
+// WaiverClaimHoldsSeatAt reports whether c's author held c.Franchise in govAtClose.
 func WaiverClaimHoldsSeatAt(records []Record, govAtClose governance.State, c WaiverBookClaim) bool {
-	id := governance.FranchiseID(c.Franchise)
-	who := governance.Principal(PrincipalFor(records, c.Principal))
-	if govAtClose.HoldsSeat(id, who) {
-		return true
-	}
-	if !seatVacant(govAtClose, id) {
-		return false
-	}
-	claimAt, ok := recordRecordedAt(records, c.ID)
-	if !ok {
-		return true
-	}
-	govAtClaim, err := GovernanceStateAt(records, claimAt)
-	if err != nil {
-		return true
-	}
-	return seatVacant(govAtClaim, id)
-}
-
-func seatVacant(gov governance.State, id governance.FranchiseID) bool {
-	f, ok := gov.Franchise(id)
-	if !ok {
-		return true
-	}
-	if f.Seat != "" {
-		return false
-	}
-	return f.Caretaker == "" || !gov.HasRole(f.Caretaker, governance.Commissioner)
-}
-
-func recordRecordedAt(records []Record, entry string) (time.Time, bool) {
-	for _, r := range records {
-		if r.Receipt.Entry == entry {
-			return r.Receipt.RecordedAt, true
-		}
-	}
-	return time.Time{}, false
+	return govAtClose.HoldsSeat(governance.FranchiseID(c.Franchise),
+		governance.Principal(PrincipalFor(records, c.Principal)))
 }
 
 // RequireCommissionerOrCo uses the current league roles for actions reserved to its commissioner seats.

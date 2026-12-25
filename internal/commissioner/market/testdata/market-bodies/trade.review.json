@@ -1,6 +1,6 @@
 {
  "trade": {
-  "id": "entry.27",
+  "id": "entry.30",
   "decision": "veto"
  },
  "tradeOutcome": {
@@ -13,8 +13,8 @@
     "label": "2028 round 1 pick, originally Team 1"
    }
   ],
-  "previous": "c5ea370b2b4529703d274078a4d44a44cba0293cdb4c24538b3153e27a6749e9",
-  "id": "entry.27",
+  "previous": "d432d090be920aa482b5aede4192ad595e2162bca443fabec9cb4bb000ff7d47",
+  "id": "entry.30",
   "proposer": "franchise.02",
   "parties": [
    "franchise.02",

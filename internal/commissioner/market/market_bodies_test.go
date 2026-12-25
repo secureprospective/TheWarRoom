@@ -477,10 +477,120 @@ func TestWaiverClaimJudgedAtCloseNotProcessing(t *testing.T) {
 	})
 }
 
+func TestWaiverClaimVacantAndCaretakerSeats(t *testing.T) {
+	newCase := func(t *testing.T, playerID string) (*marketFixture, func(string, string), func(string, string)) {
+		t.Helper()
+		f := newMarketFixture(t)
+		f.b.records[1].Command.Args.Native.Players = append(f.b.records[1].Command.Args.Native.Players,
+			commissioner.NativePlayer{ID: playerID, Name: "Cut " + playerID, Franchise: "franchise.01", Status: domain.RosterActive, Salary: 300, ExpirationYear: 2027})
+		f.facts[playerID] = nativecheck.PlayerFacts{Name: "Cut " + playerID}
+		f.setup = true
+		seat := func(franchise, owner string) {
+			f.b.add(commissioner.RawCommand{League: rolloverLeague, Command: "commish.seat.replace",
+				Args:    commissioner.RawArgs{People: &commissioner.RawPeople{Franchise: franchise, Principal: owner}},
+				Request: "seat." + franchise + "." + owner, Reason: "Seat owner", Effective: "now", Visibility: "league"}, f.now)
+		}
+		caretaker := func(franchise, principal string) {
+			f.b.add(commissioner.RawCommand{League: rolloverLeague, Command: commissioner.CaretakerSeat,
+				Args:    commissioner.RawArgs{People: &commissioner.RawPeople{Franchise: franchise, Principal: principal}},
+				Request: "caretaker." + franchise + "." + principal, Reason: "Seat caretaker", Effective: "now", Visibility: "league"}, f.now)
+		}
+		seat("franchise.01", "owner.one")
+		order := make([]string, 32)
+		for i := range order {
+			order[i] = fmt.Sprintf("franchise.%02d", i+1)
+		}
+		f.act(t, commissioner.WaiverOrderSet, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Order: order}}, "creator")
+		return f, seat, caretaker
+	}
+	const refusedMsg = "the owner who placed this claim no longer holds the franchise seat"
+
+	t.Run("unseated claimant for vacant franchise refused at close", func(t *testing.T) {
+		f, _, _ := newCase(t, "0004")
+		window := f.act(t, commissioner.RosterCut, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Player: "0004", Franchise: "franchise.01"}}, "owner.one")
+		claim := f.act(t, commissioner.WaiverClaim, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: window, Franchise: "franchise.02"}}, "stranger")
+		f.now = f.now.Add(7 * 24 * time.Hour)
+		f.act(t, commissioner.WaiverProcess, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: window}}, "creator")
+
+		frame, err := commissioner.NewFrame(rolloverLeague, f.b.records, f.now, f.facts, time.UTC)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range frame.Book.Windows {
+			if w.ID != window {
+				continue
+			}
+			if w.Winner != "" {
+				t.Fatalf("unseated claim on vacant franchise won: winner=%q results=%+v", w.Winner, w.Results)
+			}
+			if len(w.Results) != 1 || w.Results[0].ID != claim || w.Results[0].Refusal != refusedMsg {
+				t.Fatalf("unexpected results: %+v (want refusal %q)", w.Results, refusedMsg)
+			}
+		}
+	})
+
+	t.Run("commissioner caretaker claim wins while caretaking at close", func(t *testing.T) {
+		f, _, caretaker := newCase(t, "0005")
+		caretaker("franchise.02", "creator")
+		window := f.act(t, commissioner.RosterCut, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Player: "0005", Franchise: "franchise.01"}}, "owner.one")
+		claim := f.act(t, commissioner.WaiverClaim, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: window, Franchise: "franchise.02"}}, "creator")
+		f.now = f.now.Add(7 * 24 * time.Hour)
+		f.act(t, commissioner.WaiverProcess, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: window}}, "creator")
+
+		frame, err := commissioner.NewFrame(rolloverLeague, f.b.records, f.now, f.facts, time.UTC)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range frame.Book.Windows {
+			if w.ID != window {
+				continue
+			}
+			if w.Winner != "franchise.02" {
+				t.Fatalf("caretaker claim did not win: winner=%q results=%+v", w.Winner, w.Results)
+			}
+			if len(w.Results) != 1 || w.Results[0].ID != claim || w.Results[0].Refusal != "" {
+				t.Fatalf("unexpected results: %+v", w.Results)
+			}
+		}
+	})
+
+	t.Run("commissioner caretaker claim void if owner seated before close", func(t *testing.T) {
+		f, seat, caretaker := newCase(t, "0006")
+		caretaker("franchise.02", "creator")
+		window := f.act(t, commissioner.RosterCut, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Player: "0006", Franchise: "franchise.01"}}, "owner.one")
+		claim := f.act(t, commissioner.WaiverClaim, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: window, Franchise: "franchise.02"}}, "creator")
+		f.now = f.now.Add(time.Hour)
+		seat("franchise.02", "owner.two")
+		f.now = f.now.Add(7 * 24 * time.Hour)
+		f.act(t, commissioner.WaiverProcess, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: window}}, "creator")
+
+		frame, err := commissioner.NewFrame(rolloverLeague, f.b.records, f.now, f.facts, time.UTC)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range frame.Book.Windows {
+			if w.ID != window {
+				continue
+			}
+			if w.Winner != "" {
+				t.Fatalf("caretaker claim won after owner seated before close: winner=%q results=%+v", w.Winner, w.Results)
+			}
+			if len(w.Results) != 1 || w.Results[0].ID != claim || w.Results[0].Refusal != refusedMsg {
+				t.Fatalf("unexpected results: %+v (want refusal %q)", w.Results, refusedMsg)
+			}
+		}
+	})
+}
+
 // marketBodiesLedger plays every market command once, checking each appended body against its golden.
 func marketBodiesLedger(t *testing.T) *marketFixture {
 	t.Helper()
 	f := newMarketFixture(t)
+	for _, pair := range [][2]string{{"franchise.01", "owner.one"}, {"franchise.02", "owner.two"}, {"franchise.03", "owner.three"}} {
+		f.b.add(commissioner.RawCommand{League: rolloverLeague, Command: "commish.seat.replace",
+			Args:    commissioner.RawArgs{People: &commissioner.RawPeople{Franchise: pair[0], Principal: pair[1]}},
+			Request: "seat." + pair[0] + "." + pair[1], Reason: "Seat owner", Effective: "now", Visibility: "league"}, seasonMoment(5))
+	}
 	order := make([]string, 32)
 	for i := range order {
 		order[i] = fmt.Sprintf("franchise.%02d", 32-i)
