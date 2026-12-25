@@ -1,0 +1,3 @@
+# Line budget reason — `session/twr-p2-s6-database`
+
+Stage 6 (Database: `6a`–`6h`) adds Stage 6 benchmarks (`BenchmarkOpenScratchLoad`, `BenchmarkLiveStartupMultiLeague`), shared write-tx and periodic background helpers, `mfl_mirror_players` reference ownership, `EXPLAIN QUERY PLAN`-verified indexes, a dedicated `Pools.Revision` observer, weekly `CheckDue` scheduling with status visibility, scoped credential revocation draining, parallel league opens, lazy per-season live-stats restore, and measured SQLite PRAGMAs. Exact final deltas vs `origin/main` (`a1d211e3`) will be finalized before the PR opens.

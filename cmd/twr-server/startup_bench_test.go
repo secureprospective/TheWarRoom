@@ -251,3 +251,177 @@ func BenchmarkLiveStartupLargeHistory(b *testing.B) {
 	b.Run("Events1000", func(b *testing.B) { runStartupBench(b, 1000) })
 	b.Run("Events7500", func(b *testing.B) { runStartupBench(b, 7500) })
 }
+
+func cachedMultiLeagueBenchRoot(b *testing.B, leagues []string, eventsPerLeague int) (string, *db.Pools, *history.Store, db.AuditHead) {
+	b.Helper()
+	ctx := b.Context()
+	reg, err := measures.Embedded()
+	if err != nil {
+		b.Fatal(err)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		b.Fatal(err)
+	}
+	cacheBase := filepath.Join(home, "logs", "TheWarRoom", "livebench-cache")
+	if err := os.MkdirAll(cacheBase, 0o700); err != nil {
+		b.Fatal(err)
+	}
+	dirName := fmt.Sprintf("startup-multi-%d-%d-v%d", len(leagues), eventsPerLeague, history.LeagueSchemaVersion())
+	dir := filepath.Join(cacheBase, dirName)
+	head := db.AuditHead{}
+	if _, err := os.Stat(filepath.Join(dir, "ready")); err != nil {
+		if !os.IsNotExist(err) {
+			b.Fatal(err)
+		}
+		buildMultiLeagueBenchCache(b, cacheBase, dirName, leagues, eventsPerLeague, reg, head)
+	}
+	refPools, err := db.Open(ctx, filepath.Join(dir, "reference.db"), history.ReferenceSchemaVersion())
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { _ = refPools.Close() })
+	return leaguesRoot(filepath.Join(dir, "server.db")), refPools, history.New(nil, reg), head
+}
+
+func buildMultiLeagueBenchCache(b *testing.B, cacheBase, dirName string, leagues []string, eventsPerLeague int, reg *measures.Registry, head db.AuditHead) {
+	b.Helper()
+	ctx := b.Context()
+	cacheRoot, err := os.OpenRoot(cacheBase)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = cacheRoot.Close() }()
+	lockName := dirName + ".lock"
+	lock, err := cacheRoot.OpenFile(lockName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		b.Fatalf("multi-league cache lock %s: %v", lockName, err)
+	}
+	_ = lock.Close()
+	defer func() { _ = cacheRoot.Remove(lockName) }()
+	partialName := dirName + ".partial"
+	partial := filepath.Join(cacheBase, partialName)
+	_ = cacheRoot.RemoveAll(partialName)
+	if err := os.MkdirAll(partial, 0o700); err != nil {
+		b.Fatal(err)
+	}
+	refPools, err := db.Open(ctx, filepath.Join(partial, "reference.db"), history.ReferenceSchemaVersion())
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := history.PrepareReferenceFile(ctx, refPools); err != nil {
+		_ = refPools.Close()
+		b.Fatal(err)
+	}
+	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	for _, league := range leagues {
+		seedBenchLeague(b, partial, league, eventsPerLeague, refPools, reg, head, now)
+	}
+	if err := seedMultiSeasonLiveStats(ctx, refPools, reg, now); err != nil {
+		_ = refPools.Close()
+		b.Fatal(err)
+	}
+	if err := refPools.Close(); err != nil {
+		b.Fatal(err)
+	}
+	if err := cacheRoot.WriteFile(filepath.Join(partialName, "ready"), []byte("ok\n"), 0o600); err != nil {
+		b.Fatal(err)
+	}
+	if err := os.Rename(partial, filepath.Join(cacheBase, dirName)); err != nil {
+		b.Fatal(err)
+	}
+}
+
+func seedBenchLeague(b *testing.B, partial, league string, events int, refPools *db.Pools, reg *measures.Registry, head db.AuditHead, now time.Time) {
+	b.Helper()
+	ctx := b.Context()
+	root := leaguesRoot(filepath.Join(partial, "server.db"))
+	leagueDir := filepath.Join(root, league)
+	leaguePath, err := leagueFilePath(root, league)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := os.MkdirAll(leagueDir, 0o700); err != nil {
+		b.Fatal(err)
+	}
+	pools, err := db.OpenWithReference(ctx, leaguePath, history.LeagueSchemaVersion(), refPools)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = pools.Close() }()
+	if err := history.CreateLeagueFile(ctx, pools, history.LeagueFile{League: league, Shared: head}); err != nil {
+		b.Fatal(err)
+	}
+	store := history.New(pools, reg)
+	store.SetClock(func() time.Time { return now })
+	seed := []commissioner.RawCommand{
+		{
+			League: league, Command: commissioner.Create,
+			Args:   commissioner.RawArgs{Name: "Multi Bench " + league, Preset: commissioner.PresetLegacy, Source: commissioner.SourceNative, Season: 2026, FranchiseCount: 32},
+			Reason: "Benchmark setup", Effective: "now", Visibility: "league", Request: "create",
+		},
+		{
+			League: league, Command: commissioner.RulesSet,
+			Args:     commissioner.RawArgs{Field: "cap.amount", Value: json.RawMessage(fmt.Sprintf("%d", 100000000000010+1))},
+			Expected: 1, Request: "startup.000001",
+			Reason: "Startup bench history", Effective: "now", Visibility: "league",
+		},
+	}
+	if _, err := store.ExecuteCommissionerBatch(ctx, seed, "creator", nil); err != nil {
+		b.Fatal(err)
+	}
+	if err := appendStartupRulesFast(ctx, pools, league, events, now); err != nil {
+		b.Fatal(err)
+	}
+	if _, err := store.VerifyAudit(ctx); err != nil {
+		b.Fatal(err)
+	}
+}
+
+func seedMultiSeasonLiveStats(ctx context.Context, refPools *db.Pools, reg *measures.Registry, now time.Time) error {
+	store := history.New(refPools, reg)
+	store.SetClock(func() time.Time { return now })
+	for _, season := range []int{2024, 2025, 2026} {
+		lines := make(map[string]source.PlayerWeek, 128)
+		for i := range 128 {
+			id := fmt.Sprintf("10%03d", i+1)
+			lines[id] = source.PlayerWeek{
+				Season: season, Week: 1, GameID: fmt.Sprintf("%d_01_G%02d", season, i%16+1),
+				Provenance: source.ESPNLive,
+			}
+		}
+		if err := store.SetLiveStats(ctx, season, 1, now, source.ESPNLive, nil, lines); err != nil {
+			return fmt.Errorf("seed live stats %d: %w", season, err)
+		}
+	}
+	return nil
+}
+
+// BenchmarkLiveStartupMultiLeague measures cold startup across 8 league files (500 events each)
+// sharing a multi-season reference.db with live evidence from 2024-2026.
+func BenchmarkLiveStartupMultiLeague(b *testing.B) {
+	leagues := make([]string, 8)
+	for i := range leagues {
+		leagues[i] = fmt.Sprintf("native.multi-%02d", i+1)
+	}
+	root, refPools, family, head := cachedMultiLeagueBenchRoot(b, leagues, 500)
+	ctx := context.Background()
+	b.ReportAllocs()
+	for b.Loop() {
+		files, err := openLeagueFiles(ctx, root, refPools, family, head)
+		if err != nil {
+			b.Fatal(err)
+		}
+		for _, league := range leagues {
+			if err := files.open[league].store.RestoreLiveStats(ctx); err != nil {
+				_ = files.Close()
+				b.Fatal(err)
+			}
+		}
+		b.StopTimer()
+		if err := files.Close(); err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
+	}
+}
