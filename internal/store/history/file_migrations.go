@@ -20,13 +20,22 @@ func leagueMigrations() []db.Migration {
 	return []db.Migration{createLeagueFile, addLeagueIdentity, createPrivateEntries}
 }
 func referenceMigrations() []db.Migration {
-	return []db.Migration{createReferenceFile, addMFLMirrorPlayers}
+	return []db.Migration{createReferenceFile, addMFLMirrorPlayers, addReferenceReadIndexes}
 }
 
 func addMFLMirrorPlayers(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS mfl_mirror_players (
  season INTEGER PRIMARY KEY, fetched_at TEXT NOT NULL, body TEXT NOT NULL)`); err != nil {
 		return fmt.Errorf("create mfl_mirror_players: %w", err)
+	}
+	return nil
+}
+
+func addReferenceReadIndexes(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `
+CREATE INDEX IF NOT EXISTS fetch_log_url ON fetch_log(url, status, fetched_at, fetch_id);
+CREATE INDEX IF NOT EXISTS live_board_evidence ON live_board(evidence_id);`); err != nil {
+		return fmt.Errorf("create reference read indexes: %w", err)
 	}
 	return nil
 }

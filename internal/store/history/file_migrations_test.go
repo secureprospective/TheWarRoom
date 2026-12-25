@@ -3,6 +3,7 @@ package history
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/secureprospective/TheWarRoom/internal/db"
@@ -244,5 +245,55 @@ func TestReferenceMigrationV1ToLatestPreservesRowsAndIsIdempotent(t *testing.T) 
 	}
 	if err := PrepareReferenceFile(ctx, pools); err != nil {
 		t.Fatalf("rerun reference migration: %v", err)
+	}
+}
+
+func explainPlan(t *testing.T, pools *db.Pools, query string, args ...any) string {
+	t.Helper()
+	rows, err := pools.Read().QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+query, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var lines []string
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func TestReferenceReadIndexesUsedByQueryPlanner(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "reference.db")
+	pools, err := db.Open(ctx, path, ReferenceSchemaVersion())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pools.Close() }()
+	if err := PrepareReferenceFile(ctx, pools); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, query, want, forbid string
+		args                      []any
+	}{
+		{"archiveExactQuery", archiveExactQuery, "fetch_log_url", "TEMP B-TREE", []any{"https://example"}},
+		{"restoreLiveStats", `SELECT e.player, e.fields, b.player IS NOT NULL FROM live_evidence e LEFT JOIN live_board b ON b.evidence_id=e.id WHERE e.id IN (SELECT MAX(id) FROM live_evidence GROUP BY player, season, week) ORDER BY e.id`, "live_board_evidence", "SCAN b", nil},
+		{"liveRetentionCandidates", `SELECT e.id, e.fields FROM live_evidence e WHERE e.player=? AND e.season=? AND e.week=? AND e.id < (SELECT MAX(id) FROM live_evidence WHERE player=e.player AND season=e.season AND week=e.week) AND NOT EXISTS (SELECT 1 FROM live_board b WHERE b.evidence_id=e.id) AND NOT EXISTS (SELECT 1 FROM live_chronology c WHERE c.player=e.player AND c.season=e.season AND c.week=e.week AND json_extract(c.revision,'$.Held.SHA256')=e.digest)`, "live_board_evidence", "SCAN b", []any{"p1", 2026, 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan := explainPlan(t, pools, tc.query, tc.args...)
+			if !strings.Contains(plan, tc.want) || strings.Contains(plan, tc.forbid) {
+				t.Fatalf("%s plan:\n%s\nwant %q and not %q", tc.name, plan, tc.want, tc.forbid)
+			}
+		})
 	}
 }
