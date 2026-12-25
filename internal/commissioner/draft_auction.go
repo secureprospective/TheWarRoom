@@ -44,6 +44,39 @@ type AuctionReading struct {
 	Side     string
 }
 
+// readAuctionWithBasis replays the startup auction using an already-computed startup basis.
+// Setup rules are always read as they stood when the draft opened so later rule changes cannot alter
+// the auction's quotas, clocks, or cap checks.
+func readAuctionWithBasis(records []Record, basis draftBasis, at time.Time) (AuctionReading, bool, error) {
+	open, opened := startupOpened(records, basis.key)
+	if !opened {
+		return AuctionReading{}, false, nil
+	}
+	rules, err := RulesNow(records, open.Receipt.RecordedAt)
+	if err != nil {
+		return AuctionReading{}, false, err
+	}
+	if !rookiedraft.Auctioned(rules.Draft) {
+		return AuctionReading{}, false, nil
+	}
+	basis.rules = rules
+	order, charges, sb, err := auctionBasis(records, basis, open.Receipt.RecordedAt)
+	if err != nil {
+		return AuctionReading{}, true, err
+	}
+	setup, err := rookiedraft.NewAuctionSetup(rules, order, sb, charges)
+	if err != nil {
+		return AuctionReading{}, true, fmt.Errorf("set up the startup auction: %w", err)
+	}
+	acts, recorded := auctionActs(records, basis.key, at)
+	auction, err := rookiedraft.ReplayAuction(setup, open.Receipt.RecordedAt, at, acts)
+	if err != nil {
+		return AuctionReading{}, true, fmt.Errorf("replay the startup auction: %w", err)
+	}
+	return AuctionReading{Setup: setup, Auction: auction, Recorded: recorded, Season: basis.key.Season, Side: basis.key.Side},
+		true, nil
+}
+
 // ReadAuction replays the startup auction at an instant. ok is false when the startup draft has not
 // opened or opened without an auction.
 func ReadAuction(records []Record, key DraftKey, at time.Time) (AuctionReading, bool, error) {
@@ -65,21 +98,7 @@ func ReadAuction(records []Record, key DraftKey, at time.Time) (AuctionReading, 
 	if !ready {
 		return AuctionReading{}, true, errors.New(basis.words)
 	}
-	order, charges, sb, err := auctionBasis(records, basis, open.Receipt.RecordedAt)
-	if err != nil {
-		return AuctionReading{}, true, err
-	}
-	setup, err := rookiedraft.NewAuctionSetup(rules, order, sb, charges)
-	if err != nil {
-		return AuctionReading{}, true, fmt.Errorf("set up the startup auction: %w", err)
-	}
-	acts, recorded := auctionActs(records, key, at)
-	auction, err := rookiedraft.ReplayAuction(setup, open.Receipt.RecordedAt, at, acts)
-	if err != nil {
-		return AuctionReading{}, true, fmt.Errorf("replay the startup auction: %w", err)
-	}
-	return AuctionReading{Setup: setup, Auction: auction, Recorded: recorded, Season: key.Season, Side: key.Side},
-		true, nil
+	return readAuctionWithBasis(records, basis, at)
 }
 
 // auctionBasis is the nomination order (the startup draft's first round) and each team's players and cap

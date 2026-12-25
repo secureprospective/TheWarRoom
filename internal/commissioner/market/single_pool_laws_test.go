@@ -25,6 +25,11 @@ func TestMarketSinglePoolLaws(t *testing.T) {
 		{"released player awarded", func(t *testing.T) {
 			f := newMarketFixture(t)
 			f.setup = true
+			for _, pair := range [][2]string{{"franchise.01", "owner.one"}, {"franchise.02", "owner.two"}} {
+				f.b.add(commissioner.RawCommand{League: rolloverLeague, Command: "commish.seat.replace",
+					Args:    commissioner.RawArgs{People: &commissioner.RawPeople{Franchise: pair[0], Principal: pair[1]}},
+					Request: "seat." + pair[0] + "." + pair[1], Reason: "Seat owner", Effective: "now", Visibility: "league"}, seasonMoment(5))
+			}
 			w := f.act(t, commissioner.RosterCut, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Player: "0003", Franchise: "franchise.02"}}, "owner.two")
 			f.act(t, commissioner.WaiverClaim, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: w, Franchise: "franchise.01"}}, "owner.one")
 			f.now = f.now.Add(7 * 24 * time.Hour)

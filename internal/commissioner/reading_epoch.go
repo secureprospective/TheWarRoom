@@ -58,13 +58,56 @@ func (e *readingEpochs) load(records []Record) (all, public []time.Time, ok bool
 	return e.thresholds, e.public, e.timed
 }
 
-// rulesCache holds the rules in force for one held revision, by season and reading epoch. Every instant
-// RulesInForce compares the reading time with (receipts, effective times, season starts) is an epoch
-// threshold, so two instants with the same counts read the same rules (TestRulesCacheMatchesTheFold).
-// Both counts are kept, at-or-before and strictly-before, so a comparison of either strictness agrees.
+// rulesCache holds the rules in force for one held revision (or non-rule extension chain), by season and
+// rule-only reading epoch. Both counts are kept, at-or-before and strictly-before, so a comparison of
+// either strictness agrees (TestRulesCacheMatchesTheFold).
 type rulesCache struct {
+	once       sync.Once
+	thresholds []time.Time
+	timed      bool
+
 	mu    sync.Mutex
 	views map[rulesCacheKey]rulesCacheEntry
+}
+
+func (c *rulesCache) load(records []Record) ([]time.Time, bool) {
+	c.once.Do(func() { c.thresholds, c.timed = ruleThresholds(records) })
+	return c.thresholds, c.timed
+}
+
+func ruleThresholds(records []Record) (all []time.Time, ok bool) {
+	add := func(value string) bool {
+		if value == "" {
+			return true
+		}
+		at, err := time.Parse(time.RFC3339Nano, value)
+		all = append(all, at)
+		return err == nil
+	}
+	for _, r := range records {
+		if !ruleRelevantRecord(r) {
+			continue
+		}
+		effective, err := r.Command.EffectiveTime(r.Receipt.RecordedAt)
+		if err != nil {
+			return nil, false
+		}
+		all = append(all, r.Receipt.RecordedAt, effective)
+		if c := r.Command.Args.Correction; c != nil && !add(c.Until) {
+			return nil, false
+		}
+		if o := r.Command.Args.Override; o != nil && !add(o.Until) {
+			return nil, false
+		}
+	}
+	starts, err := RolloverInstants(records)
+	if err != nil {
+		return nil, false
+	}
+	all = append(all, starts...)
+	slices.SortFunc(all, time.Time.Compare)
+	all = slices.CompactFunc(all, time.Time.Equal)
+	return all, true
 }
 
 type rulesCacheKey struct {
@@ -85,11 +128,14 @@ const maxRulesViews = 16
 // RulesInForce is the rules a season held at an instant (rulesInForce), from the held revision's cache when
 // the records carry one. Each caller gets its own deep copy, so no caller can write into the cache.
 func RulesInForce(records []Record, season int, at time.Time) (leaguerules.RuleSet, error) {
-	memo := memoFor(records)
-	if memo == nil {
+	memo, prefixLen := memoForPrefix(records)
+	if memo == nil || memo.rules == nil {
 		return rulesInForce(records, season, at)
 	}
-	thresholds, _, ok := memo.epochs.load(records)
+	if prefixLen < len(records) && slices.ContainsFunc(records[prefixLen:], ruleRelevantRecord) {
+		return rulesInForce(records, season, at)
+	}
+	thresholds, ok := memo.rules.load(records)
 	if !ok {
 		return rulesInForce(records, season, at)
 	}

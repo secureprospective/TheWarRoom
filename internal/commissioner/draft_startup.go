@@ -118,7 +118,15 @@ func readStartupDraft(records []Record, key DraftKey, at time.Time) (draftBasis,
 		return basis, err
 	}
 	if words, wait := auctionHoldsPicks(records, key); wait {
-		finish, left, done := auctionFinished(records, key, at)
+		reading, ok, readErr := readAuctionWithBasis(records, basis, at)
+		if readErr == nil {
+			basis.auctionChecked = true
+			if ok {
+				basis.auction = &reading
+			}
+		}
+		finish, left, done := auctionFinishedWithReading(records, key, at, reading, ok, readErr)
+		basis.auctionFinish, basis.auctionLeft, basis.auctionDone = finish, left, done
 		switch {
 		case !done:
 			basis.words, basis.started = words, false
@@ -130,6 +138,8 @@ func readStartupDraft(records []Record, key DraftKey, at time.Time) (draftBasis,
 		if basis, err = picksAfterAuction(records, key, basis, finish, left); err != nil || basis.words != "" {
 			return basis, err
 		}
+	} else {
+		basis.auctionChecked = true
 	}
 	return replayStartupPicks(records, key, at, basis)
 }
@@ -421,6 +431,11 @@ func auctionHoldsPicks(records []Record, key DraftKey) (string, bool) {
 // last pick: by the app on its own, or by the commissioner.
 func auctionFinished(records []Record, key DraftKey, at time.Time) (time.Time, int, bool) {
 	r, ok, err := ReadAuction(records, key, at)
+	return auctionFinishedWithReading(records, key, at, r, ok, err)
+}
+
+func auctionFinishedWithReading(records []Record, key DraftKey, at time.Time, r AuctionReading, ok bool,
+	err error) (time.Time, int, bool) {
 	// A clock that ran out sells in the replay before the sale is a record; the next phase waits for it.
 	if err != nil || !ok || !r.Auction.Done || r.Recorded != len(r.Auction.Sales) {
 		return time.Time{}, 0, false

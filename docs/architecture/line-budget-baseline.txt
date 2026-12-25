@@ -1,10 +1,10 @@
 # line-budget-baseline.txt — per-area line budget (area<TAB>lines). Ratchet: only ever goes down.
 # Written by scripts/check-line-budget.sh --write from git ls-files + wc -l. Do not edit by hand.
-docs	57037
+docs	57053
 frontend-generated	5272
-frontend-src	68207
-frontend-tests	45325
-go-prod	141832
+frontend-src	68218
+frontend-tests	45341
+go-prod	142427
 go-prod/cmd/twr	1142
 go-prod/cmd/twr-canary	673
 go-prod/cmd/twr-check	508
@@ -15,7 +15,7 @@ go-prod/internal/app	1506
 go-prod/internal/appvalue	1074
 go-prod/internal/archive	314
 go-prod/internal/commandcatalog	2547
-go-prod/internal/commissioner	33402
+go-prod/internal/commissioner	33803
 go-prod/internal/db	2800
 go-prod/internal/deepclone	103
 go-prod/internal/domain	318
@@ -24,7 +24,7 @@ go-prod/internal/fantasyscore	3580
 go-prod/internal/feedwire	58
 go-prod/internal/governance	1532
 go-prod/internal/headshot	328
-go-prod/internal/ingestion	6892
+go-prod/internal/ingestion	6920
 go-prod/internal/leagueclock	506
 go-prod/internal/leaguefeed	326
 go-prod/internal/leagueload	1275
@@ -55,15 +55,15 @@ go-prod/internal/powerrankings	395
 go-prod/internal/projection	113
 go-prod/internal/releasetrust	404
 go-prod/internal/serverclient	510
-go-prod/internal/serverhttp	5096
+go-prod/internal/serverhttp	5282
 go-prod/internal/serverstatus	510
 go-prod/internal/serverversion	207
 go-prod/internal/snapshot	60
-go-prod/internal/store	23560
+go-prod/internal/store	23540
 go-prod/internal/tradelens	559
 go-prod/internal/transactions	2046
 go-prod/scripts	56
 go-prod/tools	1769
-go-test	104617
+go-test	107486
 go-testdata	40987
 other	22384

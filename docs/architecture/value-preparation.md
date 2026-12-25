@@ -31,8 +31,10 @@ and scope fences; only value regions say “Values are being prepared”. Other 
 independently readable. The app cancels and joins the producer before closing databases.
 
 No engine/model math, league-origin branches, persistent tables or dependencies changed.
-History's latest-per-source query now uses SQLite's unique MAX(as_of) row instead of a
-redundant ROW_NUMBER window; highest-priority source selection remains the second window.
+SQL views (`season_features`, `week_features`) use SQLite's unique `MAX(as_of)` row with a
+`ROW_NUMBER()` window for highest-priority source selection, whereas `Store.Features`
+(`internal/store/history/features.go`) streams `observations JOIN source_fields` candidates
+into a Go map (`chosen`) and sorts `out` in Go to avoid sorting every observation twice in SQLite.
 
 ## Evidence and limits
 

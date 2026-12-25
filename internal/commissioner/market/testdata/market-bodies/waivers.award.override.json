@@ -1,15 +1,15 @@
 {
  "waiver": {
   "franchise": "franchise.01",
-  "claim": "entry.18"
+  "claim": "entry.21"
  },
  "waiverOutcome": {
   "claims": [
    {
-    "id": "entry.18"
+    "id": "entry.21"
    },
    {
-    "id": "entry.19"
+    "id": "entry.22"
    }
   ],
   "priorOrder": [

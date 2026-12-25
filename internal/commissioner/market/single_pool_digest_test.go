@@ -37,7 +37,7 @@ func TestSinglePoolMarketIsUnchanged(t *testing.T) {
 		}
 		write(choices)
 	}
-	if got := hex.EncodeToString(h.Sum(nil))[:16]; got != "ecd30d23b91f56e8" {
+	if got := hex.EncodeToString(h.Sum(nil))[:16]; got != "f41003a4b9d048e5" {
 		t.Fatalf("single-pool market digest %s", got)
 	}
 }

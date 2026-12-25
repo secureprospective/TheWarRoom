@@ -153,12 +153,8 @@ func (s *Store) NativeResults(ctx context.Context, league string, season, week i
 	mark := recordsMark(records)
 	src := s.nativeSources(league, season)
 	src.canon = records
-	args := src.liveKey() + "|" + mark + "|" + fmt.Sprintf("%s|%d|%d", league, season, week)
 	starters := league + "|" + mark + "|" + src.weekKey(season, week) + fmt.Sprintf("|%d|%d", season, week)
-	return shareReading(ctx, &s.flights, "NativeResults", args,
-		func(ctx context.Context) (commissioner.NativeResults, error) {
-			return s.readNativeResults(ctx, league, season, week, src, records, starters, mark)
-		})
+	return s.readNativeResults(ctx, league, season, week, src, records, starters, mark)
 }
 
 func (s *Store) readNativeResults(ctx context.Context, league string, season, week int, src *nativeSources,
@@ -193,11 +189,7 @@ func (s *Store) NativeStandings(ctx context.Context, league string, season int) 
 	mark := recordsMark(records)
 	src := s.nativeSources(league, season)
 	src.canon = records
-	args := src.liveKey() + "|" + mark + "|" + fmt.Sprintf("%s|%d", league, season)
-	return shareReading(ctx, &s.flights, "NativeStandings", args,
-		func(ctx context.Context) (commissioner.NativeStandings, error) {
-			return s.readNativeStandings(ctx, league, season, src, records, mark)
-		})
+	return s.readNativeStandings(ctx, league, season, src, records, mark)
 }
 
 func (s *Store) readNativeStandings(ctx context.Context, league string, season int, src *nativeSources,

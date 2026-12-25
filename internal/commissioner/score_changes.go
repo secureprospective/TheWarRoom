@@ -24,6 +24,12 @@ type ScoreChanges struct {
 
 // PlayerScoreChanges folds compensation before selecting the last position and adding each delta once.
 func PlayerScoreChanges(records []Record, player string, season, week int) (ScoreChanges, error) {
+	if memo := memoFor(records); memo != nil {
+		if err := checkScoreScope(player, season, week); err != nil {
+			return ScoreChanges{}, err
+		}
+		return memo.scores.load(records).changes(readOnlyActive(records, memo), player, "", season, week)
+	}
 	return playerScoreChanges(records, Replay(records).Active, player, season, week)
 }
 
@@ -51,6 +57,9 @@ func FranchiseScoreChanges(records []Record, franchise string, season, week int)
 }
 
 func scoreChanges(records []Record, player, franchise string, season, week int) (ScoreChanges, error) {
+	if memo := memoFor(records); memo != nil {
+		return memo.scores.load(records).changes(readOnlyActive(records, memo), player, franchise, season, week)
+	}
 	return scoreChangesFrom(records, Replay(records).Active, player, franchise, season, week)
 }
 

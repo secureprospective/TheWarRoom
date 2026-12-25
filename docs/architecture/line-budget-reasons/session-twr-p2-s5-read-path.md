@@ -1,0 +1,14 @@
+# Line budget reason — `session/twr-p2-s5-read-path`
+
+Stage 5 (Read Path: `S4-8`, `S4-9`, `S3-2`, `S3-3`, `5a`–`5e`, `5g`, `5h`; `5f` and `m2service.LineupRules` dropped under Rule 1) adds read-path caching, SSE invalidation fan-out caching, streaming crosswalk CSV decoding, and matching real-size benchmarks/tests. Exact deltas vs `origin/main` (`aba3cf98`):
+
+- `go-prod`: `+989 / -388` (net `+601`)
+  - `go-prod/internal/commissioner`: `+573 / -161` (net `+412`) — `replay_cache.go` `+159 / -25` (`+134`), `view_revision.go` `+73 / -18` (`+55`), `reading_epoch.go` `+53 / -7` (`+46`), `draft_autopick.go` `+46 / -6` (`+40`), `draft_room.go` `+43 / -16` (`+27`), `draft_pick.go` `+28 / -3` (`+25`), `draft_auction.go` `+32 / -13` (`+19`), `draft_auction_room.go` `+30 / -13` (`+17`), `draft_startup.go` `+16 / -1` (`+15`), `lineup_week.go` `+12 / -0` (`+12`), `draft_reading.go` `+20 / -11` (`+9`), `score_changes.go` `+9 / -0` (`+9`), `rules_season.go` `+7 / -1` (`+6`), `recorded_results.go` `+6 / -1` (`+5`), `draft_commands.go` `+5 / -1` (`+4`), `governance.go` `+34 / -45` (`-11`).
+  - `go-prod/internal/serverhttp`: `+244 / -56` (net `+188`) — `invalidations.go` `+244 / -56` (`+188`, handler-owned single-flight `invalidationCache` per `(league, head, epoch)` memoized per owner).
+  - `go-prod/internal/ingestion`: `+64 / -36` (net `+28`) — `extcsv.go` `+35 / -13` (`+22`), `crosswalk/fetcher.go` `+29 / -23` (`+6`).
+  - `go-prod/internal/store`: `+108 / -135` (net `-27`) — `results_memo.go` `+15 / -65` (`-50`), `reading_flight.go` `+72 / -49` (`+23`), `native_results.go` `+2 / -10` (`-8`), `commissioner.go` `+5 / -1` (`+4`), `draft_autopick.go` `+14 / -10` (`+4`).
+- `go-test`: `+2849 / -20` (net `+2829`) — real-size `results_read_bench_test.go` (`+686 / -0`), `draft_reading_test.go` (`+558 / -0`), `draft_reading_bench_test.go` (`+368 / -0`), `read_cache_test.go` (`+332 / -0`), `view_revision_test.go` (`+161 / -0`), `rules_cache_extend_test.go` (`+140 / -0`), `market_bodies_test.go` (`+110 / -0`), `live_paths_bench_test.go` (`+90 / -0`), `replay_cache_test.go` (`+83 / -0`), `publication_sse_test.go` (`+82 / -0`), `invalidation_poll_test.go` (`+79 / -2`), `draft_autopick_test.go` (`+59 / -0`), `fetcher_bench_test.go` (`+48 / -0`), `extcsv_test.go` (`+41 / -9`), `single_pool_laws_test.go` (`+5 / -0`), `single_pool_digest_test.go` (`+1 / -1`), `guards_test.go` (`+2 / -2`), `league_watch_test.go` (`+3 / -3`), `publication_test.go` (`+1 / -3`).
+- `go-testdata`: `+24 / -24` (net `0`) — `entry.N` offsets and 3 trade `previous` hashes in 9 `market-bodies/*.json` files after `S4-8`.
+- `frontend-src`: `+16 / -5` (net `+11`) — `useDraftReading.ts` `onHostedTopics` subscription (`S3-2`).
+- `frontend-tests`: `+38 / -22` (net `+16`) — `fullPath.test.ts` mounted with real `<WarRoomDraft>` (`S3-2`).
+- `docs`: `+4 / -2` (net `+2`) — `docs/architecture/value-preparation.md` aligned with SQL views vs `Store.Features` (`5g`).

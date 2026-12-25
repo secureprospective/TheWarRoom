@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { draftRoom } from './state';
+import { onHostedTopics } from '../data/hostedReads';
 import { poll } from '../data/query';
+import { draftRoom } from './state';
 
 // The room looks at the draft again this often, to see other franchises' picks; the clock running out
 // makes it look at once.
@@ -18,15 +19,25 @@ export function useNow(counting: boolean): number {
   return now;
 }
 
-// useDraftReading keeps the draft read for one franchise: now, on a steady look, and the moment something is
-// due, which is the pick on the clock running out (Go skips it when the draft is read, so the next reading
-// shows the skip) or the draft's start arriving. due is that instant, or empty when nothing is counting.
+// useDraftReading keeps the draft read for one franchise: now, on a steady look, on league change
+// events, and the moment something is due (pick on the clock running out or draft start arriving).
 export function useDraftReading(league: string, franchise: string, due: string, now: number, reread: string,
   startup = false, read = draftRoom.read) {
   const looked = useRef('');
+  const readRef = useRef(read);
+  readRef.current = read;
   useEffect(() => {
     if (!league || !franchise) return undefined;
-    return poll(() => read(league, franchise), lookEveryMs);
+    const stopPoll = poll(() => readRef.current(league, franchise), lookEveryMs);
+    const stopTopics = onHostedTopics(topics => {
+      if (topics.some(t => t.kind === 'league' && (!t.league || t.league === league))) {
+        void readRef.current(league, franchise);
+      }
+    });
+    return () => {
+      stopPoll();
+      stopTopics();
+    };
   }, [league, franchise, reread, startup]);
   useEffect(() => {
     if (!due || !league || now < Date.parse(due) || looked.current === due) return;

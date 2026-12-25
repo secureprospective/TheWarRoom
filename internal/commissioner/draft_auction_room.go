@@ -50,15 +50,8 @@ type DraftAuctionSale struct {
 	SoldAt    time.Time    `json:"soldAt"`
 }
 
-// auctionRoom is the startup auction for the room; ok is false when this draft has none.
-func auctionRoom(records []Record, key DraftKey, at time.Time) (*DraftAuction, bool, error) {
-	if !key.Startup {
-		return nil, false, nil
-	}
-	r, ok, err := ReadAuction(records, key, at)
-	if err != nil || !ok {
-		return nil, ok, err
-	}
+// draftAuctionFromReading builds the room's view of an auction reading.
+func draftAuctionFromReading(r AuctionReading) *DraftAuction {
 	a, s := r.Auction, r.Setup
 	out := &DraftAuction{Phase: "nominating", Nominator: a.Nominator, Teams: []DraftAuctionTeam{},
 		Sales: []DraftAuctionSale{}, Quota: s.Quota, MinimumRaise: s.MinimumRaise, MinimumSalary: s.MinimumSalary,
@@ -93,7 +86,19 @@ func auctionRoom(records []Record, key DraftKey, at time.Time) (*DraftAuction, b
 		out.Teams = append(out.Teams, DraftAuctionTeam{Franchise: f, Room: s.Room[f], Spent: spent,
 			MaxBid: s.MaxBidAfter(f, bought, spent), Bought: bought})
 	}
-	return out, true, nil
+	return out
+}
+
+// auctionRoom is the startup auction for the room; ok is false when this draft has none.
+func auctionRoom(records []Record, key DraftKey, at time.Time) (*DraftAuction, bool, error) {
+	if !key.Startup {
+		return nil, false, nil
+	}
+	r, ok, err := ReadAuction(records, key, at)
+	if err != nil || !ok {
+		return nil, ok, err
+	}
+	return draftAuctionFromReading(r), true, nil
 }
 
 // auctionTaken is every player sold or on the block, so the board drops them.
@@ -126,9 +131,21 @@ func withoutPlayers(players []DraftPlayer, gone []string) []DraftPlayer {
 // block. It reports false, changing nothing, when the draft has no auction.
 func (d *NativeDraft) addAuction(basis draftBasis, records, through []Record, at time.Time,
 	facts nativecheck.Facts) (bool, error) {
-	auction, auctioned, err := auctionRoom(records, basis.key, at)
-	if err != nil || !auctioned {
-		return false, err
+	var auction *DraftAuction
+	switch {
+	case basis.auction != nil:
+		auction = draftAuctionFromReading(*basis.auction)
+	case basis.auctionChecked:
+		return false, nil
+	default:
+		var (
+			auctioned bool
+			err       error
+		)
+		auction, auctioned, err = auctionRoom(records, basis.key, at)
+		if err != nil || !auctioned {
+			return false, err
+		}
 	}
 	d.Auction = auction
 	// The block and the sales name players no longer on the board: carry their names with the reading.

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
+	"github.com/secureprospective/TheWarRoom/internal/commissioner/market"
 	"github.com/secureprospective/TheWarRoom/internal/db"
 	"github.com/secureprospective/TheWarRoom/internal/domain"
 	"github.com/secureprospective/TheWarRoom/internal/leaguerules"
@@ -682,6 +683,95 @@ func BenchmarkLiveDraftAutoPick(b *testing.B) {
 		}
 		if !more {
 			b.Fatal("expected more due picks after batch of 8")
+		}
+	}
+}
+
+func setupWaiverProcess7500(b *testing.B) (*Store, []commissioner.Record, commissioner.RawCommand, time.Time, nativecheck.Facts) {
+	b.Helper()
+	s, rev, now := openCommitBenchLeague(b, 7500)
+	ctx := b.Context()
+	facts := nativecheck.Facts{
+		"1001": {
+			Name: "Player 01", Position: leaguerules.LB, Team: "KC",
+			DraftYear: 2024, DraftYearHeld: true, DesignationHeld: true, CareerGamesHeld: true,
+		},
+	}
+	exec := func(principal, cmd, visibility string, args commissioner.RawArgs, req string) commissioner.Receipt {
+		raw := commissioner.RawCommand{
+			League: liveBenchLeague, Command: cmd, Args: args, Expected: rev,
+			Request: req, Reason: "Waiver process benchmark setup",
+			Effective: "now", Visibility: visibility,
+		}
+		receipt, err := s.ExecuteCommissionerWithFacts(ctx, raw, principal, nil, facts, time.UTC)
+		if err != nil {
+			b.Fatalf("%s (%s): %v", cmd, req, err)
+		}
+		rev = receipt.Revision
+		now = now.Add(time.Microsecond)
+		s.SetClock(func() time.Time { return now })
+		return receipt
+	}
+	for i := 1; i <= 3; i++ {
+		team := fmt.Sprintf("franchise.%02d", i)
+		owner := fmt.Sprintf("owner.%02d", i)
+		exec("creator", "commish.seat.replace", "league", commissioner.RawArgs{
+			People: &commissioner.RawPeople{Franchise: team, Principal: owner},
+		}, fmt.Sprintf("waiver.seat.%02d", i))
+	}
+	for _, rule := range [][2]string{
+		{"roster.limits", `{"min":0,"max":100}`},
+		{"cap.amount", `100000000000`},
+		{"calendar.windows", `{"native":{"start":{"month":1,"day":1},"opens":["cut","waiver_claim","ufa_bid","trade","ir"]}}`},
+		{"calendar.tradeDeadline", `"2026-12-01T00:00:00Z"`},
+	} {
+		exec("creator", commissioner.RulesSet, "league", commissioner.RawArgs{
+			Field: rule[0], Value: json.RawMessage(rule[1]),
+		}, "waiver.rule."+rule[0])
+	}
+	cut := exec("owner.01", commissioner.RosterCut, "league", commissioner.RawArgs{
+		Waiver: &commissioner.RawWaiverArgs{Player: "1001", Franchise: "franchise.01"},
+	}, "waiver.cut.1001")
+	exec("owner.02", commissioner.WaiverClaim, "private", commissioner.RawArgs{
+		Waiver: &commissioner.RawWaiverArgs{Window: cut.Entry, Franchise: "franchise.02"},
+	}, "waiver.claim.02")
+	exec("owner.03", commissioner.WaiverClaim, "private", commissioner.RawArgs{
+		Waiver: &commissioner.RawWaiverArgs{Window: cut.Entry, Franchise: "franchise.03"},
+	}, "waiver.claim.03")
+	now = now.Add(7 * 24 * time.Hour)
+	s.SetClock(func() time.Time { return now })
+	exec("creator", commissioner.NotePost, "league", commissioner.RawArgs{
+		Note: &commissioner.RawNote{Text: "Trailing note after waiver close"},
+	}, "waiver.trailing.note")
+	records, err := s.SharedCommissionerRecords(ctx, liveBenchLeague)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if _, err := commissioner.GovernanceState(records); err != nil {
+		b.Fatal(err)
+	}
+	raw := commissioner.RawCommand{
+		League: liveBenchLeague, Command: commissioner.WaiverProcess,
+		Args:     commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: cut.Entry}},
+		Expected: rev, Request: "waiver.process.bench",
+		Reason: "Process expired waiver window", Effective: "now", Visibility: "league",
+	}
+	check := raw
+	if err := market.PrepareWaiverAppend(&check, "creator", records, now, facts, time.UTC); err != nil {
+		b.Fatalf("preflight PrepareWaiverAppend: %v", err)
+	}
+	return s, records, raw, now, facts
+}
+
+// BenchmarkLiveWaiverProcess7500 measures PrepareWaiverAppend on a 7,500-event ledger with a trailing
+// non-people NotePost after the waiver close time.
+func BenchmarkLiveWaiverProcess7500(b *testing.B) {
+	_, records, raw, now, facts := setupWaiverProcess7500(b)
+	b.ReportAllocs()
+	for b.Loop() {
+		rawCopy := raw
+		if err := market.PrepareWaiverAppend(&rawCopy, "creator", records, now, facts, time.UTC); err != nil {
+			b.Fatal(err)
 		}
 	}
 }

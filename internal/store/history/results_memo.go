@@ -25,7 +25,7 @@ const readingMemoLimit = 64
 type readingMemo[T any] struct {
 	mu      sync.Mutex
 	entries map[readingMemoKey]readingMemoEntry[T]
-	flights map[readingFlightKey]*readingMemoFlight[T]
+	flights flightGroup[readingFlightKey, T]
 	hits    int
 	misses  int
 	runs    int // readings actually computed, for tests and diagnostics
@@ -52,13 +52,6 @@ type readingFlightKey struct {
 type readingMemoEntry[T any] struct {
 	at  time.Time
 	out T
-}
-
-type readingMemoFlight[T any] struct {
-	done    chan struct{}
-	out     T
-	ok      bool
-	waiters int // guarded by readingMemo.mu
 }
 
 // readingFlightKey names one reading's flight, or reports that the ledger is untimed and never shared. week 0
@@ -133,18 +126,28 @@ func (s *Store) liveSeasonGeneration(season int) liveWeekGen {
 func (m *readingMemo[T]) load(ctx context.Context, flight readingFlightKey, full func() (readingMemoKey, bool),
 	now time.Time, read func() (T, error)) (T, error) {
 	for {
-		m.mu.Lock()
-		if fl := m.flights[flight]; fl != nil {
-			fl.waiters++
-			m.mu.Unlock()
-			if out, ok, err := m.wait(ctx, fl); ok || err != nil {
+		val, joined, err := m.flights.do(ctx, flight, share[T], func(fctx context.Context) (T, error) {
+			return m.lookup(fctx, full, now, func() (T, error) {
+				out, err := read()
+				if err == nil && ctx.Err() != nil { // read uses this caller's ctx, so it may have been cut short
+					err = fmt.Errorf("reading abandoned: %w", ctx.Err())
+				}
 				return out, err
+			})
+		})
+		if err != nil {
+			if joined && ctx.Err() == nil {
+				continue
 			}
-			continue
+			var zero T
+			return zero, err
 		}
-		fl := m.begin(flight)
-		m.mu.Unlock()
-		return m.run(ctx, flight, fl, func() (T, error) { return m.lookup(ctx, full, now, read) })
+		if joined {
+			m.mu.Lock()
+			m.hits++
+			m.mu.Unlock()
+		}
+		return val, nil
 	}
 }
 
@@ -204,52 +207,6 @@ func (m *readingMemo[T]) store(key readingMemoKey, now time.Time, kept T) {
 		}
 	}
 	m.entries[key] = readingMemoEntry[T]{at: now, out: kept}
-}
-
-// begin registers a flight; the caller holds mu.
-func (m *readingMemo[T]) begin(key readingFlightKey) *readingMemoFlight[T] {
-	if m.flights == nil {
-		m.flights = map[readingFlightKey]*readingMemoFlight[T]{}
-	}
-	fl := &readingMemoFlight[T]{done: make(chan struct{})}
-	m.flights[key] = fl
-	return fl
-}
-
-func (m *readingMemo[T]) wait(ctx context.Context, fl *readingMemoFlight[T]) (T, bool, error) {
-	var zero T
-	select {
-	case <-fl.done:
-		if !fl.ok {
-			return zero, false, nil
-		}
-		m.mu.Lock()
-		m.hits++
-		m.mu.Unlock()
-		return share(fl.out), true, nil
-	case <-ctx.Done():
-		return zero, false, fmt.Errorf("wait for reading: %w", ctx.Err())
-	}
-}
-
-// run answers one flight. Its waiters are counted under mu while the flight is listed, and it is unlisted under
-// the same lock before they are counted here, so a copy is made for them only when someone waits.
-func (m *readingMemo[T]) run(ctx context.Context, key readingFlightKey, fl *readingMemoFlight[T],
-	read func() (T, error)) (T, error) {
-	out, err := read()
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.flights[key] == fl {
-		delete(m.flights, key)
-	}
-	if err == nil && ctx.Err() == nil {
-		if fl.waiters > 0 {
-			fl.out = share(out)
-		}
-		fl.ok = true
-	}
-	close(fl.done)
-	return out, err
 }
 
 func (m *readingMemo[T]) stats() (hits, misses, runs int) {

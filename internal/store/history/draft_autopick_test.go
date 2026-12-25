@@ -947,3 +947,62 @@ func TestDraftReadingRanksAvailableBySeasonAndDynasty(t *testing.T) {
 		t.Fatalf("season-0 read ranks = %+v, want %v", next.Ranks, d.Ranks.Season)
 	}
 }
+
+func TestAutoPickStopsWhenDraftPausedMidBatch(t *testing.T) {
+	t.Parallel()
+	order := []string{"franchise.01", "franchise.02", "franchise.03", "franchise.04"}
+	facts := testFacts(8)
+	f := newAutoPickFixture(t, "native.autopausemid", commissioner.PresetDefault32, 4, 1, "", order, facts)
+	f.openStartup()
+
+	rank := fixedDraftRanking{order: []string{"1001", "1002", "1003", "1004"}}
+	// Pause the draft right after the first pick lands via the store clock/hook.
+	more, err := f.s.ProcessDueAutoPicksUpTo(t.Context(), f.league, f.c.now, facts, rank, 1)
+	if err != nil {
+		t.Fatalf("first autopick: %v", err)
+	}
+	if !more {
+		t.Fatal("expected more due picks after limit=1")
+	}
+	// Pause the draft mid-batch.
+	f.exec("creator", commissioner.DraftTimer, commissioner.RawArgs{
+		Draft: &commissioner.RawDraftArgs{Season: 2026, Startup: true,
+			Act: &commissioner.RawDraftAct{Timer: commissioner.TimerPause}}})
+	f.c.now = f.c.now.Add(time.Second)
+
+	more, err = f.s.ProcessDueAutoPicksUpTo(t.Context(), f.league, f.c.now, facts, rank, 10)
+	if err != nil {
+		t.Fatalf("paused batch: %v", err)
+	}
+	if more {
+		t.Fatal("expected no more due picks while paused")
+	}
+	d := f.draftReading("franchise.01")
+	picked := 0
+	for _, p := range d.Draft.Picks {
+		if p.Player != "" {
+			picked++
+		}
+	}
+	if picked != 1 {
+		t.Fatalf("picked %d players while paused after pick 1, want 1", picked)
+	}
+
+	// Verify write-lock rejects a stale auto-pick when the draft is paused.
+	recs, err := f.s.SharedCommissionerRecords(t.Context(), f.league)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := commissioner.DraftKey{Season: 2026, Startup: true}
+	raw := commissioner.RawCommand{
+		League: f.league, Command: commissioner.DraftPick, Expected: int64(len(recs)),
+		Request: "stale.autopick", Effective: "now", Visibility: "league",
+		Args: commissioner.RawArgs{Draft: &commissioner.RawDraftArgs{Season: 2026, Startup: true,
+			Pick: &commissioner.RawDraftSelection{Franchise: "franchise.02", Player: "1002", Round: 1, Slot: 2, Original: "franchise.02"}}},
+	}
+	auth := autoPickDraftAuthorizer{records: recs, franchise: "franchise.02", key: key, at: f.c.now}
+	if _, err := f.s.ExecuteCommissionerWithFacts(t.Context(), raw, commissioner.DraftAutoPickPrincipal,
+		auth, facts, time.UTC); err == nil {
+		t.Fatal("expected write-lock to reject auto-pick while draft is paused")
+	}
+}

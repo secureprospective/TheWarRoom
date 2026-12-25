@@ -49,7 +49,12 @@ func (r RawRecordedResults) Validate() error {
 // RecordedResults reads the latest active evidence for this season. A later schedule
 // edit without evidence does not erase the imported results or move the boundary.
 func RecordedResults(records []Record, season int) *RawRecordedResults {
-	active := Replay(records).Active
+	var active map[string]bool
+	if memo := memoFor(records); memo != nil {
+		active = readOnlyActive(records, memo)
+	} else {
+		active = Replay(records).Active
+	}
 	for i := len(records) - 1; i >= 0; i-- {
 		r := records[i]
 		if !active[r.Receipt.Entry] || r.Command.Command != ScheduleGenerate || r.Command.Args.Schedule == nil {

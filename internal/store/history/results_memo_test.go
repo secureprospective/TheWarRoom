@@ -1,10 +1,12 @@
 package history
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
 )
@@ -162,5 +164,50 @@ func TestResultsMemoLivePublishKeepsOtherWeekHit(t *testing.T) {
 	if hitsFinal != hitsAfter+1 || runsFinal != runsAfter {
 		t.Fatalf("second live publish to week 2 invalidated week 1 memo: hits %d->%d runs %d->%d",
 			hitsAfter, hitsFinal, runsAfter, runsFinal)
+	}
+}
+
+// TestReadingMemoDropsAnAbandonedReading: a read cut short because its first caller left, without
+// reporting an error (recordedStartersCache.apply), is neither shared with joiners nor kept.
+func TestReadingMemoDropsAnAbandonedReading(t *testing.T) {
+	t.Parallel()
+	var m readingMemo[string]
+	now := time.Now()
+	full := func() (readingMemoKey, bool) { return readingMemoKey{revision: "r"}, true }
+	started, release := make(chan struct{}), make(chan struct{})
+	leaderCtx, leave := context.WithCancel(t.Context())
+	defer leave()
+	left := make(chan struct{})
+	go func() {
+		defer close(left)
+		_, _ = m.load(leaderCtx, readingFlightKey{}, full, now, func() (string, error) {
+			close(started)
+			<-release
+			return "truncated", nil // the read swallowed its cancelled context
+		})
+	}()
+	<-started
+	whole := func() (string, error) { return "full", nil }
+	joined := make(chan string, 1)
+	go func() {
+		out, err := m.load(t.Context(), readingFlightKey{}, full, now, whole)
+		if err != nil {
+			t.Error(err)
+		}
+		joined <- out
+	}()
+	for waiting := 0; waiting < 2; time.Sleep(time.Millisecond) {
+		m.flights.mu.Lock()
+		waiting = m.flights.flights[readingFlightKey{}].waiters
+		m.flights.mu.Unlock()
+	}
+	leave()
+	<-left
+	close(release)
+	if got := <-joined; got != "full" {
+		t.Fatalf("joiner was handed %q", got)
+	}
+	if got, err := m.load(t.Context(), readingFlightKey{}, full, now, whole); err != nil || got != "full" {
+		t.Fatalf("memo kept %q: %v", got, err)
 	}
 }

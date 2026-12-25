@@ -2,6 +2,7 @@ package ingestion
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,12 +22,12 @@ func serveCSV(t *testing.T, status int, body string) (*http.Client, string) {
 // M3 gate-proof: the byte cap is not real until a deliberate over-cap payload is
 // seen to fail it. A single-column body avoids field-count noise on truncation, so
 // the failure is unambiguously the cap, not a parse error.
-func TestFetchCSV_ExceedsCapFailsLoud(t *testing.T) {
+func TestScanCSV_ExceedsCapFailsLoud(t *testing.T) {
 	t.Parallel()
 	body := strings.Repeat("a", 600) + "\n"
 	client, url := serveCSV(t, http.StatusOK, body)
 
-	_, err := FetchCSV(context.Background(), client, url, 50)
+	err := ScanCSV(context.Background(), client, url, 50, func(_, _ []string) error { return nil })
 	if err == nil {
 		t.Fatal("expected a cap-exceeded error, got nil")
 	}
@@ -37,23 +38,54 @@ func TestFetchCSV_ExceedsCapFailsLoud(t *testing.T) {
 
 // A payload at/under the cap parses normally — proves the cap rejects only genuine
 // overflow, not legitimate files (the false-positive half of the gate).
-func TestFetchCSV_UnderCapSucceeds(t *testing.T) {
+func TestScanCSV_UnderCapSucceeds(t *testing.T) {
 	t.Parallel()
 	client, url := serveCSV(t, http.StatusOK, "col_a,col_b\n1,2\n3,4\n")
 
-	records, err := FetchCSV(context.Background(), client, url, DefaultMaxCSVBytes)
+	var rows int
+	err := ScanCSV(context.Background(), client, url, DefaultMaxCSVBytes, func(header, _ []string) error {
+		if len(header) != 2 {
+			t.Fatalf("got header len %d, want 2", len(header))
+		}
+		rows++
+		return nil
+	})
 	if err != nil {
-		t.Fatalf("FetchCSV: %v", err)
+		t.Fatalf("ScanCSV: %v", err)
 	}
-	if len(records) != 3 {
-		t.Fatalf("got %d records, want 3 (header + 2)", len(records))
+	if rows != 2 {
+		t.Fatalf("got %d data rows, want 2", rows)
 	}
 }
 
-func TestFetchCSV_Non200(t *testing.T) {
+func TestScanCSV_Non200(t *testing.T) {
 	t.Parallel()
 	client, url := serveCSV(t, http.StatusNotFound, "nope")
-	if _, err := FetchCSV(context.Background(), client, url, DefaultMaxCSVBytes); err == nil {
+	err := ScanCSV(context.Background(), client, url, DefaultMaxCSVBytes, func(_, _ []string) error { return nil })
+	if err == nil {
 		t.Fatal("expected error on 404")
+	}
+}
+
+func TestScanCSV_EmptyFailsLoud(t *testing.T) {
+	t.Parallel()
+	client, url := serveCSV(t, http.StatusOK, "")
+	err := ScanCSV(context.Background(), client, url, DefaultMaxCSVBytes, func(_, _ []string) error { return nil })
+	if err == nil || !strings.Contains(err.Error(), "no rows") {
+		t.Fatalf("want no-rows error, got %v", err)
+	}
+}
+
+func TestScanCSV_CallbackErrorShortCircuits(t *testing.T) {
+	t.Parallel()
+	client, url := serveCSV(t, http.StatusOK, "a,b\n1,2\n3,4\n5,6\n")
+	sentinel := errors.New("stop")
+	var seen int
+	err := ScanCSV(context.Background(), client, url, DefaultMaxCSVBytes, func(_, _ []string) error {
+		seen++
+		return sentinel
+	})
+	if !errors.Is(err, sentinel) || seen != 1 {
+		t.Fatalf("got err=%v seen=%d, want sentinel and seen=1", err, seen)
 	}
 }

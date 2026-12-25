@@ -143,9 +143,9 @@ func (a autoPickDraftAuthorizer) Allow(_ string, principal, command string) (str
 
 func authorizeAutoPickDraft(raw commissioner.RawCommand, principal string,
 	auth commissioner.Authorizer, records []commissioner.Record) (string, error) {
-	role, err := authorizeCommandWithAuthorizer(raw, principal, auth)
-	if err != nil {
-		return "", err
+	if principal != commissioner.DraftAutoPickPrincipal || raw.Command != commissioner.DraftPick {
+		return "", fmt.Errorf("league change refused: %w",
+			commissioner.Refused(errors.New("automatic draft pick can only record draft picks")))
 	}
 	if raw.Args.Draft == nil || raw.Args.Draft.Pick == nil {
 		return "", errors.New("automatic draft pick requires a draft selection")
@@ -162,7 +162,7 @@ func authorizeAutoPickDraft(raw commissioner.RawCommand, principal string,
 	if !auto {
 		return "", errors.New("this turn is not eligible for an automatic pick")
 	}
-	return role, nil
+	return "automatic", nil
 }
 
 // DraftQueues reads a franchise owner's private draft queue, best first, for the automatic pick made for
@@ -197,7 +197,7 @@ func (s *Store) ProcessDueAutoPicksUpTo(ctx context.Context, league string, at t
 		if now := s.now(); now.After(at) {
 			at = now
 		}
-		records, err := s.nativeRecords(ctx, league)
+		records, err := s.SharedCommissionerRecords(ctx, league)
 		if err != nil {
 			return false, err
 		}
@@ -288,17 +288,21 @@ func (s *Store) queuedFor(ctx context.Context, league string, turn commissioner.
 func (s *Store) pickFirstAccepted(ctx context.Context, league string, at time.Time,
 	records []commissioner.Record, turn commissioner.AutoPickTurn, queued, ranked []string,
 	facts nativecheck.Facts, standings commissioner.DraftStandings) (bool, error) {
+	planner, err := commissioner.NewAutoPickPlanner(league, turn.Key, records, at, standings)
+	if err != nil {
+		return false, fmt.Errorf("prepare automatic draft pick: %w", err)
+	}
 	reqKey := autoPickRequestKey(league, turn.Key, turn.Round, turn.Slot)
 	skipped := 0
 	if len(queued) > 0 {
-		picked, err := s.pickMatching(ctx, league, at, records, turn, queued, facts, standings,
+		picked, err := s.pickMatching(ctx, league, at, records, turn, planner, queued, facts, standings,
 			reqKey, nil, &skipped)
 		if err != nil || picked {
 			return picked, err
 		}
 	}
 	for _, needOnly := range []bool{true, false} {
-		picked, err := s.pickMatching(ctx, league, at, records, turn, ranked, facts, standings,
+		picked, err := s.pickMatching(ctx, league, at, records, turn, planner, ranked, facts, standings,
 			reqKey, &needOnly, &skipped)
 		if err != nil || picked {
 			return picked, err
@@ -310,8 +314,8 @@ func (s *Store) pickFirstAccepted(ctx context.Context, league string, at time.Ti
 }
 
 func (s *Store) pickMatching(ctx context.Context, league string, at time.Time,
-	records []commissioner.Record, turn commissioner.AutoPickTurn, ranked []string,
-	facts nativecheck.Facts, standings commissioner.DraftStandings, reqKey string,
+	records []commissioner.Record, turn commissioner.AutoPickTurn, planner *commissioner.AutoPickPlanner,
+	ranked []string, facts nativecheck.Facts, standings commissioner.DraftStandings, reqKey string,
 	needOnly *bool, skipped *int) (bool, error) {
 	for _, playerID := range ranked {
 		pf, ok := facts.Of(playerID)
@@ -322,7 +326,7 @@ func (s *Store) pickMatching(ctx context.Context, league string, at time.Time,
 		in := commissioner.DraftPickInput{League: league, Season: turn.Key.Season,
 			Franchise: turn.Franchise, Player: playerID, Request: reqKey,
 			Expected: int64(len(records)), Startup: turn.Key.Startup}
-		raw, err := commissioner.PlanDraftPickOnClock(in, records, facts, at, time.UTC, standings)
+		raw, err := planner.PlanOnClock(in, records, facts, at, time.UTC)
 		if err != nil {
 			var refusal *commissioner.Refusal
 			if errors.As(err, &refusal) {

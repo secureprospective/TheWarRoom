@@ -11,26 +11,93 @@ import (
 	"github.com/secureprospective/TheWarRoom/internal/deepclone"
 )
 
-// readingFlights joins concurrent identical readings onto the one already in flight. Nothing is kept once
-// a reading completes: this is in-flight dedup only, so a later caller always reads afresh.
-type readingFlights struct {
+// flightGroup joins concurrent identical operations onto the one already in flight. Nothing is kept once
+// an operation completes: this is in-flight dedup only, so a later caller runs afresh.
+type flightGroup[K comparable, T any] struct {
 	mu      sync.Mutex
-	flights map[string]*readingFlight
-	started map[string]int // readings actually run, per kind, for tests and diagnostics
+	flights map[K]*flight[T]
 }
 
-type readingFlight struct {
-	done    chan struct{}
-	val     any
-	err     error
-	waiters int
-	cancel  context.CancelFunc
+type flight[T any] struct {
+	done      chan struct{}
+	val       T
+	leaderVal T
+	err       error
+	waiters   int
+	cancel    context.CancelFunc
 }
 
-// shareReading runs read once for every concurrent caller with the same kind, args and viewer. Joiners
-// get the same result, including the clock instant it was read at. The caller that started the flight gets
-// its value; each joiner gets its own deep copy, so no caller can change what another caller reads. The flight is detached from any one
-// caller's cancellation and is cancelled only when every waiting caller has gone.
+// do runs read once for every concurrent caller with the same key. The caller that started the flight gets
+// a private copy when joiners exist; each joiner gets clone(val) when clone is non-nil. The flight is
+// detached from any one caller's cancellation and is cancelled only when every waiting caller has gone.
+func (g *flightGroup[K, T]) do(ctx context.Context, key K, clone func(T) T,
+	read func(context.Context) (T, error),
+) (T, bool, error) {
+	g.mu.Lock()
+	if g.flights == nil {
+		g.flights = map[K]*flight[T]{}
+	}
+	fl, joined := g.flights[key]
+	if !joined {
+		fctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		fl = &flight[T]{done: make(chan struct{}), cancel: cancel}
+		g.flights[key] = fl
+		go g.fly(fctx, key, fl, clone, read)
+	}
+	fl.waiters++
+	g.mu.Unlock()
+
+	var zero T
+	select {
+	case <-fl.done:
+		if fl.err != nil {
+			return zero, joined, fl.err
+		}
+		if joined && clone != nil {
+			return clone(fl.val), true, nil
+		}
+		return fl.leaderVal, joined, nil
+	case <-ctx.Done():
+		g.mu.Lock()
+		fl.waiters--
+		if fl.waiters == 0 {
+			fl.cancel()
+			if g.flights[key] == fl {
+				delete(g.flights, key)
+			}
+		}
+		g.mu.Unlock()
+		return zero, joined, fmt.Errorf("flight: %w", ctx.Err())
+	}
+}
+
+func (g *flightGroup[K, T]) fly(ctx context.Context, key K, fl *flight[T], clone func(T) T,
+	read func(context.Context) (T, error),
+) {
+	defer close(fl.done)
+	defer fl.cancel()
+	defer func() {
+		if r := recover(); r != nil {
+			fl.err = fmt.Errorf("flight panicked: %v", r)
+		}
+		g.mu.Lock()
+		waiters := fl.waiters
+		if g.flights[key] == fl {
+			delete(g.flights, key)
+		}
+		g.mu.Unlock()
+		if fl.err == nil && waiters > 1 && clone != nil {
+			fl.leaderVal = clone(fl.val)
+		} else {
+			fl.leaderVal = fl.val
+		}
+	}()
+	fl.val, fl.err = read(ctx)
+}
+
+type readingFlights = flightGroup[string, any]
+
+// shareReading runs read once for every concurrent caller with the same kind, args and viewer.
 func shareReading[T any](ctx context.Context, f *readingFlights, kind, args string,
 	read func(context.Context) (T, error)) (T, error) {
 	view, ok := commissioner.ReadingViewKey(ctx)
@@ -38,62 +105,18 @@ func shareReading[T any](ctx context.Context, f *readingFlights, kind, args stri
 		return read(ctx)
 	}
 	key := kind + "\x00" + args + "\x00" + view
-	f.mu.Lock()
-	if f.flights == nil {
-		f.flights = map[string]*readingFlight{}
-		f.started = map[string]int{}
+	val, _, err := f.do(ctx, key, func(v any) any {
+		typed, _ := v.(T)
+		return deepclone.Of(typed)
+	}, func(c context.Context) (any, error) {
+		return read(c)
+	})
+	if err != nil {
+		var zero T
+		return zero, fmt.Errorf("reading %s: %w", kind, err)
 	}
-	fl, joined := f.flights[key]
-	if !joined {
-		fctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-		fl = &readingFlight{done: make(chan struct{}), cancel: cancel}
-		f.flights[key] = fl
-		f.started[kind]++
-		go f.fly(fctx, key, kind, fl, func(c context.Context) (any, error) { return read(c) })
-	}
-	fl.waiters++
-	f.mu.Unlock()
-
-	var zero T
-	select {
-	case <-fl.done:
-		if fl.err != nil {
-			return zero, fl.err
-		}
-		val, _ := fl.val.(T)
-		if joined {
-			return deepclone.Of(val), nil
-		}
-		return val, nil
-	case <-ctx.Done():
-		f.mu.Lock()
-		fl.waiters--
-		if fl.waiters == 0 {
-			fl.cancel()
-			if f.flights[key] == fl {
-				delete(f.flights, key)
-			}
-		}
-		f.mu.Unlock()
-		return zero, fmt.Errorf("reading %s: %w", kind, ctx.Err())
-	}
-}
-
-func (f *readingFlights) fly(ctx context.Context, key, kind string, fl *readingFlight,
-	read func(context.Context) (any, error)) {
-	defer close(fl.done)
-	defer fl.cancel()
-	defer func() {
-		if r := recover(); r != nil {
-			fl.err = fmt.Errorf("reading %s panicked: %v", kind, r)
-		}
-		f.mu.Lock()
-		if f.flights[key] == fl {
-			delete(f.flights, key)
-		}
-		f.mu.Unlock()
-	}()
-	fl.val, fl.err = read(ctx)
+	typed, _ := val.(T)
+	return typed, nil
 }
 
 // oddsArgs names an odds reading's arguments, including every value it is given.
