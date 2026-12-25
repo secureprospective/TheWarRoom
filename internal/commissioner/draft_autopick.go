@@ -138,6 +138,37 @@ func draftTakenSet(basis draftBasis, assets NativeAssets) map[string]bool {
 	return taken
 }
 
+// AutoPickPlanner caches the draft state and native assets across candidate retries for one turn.
+type AutoPickPlanner struct {
+	basis        draftBasis
+	assets       NativeAssets
+	assetsLoaded bool
+}
+
+// NewAutoPickPlanner reads the draft basis and native assets once for planning candidate picks on a turn.
+func NewAutoPickPlanner(league string, key DraftKey, records []Record, at time.Time,
+	standings DraftStandings) (*AutoPickPlanner, error) {
+	basis, err := readDraft(records, key, at, standings)
+	if err != nil {
+		return nil, err
+	}
+	assets, err := NativeAssetsReading(league, RecordsThrough(records, at))
+	if err != nil {
+		return nil, err
+	}
+	return &AutoPickPlanner{basis: basis, assets: assets, assetsLoaded: true}, nil
+}
+
+// PlanOnClock plans a live-slot pick using the cached draft basis and native assets.
+func (p *AutoPickPlanner) PlanOnClock(in DraftPickInput, records []Record, facts nativecheck.Facts,
+	at time.Time, local *time.Location) (RawCommand, error) {
+	var assets *NativeAssets
+	if p.assetsLoaded {
+		assets = &p.assets
+	}
+	return planDraftPickWithBasis(in, records, facts, at, local, p.basis, assets, true)
+}
+
 // CheckAutoDraftPickAppend verifies an automatic draft.pick inside the write transaction: the
 // franchise must qualify for computer selection, and planning must produce the same selection.
 func CheckAutoDraftPickAppend(raw RawCommand, records []Record, at time.Time,
@@ -147,17 +178,22 @@ func CheckAutoDraftPickAppend(raw RawCommand, records []Record, at time.Time,
 	}
 	d := raw.Args.Draft
 	pick := d.Pick
-	auto, err := AutomaticDraftTurn(records,
-		DraftKey{Season: d.Season, Startup: d.Startup, Side: d.Side}, pick.Franchise, at, standings)
+	key := DraftKey{Season: d.Season, Startup: d.Startup, Side: d.Side}
+	vacant, err := AutomaticFranchise(records, pick.Franchise)
 	if err != nil {
 		return err
 	}
-	if !auto {
+	basis, err := readDraft(records, key, at, standings)
+	if err != nil {
+		return err
+	}
+	if !vacant && !automaticDraftTurnOnBasis(records, basis, key, pick.Franchise, at) {
 		return Refused(errors.New("this turn is not eligible for an automatic pick"))
 	}
-	planned, err := PlanDraftPickOnClock(DraftPickInput{League: raw.League, Season: d.Season,
+	in := DraftPickInput{League: raw.League, Season: d.Season,
 		Franchise: pick.Franchise, Player: pick.Player, Request: raw.Request,
-		Expected: raw.Expected, Startup: d.Startup}, records, facts, at, time.UTC, standings)
+		Expected: raw.Expected, Startup: d.Startup}
+	planned, err := planDraftPickWithBasis(in, records, facts, at, time.UTC, basis, nil, true)
 	if err != nil {
 		return err
 	}
@@ -187,10 +223,14 @@ func AutomaticDraftTurn(records []Record, key DraftKey, owner string, at time.Ti
 	if err != nil {
 		return false, err
 	}
+	return automaticDraftTurnOnBasis(records, basis, key, owner, at), nil
+}
+
+func automaticDraftTurnOnBasis(records []Record, basis draftBasis, key DraftKey, owner string, at time.Time) bool {
 	clock := basis.draft.OnClock
 	return basis.closed == nil && basis.started && clock != nil && !clock.Paused && clock.Owner == owner &&
 		(autodraftTurn(records, key, owner, at) ||
-			basis.rules.Draft.OnExpire.Value == leaguerules.AutoPick && !at.Before(clock.Deadline)), nil
+			basis.rules.Draft.OnExpire.Value == leaguerules.AutoPick && !at.Before(clock.Deadline))
 }
 
 // computerTurnDue is whether the app picks now for the franchise on the clock: it has no owner, its owner

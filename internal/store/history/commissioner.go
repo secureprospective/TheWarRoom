@@ -185,7 +185,11 @@ func (s *Store) cachedTransactionEntry(ctx context.Context, tx *sql.Tx, league s
 	}
 	var lineups *commissioner.LineupLedger
 	if len(records) <= maxCachedRecords {
-		records = commissioner.WithReplayCache(records)
+		if len(base.records) > 0 {
+			records = commissioner.ExtendReplayCache(base.records, records)
+		} else {
+			records = commissioner.WithReplayCache(records)
+		}
 		lineups = commissioner.NewLineupLedger(records)
 	}
 	return s.commitRecordRevision(league, recordRevision{

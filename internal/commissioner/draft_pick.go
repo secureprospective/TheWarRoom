@@ -62,6 +62,25 @@ func planDraftPick(in DraftPickInput, records []Record, facts nativecheck.Facts,
 	if err != nil {
 		return RawCommand{}, err
 	}
+	return planDraftPickWithBasis(in, records, facts, at, local, basis, nil, liveOnly)
+}
+
+func planDraftPickWithBasis(in DraftPickInput, records []Record, facts nativecheck.Facts, at time.Time,
+	local *time.Location, basis draftBasis, preloadedAssets *NativeAssets, liveOnly bool) (RawCommand, error) {
+	if err := in.Validate(); err != nil {
+		return RawCommand{}, Refused(err)
+	}
+	if len(records) == 0 || !leagueFranchise(records, in.Franchise) {
+		return RawCommand{}, Refused(fmt.Errorf("choose a franchise in this app league"))
+	}
+	id, err := playerid.New(in.Player)
+	if err != nil || id.String() != in.Player {
+		return RawCommand{}, Refused(fmt.Errorf("choose a rookie from this season's player pool"))
+	}
+	key := pickKey(records, in)
+	if basis.key != key {
+		return RawCommand{}, Refused(fmt.Errorf("the automatic pick no longer matches the slot on the clock"))
+	}
 	if err := draftPickReady(basis); err != nil {
 		return RawCommand{}, err
 	}
@@ -69,9 +88,15 @@ func planDraftPick(in DraftPickInput, records []Record, facts nativecheck.Facts,
 	if _, held := facts[in.Player]; in.Startup && !held {
 		return RawCommand{}, Refused(fmt.Errorf("choose a player from this draft's pool"))
 	}
-	assets, err := NativeAssetsReading(in.League, RecordsThrough(records, at))
-	if err != nil {
-		return RawCommand{}, err
+	var assets NativeAssets
+	if preloadedAssets != nil {
+		assets = *preloadedAssets
+	} else {
+		var err error
+		assets, err = NativeAssetsReading(in.League, RecordsThrough(records, at))
+		if err != nil {
+			return RawCommand{}, err
+		}
 	}
 	if err := assets.CheckContracts(in.Franchise); err != nil {
 		return RawCommand{}, Refused(err)

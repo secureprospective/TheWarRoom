@@ -50,10 +50,21 @@ type governanceCache struct {
 
 	assets  assetsCache
 	epochs  readingEpochs
-	rules   rulesCache
+	rules   *rulesCache
 	names   namesCache
 	lineups lineupsCache
 	scores  scoresCache
+}
+
+// ruleRelevantRecord reports whether a ledger command can change RulesInForce, RolloverInstants, or countedShape.
+func ruleRelevantRecord(r Record) bool {
+	switch r.Command.Command {
+	case Create, NativeSeed, Cutover, SeasonRollover, RulesSet, ContractActionSet,
+		WindowSet, WindowMove, WindowRemove, DraftOrderPattern, DraftOrderTiebreak,
+		Revert, CorrectTransaction, DraftRevert:
+		return true
+	}
+	return false
 }
 
 // governanceMemoKey separates policy views: verified identities and closed books change the fold.
@@ -143,6 +154,16 @@ func (c *scoresCache) load(records []Record) *scoreIndex {
 // WithReplayCache attaches a memory-only projection to an independently owned outer slice.
 // The store bounds retained revisions; edited, truncated or extended copies replay normally.
 func WithReplayCache(records []Record) []Record {
+	return buildReplayCache(nil, records)
+}
+
+// ExtendReplayCache builds a replay cache for records, reusing prior's rulesCache when records
+// extends prior with no rule-relevant entries appended.
+func ExtendReplayCache(prior, records []Record) []Record {
+	return buildReplayCache(prior, records)
+}
+
+func buildReplayCache(prior, records []Record) []Record {
 	out := slices.Clone(records)
 	if len(out) == 0 {
 		return out
@@ -150,13 +171,31 @@ func WithReplayCache(records []Record) []Record {
 	out[0].replay = nil
 	out[0].govern = nil
 	memo := &replayMemo{keys: make([]replayKey, len(out)), projection: Replay(out)}
-	gov := &governanceCache{keys: memo.keys, canonical: make([]string, len(out))}
+	gov := &governanceCache{keys: memo.keys, canonical: make([]string, len(out)), rules: &rulesCache{}}
 	for i, r := range out {
 		memo.keys[i] = replayKeyFor(r)
 		gov.canonical[i] = r.Canonical
 	}
+	if len(prior) > 0 && len(out) >= len(prior) {
+		if priorMemo := memoFor(prior); priorMemo != nil && priorMemo.rules != nil &&
+			memoMatchesPrefix(out, priorMemo) && !slices.ContainsFunc(out[len(prior):], ruleRelevantRecord) {
+			gov.rules = priorMemo.rules
+		}
+	}
 	out[0].replay, out[0].govern = memo, gov
 	return out
+}
+
+func memoMatchesPrefix(records []Record, memo *governanceCache) bool {
+	if memo == nil || len(records) < len(memo.keys) {
+		return false
+	}
+	for i, k := range memo.keys {
+		if replayKeyFor(records[i]) != k || records[i].Canonical != memo.canonical[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func cachedReplay(records []Record) (Projection, bool) {
@@ -200,15 +239,22 @@ func memoFor(records []Record) *governanceCache {
 		return nil
 	}
 	memo := records[0].govern
-	if memo == nil || len(records) != len(memo.keys) {
+	if memo == nil || len(records) != len(memo.keys) || !memoMatchesPrefix(records, memo) {
 		return nil
 	}
-	for i, r := range records {
-		if replayKeyFor(r) != memo.keys[i] || r.Canonical != memo.canonical[i] {
-			return nil
-		}
-	}
 	return memo
+}
+
+// memoForPrefix returns memo and the matched prefix length when records equals or extends the memo's revision.
+func memoForPrefix(records []Record) (*governanceCache, int) {
+	if len(records) == 0 {
+		return nil, 0
+	}
+	memo := records[0].govern
+	if memo == nil || !memoMatchesPrefix(records, memo) {
+		return nil, 0
+	}
+	return memo, len(memo.keys)
 }
 
 // cachedGovernance folds people state once per held ledger revision and policy view. State is
