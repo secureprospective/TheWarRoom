@@ -16,6 +16,12 @@ import (
 	"github.com/secureprospective/TheWarRoom/internal/measures"
 )
 
+func restoreLiveBoardForTest(ctx context.Context, s *Store) error {
+	s.liveMu.Lock()
+	defer s.liveMu.Unlock()
+	return s.restoreLiveBoardLocked(ctx)
+}
+
 func liveRowCounts(t *testing.T, pools *db.Pools) (int, int) {
 	t.Helper()
 	var captures, versions int
@@ -52,7 +58,7 @@ func TestDurableLiveMergedChronologyRestartsIdentically(t *testing.T) {
 		t.Fatal(err)
 	}
 	restored, reopened := statStore(t, path)
-	if err := restored.restoreLiveStats(t.Context()); err != nil {
+	if err := restoreLiveBoardForTest(t.Context(), restored); err != nil {
 		t.Fatal(err)
 	}
 	after := liveEvidence(t, restored, nflverseEvidence(600000), scope)
@@ -70,7 +76,7 @@ func TestDurableLiveMergedChronologyRestartsIdentically(t *testing.T) {
 		t.Fatal(err)
 	}
 	cleared, _ := statStore(t, path)
-	if err := cleared.restoreLiveStats(t.Context()); err != nil {
+	if err := restoreLiveBoardForTest(t.Context(), cleared); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := cleared.liveHeldWeek("0099", 2026, 8); ok {
@@ -211,7 +217,7 @@ func TestDurableLiveCaptureFailurePreservesBook(t *testing.T) {
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 	fresh := New(pools, s.reg)
-	if err := fresh.restoreLiveStats(cancelled); err == nil {
+	if err := restoreLiveBoardForTest(cancelled, fresh); err == nil {
 		t.Fatal("cancelled restore succeeded")
 	}
 	if fresh.liveHeld != nil || fresh.liveRevisions != nil {
@@ -278,7 +284,7 @@ func TestRestoreLiveStatsLoadsOnlyActiveBoardAndLazyLoadsSeasons(t *testing.T) {
 		t.Fatal(err)
 	}
 	restored, _ := statStore(t, path)
-	if err := restored.restoreLiveStats(t.Context()); err != nil {
+	if err := restoreLiveBoardForTest(t.Context(), restored); err != nil {
 		t.Fatal(err)
 	}
 	for _, season := range []int{2024, 2025} {
