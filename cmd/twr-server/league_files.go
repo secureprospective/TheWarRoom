@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -78,35 +79,83 @@ type leagueFile struct {
 	moving bool
 }
 
+type leagueTarget struct{ name, path string }
+
 // openLeagueFiles opens every league file under root. A folder that is not a valid league, or a file
 // that names another league, stops the start: nothing is guessed.
 func openLeagueFiles(ctx context.Context, root string, reference *db.Pools, family *history.Store, shared db.AuditHead) (*leagueFiles, error) {
 	files := &leagueFiles{root: root, reference: reference, family: family, shared: shared, open: map[string]*leagueFile{}}
+	targets, err := scanLeagueTargets(root)
+	if err != nil {
+		return nil, err
+	}
+	if len(targets) == 0 {
+		return files, nil
+	}
+	opened, err := files.openTargets(ctx, targets)
+	if err != nil {
+		return nil, err
+	}
+	for i, t := range targets {
+		files.open[t.name] = opened[i]
+	}
+	return files, nil
+}
+
+func scanLeagueTargets(root string) ([]leagueTarget, error) {
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {
-		return files, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read the league files: %w", err)
 	}
+	var targets []leagueTarget
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
 		path, err := leagueFilePath(root, entry.Name())
 		if err != nil {
-			return nil, errors.Join(fmt.Errorf("the leagues folder holds %s, which is not a league; nothing was changed", entry.Name()), files.Close())
+			return nil, fmt.Errorf("the leagues folder holds %s, which is not a league; nothing was changed", entry.Name())
 		}
 		if !fileExists(path) {
 			continue // an archived or half-made league folder holds no league.db
 		}
-		file, err := files.openFile(ctx, entry.Name(), path, false)
-		if err != nil {
-			return nil, errors.Join(err, files.Close())
-		}
-		files.open[entry.Name()] = file
+		targets = append(targets, leagueTarget{name: entry.Name(), path: path})
 	}
-	return files, nil
+	return targets, nil
+}
+
+func (f *leagueFiles) openTargets(ctx context.Context, targets []leagueTarget) ([]*leagueFile, error) {
+	opened := make([]*leagueFile, len(targets))
+	openErrs := make([]error, len(targets))
+	workers := min(runtime.GOMAXPROCS(0), len(targets))
+	jobs := make(chan int, len(targets))
+	for i := range targets {
+		jobs <- i
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				opened[i], openErrs[i] = f.openFile(ctx, targets[i].name, targets[i].path, false)
+			}
+		}()
+	}
+	wg.Wait()
+	if err := errors.Join(openErrs...); err != nil {
+		for _, file := range opened {
+			if file != nil {
+				err = errors.Join(err, file.pools.Close())
+			}
+		}
+		return nil, err
+	}
+	return opened, nil
 }
 
 func (f *leagueFiles) openFile(ctx context.Context, league, path string, create bool) (*leagueFile, error) {

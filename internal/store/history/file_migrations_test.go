@@ -286,7 +286,7 @@ func TestReferenceReadIndexesUsedByQueryPlanner(t *testing.T) {
 		args                      []any
 	}{
 		{"archiveExactQuery", archiveExactQuery, "fetch_log_url", "TEMP B-TREE", []any{"https://example"}},
-		{"restoreLiveStats", `SELECT e.player, e.fields, b.player IS NOT NULL FROM live_evidence e LEFT JOIN live_board b ON b.evidence_id=e.id WHERE e.id IN (SELECT MAX(id) FROM live_evidence GROUP BY player, season, week) ORDER BY e.id`, "live_board_evidence", "SCAN b", nil},
+		{"restoreLiveBoard", `SELECT b.player, e.fields FROM live_board b JOIN live_evidence e ON e.id = b.evidence_id ORDER BY b.evidence_id`, "live_board_evidence", "TEMP B-TREE", nil},
 		{"liveRetentionCandidates", `SELECT e.id, e.fields FROM live_evidence e WHERE e.player=? AND e.season=? AND e.week=? AND e.id < (SELECT MAX(id) FROM live_evidence WHERE player=e.player AND season=e.season AND week=e.week) AND NOT EXISTS (SELECT 1 FROM live_board b WHERE b.evidence_id=e.id) AND NOT EXISTS (SELECT 1 FROM live_chronology c WHERE c.player=e.player AND c.season=e.season AND c.week=e.week AND json_extract(c.revision,'$.Held.SHA256')=e.digest)`, "live_board_evidence", "SCAN b", []any{"p1", 2026, 1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

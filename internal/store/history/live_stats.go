@@ -37,7 +37,7 @@ func (s *Store) SetLiveStats(ctx context.Context, season, week int, at time.Time
 	lines map[string]source.PlayerWeek) error {
 	s.liveMu.Lock()
 	defer s.liveMu.Unlock()
-	if err := s.restoreLiveStats(ctx); err != nil {
+	if err := s.ensureLiveSeasonLocked(ctx, season); err != nil {
 		return err
 	}
 	lines = deepclone.Of(lines)
@@ -91,7 +91,7 @@ func (s *Store) liveHeldWeek(player string, season, week int) (source.HeldWeek, 
 // pinned never move. Which version counts stays the league's decision: the feed ladder prefers the
 // final authority when one is held, and a commissioner's choice overrides both.
 func (s *Store) withLiveStats(ctx context.Context, evidence source.NativeEvidence, scope source.RawNativeScope) (source.NativeEvidence, error) {
-	if err := s.RestoreLiveStats(ctx); err != nil {
+	if err := s.ensureLiveSeason(ctx, scope.Season); err != nil {
 		return evidence, err
 	}
 	live, ok := s.liveHeldWeek(scope.Player, scope.Season, scope.Week)
@@ -113,7 +113,7 @@ func (s *Store) withLiveStats(ctx context.Context, evidence source.NativeEvidenc
 
 // The approval worker must see exactly the same live/merged revisions as score readings.
 func (s *Store) withLiveStatWeeks(ctx context.Context, weeks []commissioner.StatWeek, season int) ([]commissioner.StatWeek, error) {
-	if err := s.RestoreLiveStats(ctx); err != nil {
+	if err := s.ensureLiveSeason(ctx, season); err != nil {
 		return nil, err
 	}
 	type key struct {

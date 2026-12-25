@@ -264,7 +264,7 @@ func (s *Store) scoreRevisionFor(ctx context.Context, n *nativeSources, records 
 		return "", false
 	}
 	if s.overlay == nil {
-		if err := s.RestoreLiveStats(ctx); err != nil {
+		if err := s.ensureLiveSeason(ctx, n.season); err != nil {
 			return "", false
 		}
 	}

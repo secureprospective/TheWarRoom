@@ -471,3 +471,52 @@ func TestResetSignInsStillDrainsAllLeagues(t *testing.T) {
 		t.Fatal("ResetSignIns skipped draining secondLeague")
 	}
 }
+
+func TestOpenLeagueFilesParallelAndCleanupOnCorruptLeague(t *testing.T) {
+	ctx := t.Context()
+	h := newTwoFileHost(t)
+	want := []string{fixtureLeague}
+	for i := range 7 {
+		name := "native.parallel-" + string(rune('a'+i))
+		leagueOn(t, h.files, name)
+		want = append(want, name)
+	}
+	slices.Sort(want)
+	root := h.files.leagues.root
+	ref := h.files.reference
+	family := h.files.leagues.family
+	shared := h.files.leagues.shared
+	reopened, err := openLeagueFiles(ctx, root, ref, family, shared)
+	if err != nil {
+		t.Fatalf("parallel openLeagueFiles: %v", err)
+	}
+	if got := reopened.leagues(); !slices.Equal(got, want) {
+		_ = reopened.Close()
+		t.Fatalf("opened leagues = %v, want %v", got, want)
+	}
+	if err := reopened.Close(); err != nil {
+		t.Fatal(err)
+	}
+	corruptDir := filepath.Join(root, "native.corrupt")
+	if err := os.MkdirAll(corruptDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(corruptDir, leagueFileName), []byte("not a sqlite database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if bad, err := openLeagueFiles(ctx, root, ref, family, shared); err == nil {
+		_ = bad.Close()
+		t.Fatal("openLeagueFiles succeeded with corrupt league file")
+	}
+	if err := os.RemoveAll(corruptDir); err != nil {
+		t.Fatal(err)
+	}
+	invalidDir := filepath.Join(root, "not-a-valid-league")
+	if err := os.MkdirAll(invalidDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if bad, err := openLeagueFiles(ctx, root, ref, family, shared); err == nil {
+		_ = bad.Close()
+		t.Fatal("openLeagueFiles succeeded with invalid league folder name")
+	}
+}

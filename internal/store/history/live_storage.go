@@ -30,16 +30,22 @@ CREATE TABLE live_board (player TEXT PRIMARY KEY, evidence_id INTEGER NOT NULL R
 	return nil
 }
 
-// RestoreLiveStats restores the held book and the exact chronology before scoring starts.
-// It is also called lazily by evidence readers used outside the desktop startup path.
+// RestoreLiveStats restores the active live board before scoring starts.
+// Historical seasons and their chronology load lazily per season on demand.
 func (s *Store) RestoreLiveStats(ctx context.Context) error {
 	s.liveMu.Lock()
 	defer s.liveMu.Unlock()
-	return s.restoreLiveStats(ctx)
+	return s.restoreLiveBoardLocked(ctx)
 }
 
-func (s *Store) restoreLiveStats(ctx context.Context) error {
-	if s.liveRevisions != nil || s.pools == nil {
+func (s *Store) ensureLiveSeason(ctx context.Context, season int) error {
+	s.liveMu.Lock()
+	defer s.liveMu.Unlock()
+	return s.ensureLiveSeasonLocked(ctx, season)
+}
+
+func (s *Store) restoreLiveBoardLocked(ctx context.Context) error {
+	if s.liveBoardLoaded || s.pools == nil {
 		return nil
 	}
 	tx, err := s.pools.Read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -47,46 +53,100 @@ func (s *Store) restoreLiveStats(ctx context.Context) error {
 		return fmt.Errorf("begin live restore: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	rows, err := tx.QueryContext(ctx, `SELECT e.player, e.fields, b.player IS NOT NULL FROM live_evidence e LEFT JOIN live_board b ON b.evidence_id=e.id WHERE e.id IN (SELECT MAX(id) FROM live_evidence GROUP BY player, season, week) ORDER BY e.id`)
+	rows, err := tx.QueryContext(ctx, `SELECT b.player, e.fields FROM live_board b JOIN live_evidence e ON e.id = b.evidence_id ORDER BY b.evidence_id`)
 	if err != nil {
-		return fmt.Errorf("restore live evidence: %w", err)
+		return fmt.Errorf("restore live board: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	held := map[liveStatKey]source.HeldWeek{}
 	book := liveStatBook{lines: map[string]source.PlayerWeek{}}
 	for rows.Next() {
 		var player, body string
-		var active bool
 		var line source.HeldWeek
-		if err := rows.Scan(&player, &body, &active); err != nil {
-			return fmt.Errorf("read live evidence: %w", err)
+		if err := rows.Scan(&player, &body); err != nil {
+			return fmt.Errorf("read live board: %w", err)
 		}
 		if err := json.Unmarshal([]byte(body), &line); err != nil {
-			return fmt.Errorf("decode live evidence: %w", err)
+			return fmt.Errorf("decode live board: %w", err)
 		}
 		if line.Week == nil {
 			return fmt.Errorf("live evidence for %s has no week", player)
 		}
 		held[liveStatKey{player, line.Week.Season, line.Week.Week}] = line
-		if active {
-			book.lines[player] = *line.Week
-			book.season, book.week, book.at, book.authority, book.missing = line.Week.Season, line.Week.Week, line.FetchedAt, line.Authority, line.Missing
-		}
+		book.lines[player] = *line.Week
+		book.season, book.week, book.at, book.authority, book.missing = line.Week.Season, line.Week.Week, line.FetchedAt, line.Authority, line.Missing
 	}
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("read live evidence: %w", err)
+		return fmt.Errorf("read live board: %w", err)
 	}
-	states, err := s.restoreLiveChronology(ctx, tx)
-	if err != nil {
-		return err
-	}
-	s.liveHeld, s.live, s.liveRevisions = held, book, states
+	s.liveBoardLoaded = true
+	s.liveHeld = held
+	s.live = book
+	s.liveRevisions = map[liveStatKey]*liveRevisionState{}
+	s.liveSeasons = map[int]bool{}
 	s.liveEpoch++
 	return nil
 }
 
-func (s *Store) restoreLiveChronology(ctx context.Context, tx *sql.Tx) (map[liveStatKey]*liveRevisionState, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT player, season, week, origin_seq, revision FROM live_chronology ORDER BY player, season, week, seq`)
+func (s *Store) ensureLiveSeasonLocked(ctx context.Context, season int) error {
+	if err := s.restoreLiveBoardLocked(ctx); err != nil {
+		return err
+	}
+	if s.pools == nil || season <= 0 || s.liveSeasons[season] {
+		return nil
+	}
+	tx, err := s.pools.Read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("begin live season restore: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	seasonHeld, err := readLiveSeasonHeld(ctx, tx, season)
+	if err != nil {
+		return err
+	}
+	seasonStates, err := s.restoreLiveChronology(ctx, tx, season)
+	if err != nil {
+		return err
+	}
+	for k, v := range seasonHeld {
+		s.liveHeld[k] = v
+	}
+	for k, v := range seasonStates {
+		s.liveRevisions[k] = v
+	}
+	s.liveSeasons[season] = true
+	return nil
+}
+
+func readLiveSeasonHeld(ctx context.Context, tx *sql.Tx, season int) (map[liveStatKey]source.HeldWeek, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT e.player, e.fields FROM live_evidence e WHERE e.id IN (SELECT MAX(id) FROM live_evidence WHERE season=? GROUP BY player, week) ORDER BY e.id`, season)
+	if err != nil {
+		return nil, fmt.Errorf("restore live evidence: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	held := map[liveStatKey]source.HeldWeek{}
+	for rows.Next() {
+		var player, body string
+		var line source.HeldWeek
+		if err := rows.Scan(&player, &body); err != nil {
+			return nil, fmt.Errorf("read live evidence: %w", err)
+		}
+		if err := json.Unmarshal([]byte(body), &line); err != nil {
+			return nil, fmt.Errorf("decode live evidence: %w", err)
+		}
+		if line.Week == nil {
+			return nil, fmt.Errorf("live evidence for %s has no week", player)
+		}
+		held[liveStatKey{player, line.Week.Season, line.Week.Week}] = line
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read live evidence: %w", err)
+	}
+	return held, nil
+}
+
+func (s *Store) restoreLiveChronology(ctx context.Context, tx *sql.Tx, season int) (map[liveStatKey]*liveRevisionState, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT player, season, week, origin_seq, revision FROM live_chronology WHERE season=? ORDER BY player, season, week, seq`, season)
 	if err != nil {
 		return nil, fmt.Errorf("restore live chronology: %w", err)
 	}
