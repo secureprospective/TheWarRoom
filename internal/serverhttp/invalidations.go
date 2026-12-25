@@ -59,6 +59,188 @@ func (b *streamBudget) release(league, device string) {
 	}
 }
 
+// invalidationCache shares one RevisionSnapshot per (league, head, epoch) across all open SSE
+// streams and memoizes RevisionSnapshot.For per owner.
+type invalidationCache struct {
+	mu            sync.Mutex
+	leagues       map[string]*leagueHeadEntry
+	buildSnapshot func([]commissioner.Record, time.Time) *commissioner.RevisionSnapshot
+}
+
+type leagueHeadEntry struct {
+	snap   *leagueHeadSnap
+	flight *leagueHeadFlight
+}
+
+type leagueHeadFlight struct {
+	done chan struct{}
+	snap *leagueHeadSnap
+	err  error
+}
+
+type leagueHeadSnap struct {
+	head     int64
+	epoch    int
+	next     time.Time
+	records  []commissioner.Record
+	revSnap  *commissioner.RevisionSnapshot
+	ownerMu  sync.Mutex
+	ownerRev map[string]int64
+}
+
+func newInvalidationCache() *invalidationCache {
+	return &invalidationCache{
+		leagues:       make(map[string]*leagueHeadEntry),
+		buildSnapshot: commissioner.NewRevisionSnapshot,
+	}
+}
+
+func (s *leagueHeadSnap) revisionFor(principal string) int64 {
+	s.ownerMu.Lock()
+	defer s.ownerMu.Unlock()
+	if rev, ok := s.ownerRev[principal]; ok {
+		return rev
+	}
+	rev := s.revSnap.For(principal)
+	s.ownerRev[principal] = rev
+	return rev
+}
+
+func matchInvalidationSnap(snap *leagueHeadSnap, head int64, now time.Time, kickoffs []time.Time) (*leagueHeadSnap, time.Time, bool) {
+	if snap == nil || snap.head != head {
+		return nil, time.Time{}, false
+	}
+	epoch, next, ok := commissioner.ReadingEpoch(snap.records, now, kickoffs)
+	if !ok || epoch != snap.epoch {
+		return nil, time.Time{}, false
+	}
+	return snap, next, true
+}
+
+func (c *invalidationCache) buildSnap(ctx context.Context, entry *leagueHeadEntry, fl *leagueHeadFlight, head int64, now time.Time, kickoffs []time.Time, build func([]commissioner.Record, time.Time) *commissioner.RevisionSnapshot, load func(context.Context) ([]commissioner.Record, error)) (*leagueHeadSnap, time.Time, bool, error) {
+	loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	records, err := load(loadCtx)
+	if err != nil {
+		fl.err = fmt.Errorf("load invalidation records: %w", err)
+		c.mu.Lock()
+		entry.flight = nil
+		c.mu.Unlock()
+		close(fl.done)
+		return nil, time.Time{}, false, fl.err
+	}
+	epoch, next, ok := commissioner.ReadingEpoch(records, now, kickoffs)
+	snap := &leagueHeadSnap{
+		head:     head,
+		epoch:    epoch,
+		next:     next,
+		records:  records,
+		revSnap:  build(records, now),
+		ownerRev: make(map[string]int64),
+	}
+	c.mu.Lock()
+	entry.flight = nil
+	if ok && (entry.snap == nil || head >= entry.snap.head) {
+		entry.snap = snap
+	}
+	c.mu.Unlock()
+	fl.snap = snap
+	close(fl.done)
+	return snap, next, ok, nil
+}
+
+func (c *invalidationCache) get(ctx context.Context, league string, head int64, now time.Time, kickoffs []time.Time, load func(context.Context) ([]commissioner.Record, error)) (*leagueHeadSnap, time.Time, bool, error) {
+	for {
+		c.mu.Lock()
+		entry := c.leagues[league]
+		if entry != nil {
+			if snap, next, ok := matchInvalidationSnap(entry.snap, head, now, kickoffs); ok {
+				c.mu.Unlock()
+				return snap, next, true, nil
+			}
+			if fl := entry.flight; fl != nil {
+				c.mu.Unlock()
+				select {
+				case <-fl.done:
+				case <-ctx.Done():
+					return nil, time.Time{}, false, fmt.Errorf("wait for invalidation snapshot: %w", ctx.Err())
+				}
+				if fl.err != nil {
+					return nil, time.Time{}, false, fl.err
+				}
+				if snap, next, ok := matchInvalidationSnap(fl.snap, head, now, kickoffs); ok {
+					return snap, next, true, nil
+				}
+				continue
+			}
+		} else {
+			entry = &leagueHeadEntry{}
+			c.leagues[league] = entry
+		}
+		fl := &leagueHeadFlight{done: make(chan struct{})}
+		entry.flight = fl
+		build := c.buildSnapshot
+		c.mu.Unlock()
+		return c.buildSnap(ctx, entry, fl, head, now, kickoffs, build, load)
+	}
+}
+
+func (h Hosted) loadInvalidationSnap(ctx context.Context, cache *invalidationCache, league string, head int64) (*leagueHeadSnap, time.Time, bool, error) {
+	pin := h.pin(ctx, league)
+	if pin.Err != nil {
+		return nil, time.Time{}, false, fmt.Errorf("invalidation pin: %w", pin.Err)
+	}
+	return cache.get(ctx, league, head, h.Store.Now(), pin.Football.Kickoffs(), func(ctx context.Context) ([]commissioner.Record, error) {
+		return pin.Store.SharedCommissionerRecords(ctx, league)
+	})
+}
+
+func admitInvalidationRead(ctx context.Context, gate accountAdmission, league, account string, records []commissioner.Record) error {
+	if err := gate.Admit(ctx, commissioner.Access{
+		League:    league,
+		Operation: "commish.ledger.read",
+		Mode:      "read",
+		Principal: account,
+		Records:   records,
+	}); err != nil {
+		return fmt.Errorf("invalidation read refused: %w", err)
+	}
+	return nil
+}
+
+func (h Hosted) openInvalidationStream(w http.ResponseWriter, r *http.Request, cache *invalidationCache, league string) (accountAdmission, string, int64, *leagueHeadSnap, int, bool) {
+	gate, device := h.invalidationGate(w, r, league)
+	if device == "" {
+		return accountAdmission{}, "", 0, nil, 0, false
+	}
+	// Read the head before the view so a concurrent commit cannot be skipped.
+	head, err := h.leagueHead(r.Context(), league)
+	if err != nil {
+		writeUnavailable(w, "native read unavailable")
+		return accountAdmission{}, "", 0, nil, 0, false
+	}
+	snap, _, _, err := h.loadInvalidationSnap(r.Context(), cache, league, head)
+	if err != nil {
+		http.Error(w, "native read refused", http.StatusForbidden)
+		return accountAdmission{}, "", 0, nil, 0, false
+	}
+	if err := admitInvalidationRead(r.Context(), gate, league, gate.host.Principal, snap.records); err != nil {
+		http.Error(w, "native read refused", http.StatusForbidden)
+		return accountAdmission{}, "", 0, nil, 0, false
+	}
+	pin := h.pin(r.Context(), league)
+	if pin.Err != nil {
+		http.Error(w, "native read refused", http.StatusForbidden)
+		return accountAdmission{}, "", 0, nil, 0, false
+	}
+	seated, err := leagueservice.JoinSeats{Store: pin.Store}.Seated(r.Context(), league)
+	if err != nil {
+		writeUnavailable(w, "native read unavailable")
+		return accountAdmission{}, "", 0, nil, 0, false
+	}
+	return gate, device, head, snap, seated, true
+}
+
 // FUTURE-SEAM(stream): live push for new features rides this "changed for you" signal; it never
 // carries event contents. See docs/architecture/future-seams.md.
 // Each Handler owns its connection budget and one head watcher per league with open streams. No event
@@ -66,6 +248,7 @@ func (b *streamBudget) release(league, device string) {
 func (h Hosted) invalidationHandler(next http.Handler) http.Handler {
 	budget := &streamBudget{devices: make(map[string]int), active: make(map[string]int)}
 	watch := newLeagueWatch(h.leagueHead, headPollEvery)
+	cache := newInvalidationCache()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != InvalidationPath {
 			next.ServeHTTP(w, r)
@@ -82,35 +265,13 @@ func (h Hosted) invalidationHandler(next http.Handler) http.Handler {
 			writeUnavailable(w, "service unavailable")
 			return
 		}
-		service, gate, device := h.invalidationService(w, r, league)
-		if service == nil {
-			return
-		}
-		// Read the head before the view so a concurrent commit cannot be skipped.
-		head, err := h.leagueHead(r.Context(), league)
-		if err != nil {
-			writeUnavailable(w, "native read unavailable")
-			return
-		}
-		//nolint:contextcheck // StoredHost owns the request context used by the reading API.
-		reading, err := service.TargetCommissionerLedger(league)
-		if err != nil {
-			http.Error(w, "native read refused", http.StatusForbidden)
+		gate, device, head, snap, seated, ok := h.openInvalidationStream(w, r, cache, league)
+		if !ok {
 			return
 		}
 		lifetime, limited, err := gate.proofRemaining(r.Context(), league)
 		if err != nil {
 			http.Error(w, "native read refused", http.StatusForbidden)
-			return
-		}
-		pin := h.pin(r.Context(), league)
-		if pin.Err != nil {
-			http.Error(w, "native read refused", http.StatusForbidden)
-			return
-		}
-		seated, err := leagueservice.JoinSeats{Store: pin.Store}.Seated(r.Context(), league)
-		if err != nil {
-			writeUnavailable(w, "native read unavailable")
 			return
 		}
 		if !budget.acquire(league, device, seated) {
@@ -123,7 +284,8 @@ func (h Hosted) invalidationHandler(next http.Handler) http.Handler {
 		news, unsubscribe := watch.subscribe(league) //nolint:contextcheck // the watcher outlives any one request
 
 		defer unsubscribe()
-		h.streamRecipientInvalidations(w, r, service, league, device, head, reading.Revision, news, proofLapse(lifetime, limited), gate.host.Principal)
+		account := gate.host.Principal
+		h.streamRecipientInvalidations(w, r, cache, gate, league, device, head, snap.revisionFor(account), news, proofLapse(lifetime, limited), account)
 	})
 }
 
@@ -136,22 +298,30 @@ func proofLapse(lifetime time.Duration, limited bool) <-chan time.Time {
 	return time.NewTimer(lifetime).C
 }
 
-func (h Hosted) streamRecipientInvalidations(w http.ResponseWriter, r *http.Request, service *leagueservice.Service, league, device string, head, revision int64, news <-chan headNews, lapse <-chan time.Time, account string) {
+func (h Hosted) streamRecipientInvalidations(w http.ResponseWriter, r *http.Request, cache *invalidationCache, gate accountAdmission, league, device string, head, revision int64, news <-chan headNews, lapse <-chan time.Time, account string) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	public, unsubscribe := h.Publisher.subscribe(league)
 	defer unsubscribe()
 	controller := http.NewResponseController(w)
-	poll := invalidationPoll{head: head, revision: revision,
+	var poll invalidationPoll
+	poll = invalidationPoll{head: head, pendingHead: head, revision: revision,
 		deadline: func(ctx context.Context) (time.Time, time.Time, bool) {
-			//nolint:contextcheck // StoredHost owns the request context.
-			_, next, ok, err := service.ReadingEpoch(league, h.pin(ctx, league).Football.Kickoffs())
+			_, next, ok, err := h.loadInvalidationSnap(ctx, cache, league, poll.pendingHead)
 			return next, h.Store.Now(), ok && err == nil
 		},
-		now: h.Store.Now,
-		read: func(context.Context) (commissioner.Ledger, error) {
-			//nolint:contextcheck // StoredHost owns the request context.
-			return service.TargetCommissionerLedger(league)
+		now:         h.Store.Now,
+		currentHead: func(ctx context.Context) (int64, error) { return h.leagueHead(ctx, league) },
+		read: func(ctx context.Context) (int64, error) {
+			snap, _, _, err := h.loadInvalidationSnap(ctx, cache, league, poll.pendingHead)
+			if err != nil {
+				return 0, err
+			}
+			if err := admitInvalidationRead(ctx, gate, league, account, snap.records); err != nil {
+				return 0, err
+			}
+			return snap.revisionFor(account), nil
 		},
+		clock: func(passed, next time.Time) { h.Publisher.clockBoundary(league, passed, next) },
 	}
 	var previous []TopicVersion
 	poll.emit = func() error {
@@ -165,7 +335,6 @@ func (h Hosted) streamRecipientInvalidations(w http.ResponseWriter, r *http.Requ
 		previous = current
 		return emitTopicInvalidation(controller, w, message)
 	}
-	poll.clock = func(passed, next time.Time) { h.Publisher.clockBoundary(league, passed, next) }
 	// The deadline is taken before the first wake, so a deadline right after it still wakes the device.
 	if next, _, ok := poll.deadline(r.Context()); ok {
 		poll.next = next
@@ -188,17 +357,19 @@ func (h Hosted) streamRecipientInvalidations(w http.ResponseWriter, r *http.Requ
 // (commissioner.ReadingEpoch) its readings change with no new entry, so every recipient is woken. Only
 // public deadlines and kickoffs wake anyone: a private entry's time never does.
 type invalidationPoll struct {
-	head, revision int64
-	emit           func() error
-	clock          func(time.Time, time.Time)
-	read           func(context.Context) (commissioner.Ledger, error)
-	deadline       func(context.Context) (next, now time.Time, ok bool)
-	now            func() time.Time
-	next           time.Time
+	head, pendingHead, revision int64
+	emit                        func() error
+	clock                       func(time.Time, time.Time)
+	read                        func(context.Context) (int64, error)
+	currentHead                 func(context.Context) (int64, error)
+	deadline                    func(context.Context) (next, now time.Time, ok bool)
+	now                         func() time.Time
+	next                        time.Time
 }
 
 // changed reports whether this recipient's view moved, given the league head the watcher last saw.
 func (p *invalidationPoll) changed(ctx context.Context, head int64) (bool, error) {
+	p.pendingHead = head
 	next, epochPassed := p.next, false
 	if p.deadline != nil {
 		upcoming, now, ok := p.deadline(ctx)
@@ -210,21 +381,30 @@ func (p *invalidationPoll) changed(ctx context.Context, head int64) (bool, error
 		}
 	}
 	if head == p.head {
-		if epochPassed && p.clock != nil {
-			p.clock(p.next, next)
+		if epochPassed {
+			if p.read != nil {
+				rev, err := p.read(ctx)
+				if err != nil {
+					return false, fmt.Errorf("poll recipient view: %w", err)
+				}
+				p.revision = rev
+			}
+			if p.clock != nil {
+				p.clock(p.next, next)
+			}
 		}
 		p.next = next
 		return epochPassed, nil
 	}
-	reading, err := p.read(ctx)
+	rev, err := p.read(ctx)
 	if err != nil {
 		return false, fmt.Errorf("poll recipient view: %w", err)
 	}
-	changed := reading.Revision != p.revision || epochPassed
+	changed := rev != p.revision || epochPassed
 	if epochPassed && p.clock != nil {
 		p.clock(p.next, next)
 	}
-	p.head, p.revision = head, reading.Revision
+	p.head, p.revision = head, rev
 	p.next = next
 	return changed, nil
 }
@@ -348,31 +528,30 @@ func emitInvalidation(controller *http.ResponseController, w http.ResponseWriter
 	return nil
 }
 
-func (h Hosted) invalidationService(w http.ResponseWriter, r *http.Request, league string) (*leagueservice.Service, accountAdmission, string) {
+func (h Hosted) invalidationGate(w http.ResponseWriter, r *http.Request, league string) (accountAdmission, string) {
 	session, proof, ok := h.invalidationSession(w, r)
 	if !ok {
-		return nil, accountAdmission{}, ""
+		return accountAdmission{}, ""
 	}
 	account, err := h.Sessions.Authenticate(r.Context(), session)
 	if err != nil {
 		h.sessionFailure(w, r, err)
-		return nil, accountAdmission{}, ""
+		return accountAdmission{}, ""
 	}
 	setFailureAccount(r.Context(), account.ID)
 	principal, err := account.Principal()
 	if err != nil {
 		http.Error(w, "session refused", http.StatusUnauthorized)
-		return nil, accountAdmission{}, ""
+		return accountAdmission{}, ""
 	}
 	pin := h.pin(r.Context(), league)
 	if pin.Err != nil {
 		http.Error(w, "native read refused", http.StatusForbidden)
-		return nil, accountAdmission{}, ""
+		return accountAdmission{}, ""
 	}
 	host := leagueservice.StoredHost{Store: pin.Store, Context: r.Context, Principal: string(principal), Registry: h.Registry}
 	gate := accountAdmission{host: host, sessions: h.Sessions.Admission(session), totp: h.TOTP, proof: accounts.RecentAuth{Token: proof}}
-	service := leagueservice.NewHosted(h.Worker.Host(host), gate)
-	return service, gate, session.Bearer
+	return gate, session.Bearer
 }
 
 func validInvalidationRequest(r *http.Request) bool {
@@ -420,12 +599,21 @@ func (p *invalidationPoll) publicWake(ctx context.Context, checkSession func(con
 	if checkSession(ctx) != nil {
 		return false
 	}
-	// Read admission again: a public publication cannot grant private access.
-	reading, err := p.read(ctx)
+	head := p.head
+	if p.currentHead != nil {
+		latest, err := p.currentHead(ctx)
+		if err != nil {
+			return false
+		}
+		head = latest
+	}
+	// Read admission again against the live head: a public publication cannot grant private access.
+	p.pendingHead = head
+	rev, err := p.read(ctx)
 	if err != nil {
 		return false
 	}
-	p.revision = reading.Revision
+	p.head, p.revision = head, rev
 	return p.emit == nil || p.emit() == nil
 }
 

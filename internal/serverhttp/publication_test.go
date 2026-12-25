@@ -4,8 +4,6 @@ import (
 	"context"
 	"testing"
 	"time"
-
-	"github.com/secureprospective/TheWarRoom/internal/commissioner"
 )
 
 func TestPublisherRecipientPrivacyAndPublicSnapshots(t *testing.T) {
@@ -37,7 +35,7 @@ func TestPublisherPreservesRecipientViewGate(t *testing.T) {
 	p := NewPublisher()
 	p.ObserveView("owner", "native.test", 7)
 	before := p.Versions("owner", "native.test")
-	poll := invalidationPoll{head: 1, revision: 7, read: func(context.Context) (commissioner.Ledger, error) { return commissioner.Ledger{Revision: 7}, nil }}
+	poll := invalidationPoll{head: 1, revision: 7, read: func(context.Context) (int64, error) { return 7, nil }}
 	changed, err := poll.changed(t.Context(), 2)
 	if err != nil || changed {
 		t.Fatalf("invisible head: %v %v", changed, err)

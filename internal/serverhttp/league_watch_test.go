@@ -137,7 +137,7 @@ func TestCommitWakesOnlyChangedRecipients(t *testing.T) {
 		news, leave := watch.subscribe("native.hosted")
 		defer leave()
 		streams[i] = stream{poll: &invalidationPoll{head: 10, revision: r.before,
-			read: func(context.Context) (commissioner.Ledger, error) { return commissioner.Ledger{Revision: after}, nil }}, news: news}
+			read: func(context.Context) (int64, error) { return after, nil }}, news: news}
 	}
 	heads.head.Store(11)
 	for i, r := range recipients {
@@ -211,7 +211,7 @@ func TestStreamWakesOnDeadlineWithoutCommit(t *testing.T) {
 	next := time.Now().Add(50 * time.Millisecond)
 	poll := &invalidationPoll{head: 5, revision: 1, next: next, now: time.Now,
 		deadline: func(context.Context) (time.Time, time.Time, bool) { return next.Add(time.Hour), time.Now(), true },
-		read:     func(context.Context) (commissioner.Ledger, error) { return commissioner.Ledger{Revision: 1}, nil },
+		read:     func(context.Context) (int64, error) { return 1, nil },
 	}
 	wakes := streamWakes{news: make(chan headNews), session: func() time.Duration { return time.Hour }}
 	frames, _ := serveStream(t, wakes, poll, func(context.Context) error { return nil })
@@ -240,7 +240,7 @@ func TestStreamClosesOnRevokedSession(t *testing.T) {
 			var revoked atomic.Bool
 			news := make(chan headNews, 1)
 			poll := &invalidationPoll{head: 5, revision: 1,
-				read: func(context.Context) (commissioner.Ledger, error) { return commissioner.Ledger{Revision: 1}, nil }}
+				read: func(context.Context) (int64, error) { return 1, nil }}
 			wakes := streamWakes{news: news, session: func() time.Duration { return tc.session }}
 			_, ended := serveStream(t, wakes, poll, func(context.Context) error {
 				if revoked.Load() {

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/secureprospective/TheWarRoom/internal/accounts"
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
 	"github.com/secureprospective/TheWarRoom/internal/governance"
 	"github.com/secureprospective/TheWarRoom/internal/serverhttp"
@@ -282,5 +283,86 @@ func drainLeague(t *testing.T, streams ...<-chan string) {
 		if len(msg.Topics) != 1 || msg.Topics[0].Kind != "league" {
 			t.Fatalf("expected league topic, got %+v", msg)
 		}
+	}
+}
+
+func expectClosed(t *testing.T, events <-chan string) {
+	t.Helper()
+	timer := time.NewTimer(3 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case event, ok := <-events:
+			if !ok {
+				return
+			}
+			if event == ": keepalive\n\n" {
+				continue
+			}
+			t.Fatalf("expected stream to close, got event %q", event)
+		case <-timer.C:
+			t.Fatal("timed out waiting for stream to close")
+		}
+	}
+}
+
+func TestInvalidationFanOutComputesOncePerOwnerAndRespectsRevocation(t *testing.T) {
+	f := newHostedFixture(t, true)
+	ownerDev1 := f.login(t, "owner", "private-password")
+	ownerDev2 := f.login(t, "owner", "private-password")
+	partnerBearer := f.login(t, "partner", "private-password")
+
+	ownerStream1 := openV2(t, f, ownerDev1)
+	ownerStream2 := openV2(t, f, ownerDev2)
+	partnerStream := openV2(t, f, partnerBearer)
+
+	for _, s := range []<-chan string{ownerStream1, ownerStream2, partnerStream} {
+		init := nextV2(t, s)
+		if len(init.Topics) != 1 || init.Topics[0].Kind != "league" {
+			t.Fatalf("initial topics: %+v", init)
+		}
+	}
+
+	// (a) Revoking one device closes only that device's stream; the owner's second device keeps getting updates.
+	if err := f.sessions.Revoke(t.Context(), accounts.RawSession{Bearer: ownerDev1}, false); err != nil {
+		t.Fatal(err)
+	}
+	appendStreamNote(t, f, "league")
+	expectClosed(t, ownerStream1)
+	drainLeague(t, ownerStream2, partnerStream)
+
+	// (b) Removing a member's seat/role closes their stream on the next commit/public wake.
+	head, err := f.history.Events(t.Context(), "native.hosted", commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replaceSeat := commissioner.RawCommand{
+		League:  "native.hosted",
+		Command: "commish.seat.replace",
+		Args: commissioner.RawArgs{People: &commissioner.RawPeople{
+			Franchise: "franchise.02",
+			Principal: "replacement.owner",
+		}},
+		Expected:   int64(len(head)),
+		Reason:     "Remove owner seat to verify SSE revocation",
+		Request:    "seat.revoke.owner",
+		Effective:  "now",
+		Visibility: "league",
+	}
+	if _, err := f.history.ExecuteCommissioner(t.Context(), replaceSeat, f.principal, nil); err != nil {
+		t.Fatal(err)
+	}
+	// Wait for the seat replacement commit or trigger a public wake to close the unseated owner's stream.
+	f.publisher.PublishScores("native.hosted", 2026, 9)
+	expectClosed(t, ownerStream2)
+	score := nextV2(t, partnerStream)
+	sawScore := false
+	for _, topic := range score.Topics {
+		if topic.Kind == "scores" && topic.Week == 9 && topic.Version == "1" {
+			sawScore = true
+		}
+	}
+	if !sawScore {
+		t.Fatalf("partner score topics missing week 9 scores: %+v", score)
 	}
 }
