@@ -1,6 +1,10 @@
 package commissioner
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/secureprospective/TheWarRoom/internal/leaguerules"
+)
 
 func TestRosterRestoreInvariantAllowlistAndDefaults(t *testing.T) {
 	t.Parallel()
@@ -22,15 +26,39 @@ func TestRosterRestoreInvariantAllowlistAndDefaults(t *testing.T) {
 		if RosterRestoreInvariant(RawCommand{Command: cmd}) {
 			t.Errorf("command %q must always save a roster restore point", cmd)
 		}
+		if IsStatCommand(cmd) {
+			t.Errorf("non-stat command %q unexpectedly matched IsStatCommand", cmd)
+		}
 	}
-	for _, field := range []string{"", poolsField, alignmentField, conferencesField, teamsField, divisionsField} {
+	sideOrRosterFields := map[string]bool{
+		poolsField:       true,
+		alignmentField:   true,
+		conferencesField: true,
+		teamsField:       true,
+		divisionsField:   true,
+		sidesField:       true,
+	}
+	for _, field := range []string{"", "unknown.field", poolsField, alignmentField, conferencesField, teamsField, divisionsField, sidesField} {
 		raw := RawCommand{Command: RulesSet, Args: RawArgs{Field: field}}
 		if RosterRestoreInvariant(raw) {
 			t.Errorf("RulesSet(%q) must always save a roster restore point", field)
 		}
 	}
-	if !RosterRestoreInvariant(RawCommand{Command: RulesSet, Args: RawArgs{Field: "cap.amount"}}) {
-		t.Error("RulesSet(cap.amount) should be roster-invariant")
+	for _, f := range leaguerules.Catalogue() {
+		path := string(f.Path)
+		want := !sideOrRosterFields[path]
+		if got := RosterRestoreInvariant(RawCommand{Command: RulesSet, Args: RawArgs{Field: path}}); got != want {
+			t.Errorf("RulesSet(%q): RosterRestoreInvariant=%v, want %v", path, got, want)
+		}
+	}
+	statCommands := []string{StatApprove, StatReject, StatCorrect}
+	for _, cmd := range statCommands {
+		if !IsStatCommand(cmd) {
+			t.Errorf("stat command %q did not match IsStatCommand", cmd)
+		}
+		if !RosterRestoreInvariant(RawCommand{Command: cmd}) {
+			t.Errorf("stat command %q should be roster-invariant", cmd)
+		}
 	}
 	mustSkip := []string{
 		StatApprove, StatReject, StatCorrect,
@@ -44,14 +72,17 @@ func TestRosterRestoreInvariantAllowlistAndDefaults(t *testing.T) {
 		DraftOrderAuto, DraftOrderSet, DraftOrderPattern, DraftOrderTiebreak,
 		DraftStart, DraftSkip, DraftTimer, DraftStartupOpen, DraftAutodraft, DraftNominate, DraftBid,
 		ContractActionSet,
-		"commish.franchise.edit", "commish.seat.replace", "commish.role.grant",
+	}
+	for _, d := range peopleDefinitions() {
+		mustSkip = append(mustSkip, d.command)
+	}
+	for cmd := range successionDefinitions() {
+		mustSkip = append(mustSkip, cmd)
 	}
 	for _, cmd := range mustSkip {
 		if !RosterRestoreInvariant(RawCommand{Command: cmd}) {
 			t.Errorf("command %q should be roster-invariant", cmd)
 		}
-	}
-	for _, cmd := range mustSkip {
 		if _, err := DefinitionFor(cmd); err != nil {
 			t.Errorf("allowlisted command %q is not a known command: %v", cmd, err)
 		}

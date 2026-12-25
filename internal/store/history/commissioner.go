@@ -308,15 +308,16 @@ func (s *Store) executeCommissionerOnce(ctx context.Context, raw commissioner.Ra
 	}
 	req := appendRequest{raw: raw, principal: principal, role: role,
 		canonical: canonical, at: now, before: before, plan: plan, records: records}
-	receipt, err := s.appendCommissioner(ctx, tx, req)
+	receipt, stamp, hasStamp, err := s.appendCommissionerWithStamp(ctx, tx, req)
 	if err != nil {
 		return commissioner.Receipt{}, err
 	}
-	return s.finishCommissioner(ctx, tx, req, receipt, auth, startNative)
+	return s.finishCommissioner(ctx, tx, req, receipt, stamp, hasStamp, auth, startNative)
 }
 
 func (s *Store) finishCommissioner(ctx context.Context, tx *sql.Tx, req appendRequest,
-	receipt commissioner.Receipt, auth commissioner.Authorizer, startNative bool) (commissioner.Receipt, error) {
+	receipt commissioner.Receipt, stamp restoreLinkStamp, hasStamp bool,
+	auth commissioner.Authorizer, startNative bool) (commissioner.Receipt, error) {
 	if err := s.closeRolloverBooks(ctx, tx, req.raw); err != nil {
 		return commissioner.Receipt{}, err
 	}
@@ -328,6 +329,9 @@ func (s *Store) finishCommissioner(ctx context.Context, tx *sql.Tx, req appendRe
 	}
 	if err := tx.Commit(); err != nil {
 		return commissioner.Receipt{}, fmt.Errorf("record league change: %w", err)
+	}
+	if hasStamp {
+		s.recordRestoreLinkStamp(req.raw.League, stamp)
 	}
 	return s.committedReceipt(ctx, receipt, records), nil
 }
@@ -626,15 +630,25 @@ type appendRequest struct {
 }
 
 func (s *Store) appendCommissioner(ctx context.Context, tx *sql.Tx, req appendRequest) (commissioner.Receipt, error) {
+	receipt, _, _, err := s.appendCommissionerWithStamp(ctx, tx, req)
+	return receipt, err
+}
+
+func (s *Store) appendCommissionerWithStamp(ctx context.Context, tx *sql.Tx, req appendRequest) (commissioner.Receipt, restoreLinkStamp, bool, error) {
 	if err := commissioner.AdmitCredential(ctx, commissioner.Access{Principal: req.principal, League: req.raw.League,
 		Operation: req.raw.Command, Mode: "execute", Raw: req.raw, Records: req.records}); err != nil {
-		return commissioner.Receipt{}, fmt.Errorf("admit league change: %w", err)
+		return commissioner.Receipt{}, restoreLinkStamp{}, false, fmt.Errorf("admit league change: %w", err)
 	}
-	return s.appendAdmittedCommissioner(ctx, tx, req)
+	return s.appendAdmittedCommissionerWithStamp(ctx, tx, req)
 }
 
 // appendAdmittedCommissioner writes an admitted command or its internally derived native start.
 func (s *Store) appendAdmittedCommissioner(ctx context.Context, tx *sql.Tx, req appendRequest) (commissioner.Receipt, error) {
+	receipt, _, _, err := s.appendAdmittedCommissionerWithStamp(ctx, tx, req)
+	return receipt, err
+}
+
+func (s *Store) appendAdmittedCommissionerWithStamp(ctx context.Context, tx *sql.Tx, req appendRequest) (commissioner.Receipt, restoreLinkStamp, bool, error) {
 	raw, principal, now := req.raw, req.principal, req.at
 	hash := sha256.Sum256([]byte(req.canonical))
 	request := viewRequestKey(ctx, commissioner.PrincipalFor(req.records, principal), raw.Request)
@@ -643,7 +657,7 @@ func (s *Store) appendAdmittedCommissioner(ctx context.Context, tx *sql.Tx, req 
 		Revision: int64(len(req.records)) + 1, RecordedAt: now, Plan: req.plan, Message: "Recorded in the league ledger."}
 	definition, err := raw.EffectiveDefinition()
 	if err != nil {
-		return commissioner.Receipt{}, fmt.Errorf("define league change: %w", err)
+		return commissioner.Receipt{}, restoreLinkStamp{}, false, fmt.Errorf("define league change: %w", err)
 	}
 	raw.Gravity = definition.Gravity
 	record := commissioner.Record{CommandVersion: commissioner.DurableCommandVersion,
@@ -652,27 +666,44 @@ func (s *Store) appendAdmittedCommissioner(ctx context.Context, tx *sql.Tx, req 
 	if raw.Command == commissioner.ScheduleGenerate {
 		record.GeneratedSchedule, err = commissioner.FreezeSchedule(raw, req.records)
 		if err != nil {
-			return commissioner.Receipt{}, fmt.Errorf("freeze league schedule: %w", err)
+			return commissioner.Receipt{}, restoreLinkStamp{}, false, fmt.Errorf("freeze league schedule: %w", err)
 		}
 	}
 	effective, err := raw.EffectiveTime(now)
 	if err != nil {
-		return commissioner.Receipt{}, fmt.Errorf("date league change: %w", err)
+		return commissioner.Receipt{}, restoreLinkStamp{}, false, fmt.Errorf("date league change: %w", err)
 	}
 	event := LeagueEvent{ID: receipt.Entry, League: raw.League, Stream: commissioner.Stream,
 		EffectiveAt: effective, RecordedAt: now, Actor: principal, Scope: raw.Visibility, Kind: raw.Command,
 		Payload: EventPayload{Version: eventPayloadVersion, Commissioner: &record}, InputHash: hex.EncodeToString(hash[:]),
 		CorrelationID: request, Supersedes: raw.Args.Entry}
 	if _, err := s.insertEvent(ctx, tx, event, int64(len(req.records))); err != nil {
-		return commissioner.Receipt{}, err
+		return commissioner.Receipt{}, restoreLinkStamp{}, false, err
 	}
-	// Skip restore-point replay only for commands proven not to alter rosters or ownership.
-	if !req.deferRosterRestore && !commissioner.RosterRestoreInvariant(raw) {
-		if err := saveRosterRestorePoint(ctx, tx, raw.League, append(slices.Clone(req.records), record)); err != nil {
-			return commissioner.Receipt{}, err
+	var stamp restoreLinkStamp
+	var hasStamp bool
+	if !req.deferRosterRestore {
+		if commissioner.RosterRestoreInvariant(raw) {
+			stamp, hasStamp, err = readRestoreLinkStamp(ctx, tx)
+			if err != nil {
+				return commissioner.Receipt{}, restoreLinkStamp{}, false, err
+			}
+			if hasStamp && !s.restoreLinkStampMatches(raw.League, stamp) {
+				if err := refreshRosterRestoreIdentities(ctx, tx, raw.League); err != nil {
+					return commissioner.Receipt{}, restoreLinkStamp{}, false, err
+				}
+			}
+		} else {
+			if err := saveRosterRestorePoint(ctx, tx, raw.League, append(slices.Clone(req.records), record)); err != nil {
+				return commissioner.Receipt{}, restoreLinkStamp{}, false, err
+			}
+			stamp, hasStamp, err = readRestoreLinkStamp(ctx, tx)
+			if err != nil {
+				return commissioner.Receipt{}, restoreLinkStamp{}, false, err
+			}
 		}
 	}
-	return receipt, nil
+	return receipt, stamp, hasStamp, nil
 }
 
 func (s *Store) CommissionerLedger(ctx context.Context, league, principal string,

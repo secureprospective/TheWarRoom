@@ -241,3 +241,58 @@ func TestRosterRestoreSkipsInvariantAndCapturesMutators(t *testing.T) {
 		t.Fatalf("mutating command did not update restore point: %+v %v", updated, err)
 	}
 }
+
+func TestRosterRestoreRefreshesIdentitiesAfterLinkPlayerIDsWithoutReplay(t *testing.T) {
+	t.Parallel()
+	s, seed := seededRecoveryStore(t)
+	seededPlayerID := seed.Args.Native.Players[0].ID
+	if _, err := s.LinkPlayerIDs(t.Context(), "alpha", []PlayerIDLink{{
+		IDType:   "gsis",
+		IDValue:  "00-0099999",
+		PlayerID: seededPlayerID,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pools.Write().ExecContext(t.Context(), `CREATE TRIGGER block_restore_writes BEFORE DELETE ON player_ownership BEGIN SELECT RAISE(ABORT,'restore replay ran'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ExecuteCommissioner(t.Context(), commissioner.RawCommand{
+		League:     seed.League,
+		Command:    commissioner.RulesSet,
+		Args:       commissioner.RawArgs{Field: "cap.amount", Value: []byte("25000000000000")},
+		Expected:   2,
+		Request:    "inv-rule-refresh",
+		Reason:     "Rule change",
+		Effective:  "now",
+		Visibility: "league",
+	}, "creator", nil); err != nil {
+		t.Fatal(err)
+	}
+	ref := freshReference(t)
+	recovery, err := RecoverLeagueIdentities(t.Context(), s.pools, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recovery.Installed == 0 || len(recovery.Conflicts) != 0 {
+		t.Fatalf("unexpected recovery result: %+v", recovery)
+	}
+	var linked int
+	if err := ref.Read().QueryRowContext(t.Context(), `SELECT COUNT(*) FROM player_external_id WHERE provider='gsis' AND value='00-0099999'`).Scan(&linked); err != nil || linked != 1 {
+		t.Fatalf("linked gsis id missing from recovered reference: count=%d err=%v", linked, err)
+	}
+	if _, err := s.pools.Write().ExecContext(t.Context(), `CREATE TRIGGER block_restore_save BEFORE UPDATE ON league_roster_restore BEGIN SELECT RAISE(ABORT,'restore point rewritten'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ExecuteCommissioner(t.Context(), commissioner.RawCommand{
+		League:     seed.League,
+		Command:    commissioner.RulesSet,
+		Args:       commissioner.RawArgs{Field: "cap.amount", Value: []byte("26000000000000")},
+		Expected:   3,
+		Request:    "inv-rule-cached",
+		Reason:     "Rule change cached",
+		Effective:  "now",
+		Visibility: "league",
+	}, "creator", nil); err != nil {
+		t.Fatalf("second invariant command rewrote restore point instead of hitting stamp cache: %v", err)
+	}
+}

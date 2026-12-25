@@ -97,12 +97,14 @@ type Store struct {
 	// scores is the season score cache: each franchise-week scored once per revision.
 	scores seasonScoreCache
 	// statPrices keeps statistics queue prices across readings (commissioner.StatPriceCache).
-	poolMu     sync.Mutex
-	poolKey    string
-	poolPoints map[string]leaguerules.Decimal
-	poolWeeks  map[string]int
-	statPrices statPrices
-	wmu        sync.Mutex
+	poolMu            sync.Mutex
+	poolKey           string
+	poolPoints        map[string]leaguerules.Decimal
+	poolWeeks         map[string]int
+	statPrices        statPrices
+	wmu               sync.Mutex
+	restoreLinksMu    sync.Mutex
+	restoreLinksStamp map[string]restoreLinkStamp
 	// batchFault, set only by tests, fails a batch after the given step to prove nothing is kept.
 	batchFault     func(step int) error
 	recordReadHook func()

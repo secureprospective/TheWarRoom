@@ -87,17 +87,20 @@ func RosterRestorePoint(league string, records []Record) (RawRosterRestorePoint,
 }
 
 // RosterRestoreInvariant reports whether raw is proven never to change RawRosterRestorePoint or
-// player_ownership. Unknown and future commands return false so a restore point is always saved.
+// player_ownership. Unknown and future commands or rule fields return false so a restore point is always saved.
 func RosterRestoreInvariant(raw RawCommand) bool {
-	cmd := raw.Command
-	if IsStatCommand(cmd) {
-		return true
-	}
-	if _, ok := peopleDefinitionFor(cmd); ok {
-		return true
-	}
-	switch cmd {
-	case LineupSet, LineupCorrect,
+	switch raw.Command {
+	case StatApprove, StatReject, StatCorrect,
+		CaretakerSeat, "commish.franchise.edit", FranchiseDirection,
+		"commish.seat.invite", "commish.seat.invite.revoke", "commish.seat.invite.redeem",
+		"commish.seat.remove", "commish.seat.replace",
+		"commish.abilities.set", "commish.visibility.set",
+		"commish.role.grant", "commish.role.revoke", DeputyOrder, DeputyPermissionsSet,
+		"commish.succession.stepdown", "commish.succession.accept", "commish.succession.decline",
+		"commish.succession.inactivity.set", "commish.succession.activity", "commish.succession.takeover",
+		"commish.succession.voteout.open", "commish.succession.election.open", "commish.succession.periods.set",
+		"commish.vote.cast", "commish.vote.close", "commish.vote.tiebreak",
+		LineupSet, LineupCorrect,
 		NoticePublish, NotePost,
 		ScheduleGenerate, ScheduleEdit, SchedulePublish,
 		ScorePlayer, ScoreFranchise, StandingsRecordAdjust, StandingsOverride, StandingsOverrideClear,
@@ -109,7 +112,54 @@ func RosterRestoreInvariant(raw RawCommand) bool {
 		ContractActionSet:
 		return true
 	case RulesSet:
-		return raw.Args.Field != "" && !sideField(raw.Args.Field)
+		return rosterInvariantRuleField(raw.Args.Field)
+	default:
+		return false
+	}
+}
+
+func rosterInvariantRuleField(field string) bool {
+	switch field {
+	case "bids.maximumActive", "bids.minimumIncrement", "bids.multiYearEndWeek", "bids.oneYearMaximum",
+		"bids.playoffCapLifted", "bids.playoffMaximumYears", "bids.playoffOnlyAfterWeek", "bids.pointDecimals",
+		"bids.rfa", "bids.snipeAfter", "bids.snipeIncrement", "bids.standFor", "bids.tiers", "bids.ufa",
+		"bids.yearMultipliers",
+		"calendar.boundary", "calendar.rollover", "calendar.rolloverDate", "calendar.timezone",
+		"calendar.tradeDeadline", "calendar.tradeDeadlineWeek", "calendar.windows",
+		"cap.amount", "cap.complianceDeadline", "cap.enforcement", "cap.irShare", "cap.quantum", "cap.taxiShare",
+		"contracts.buyout", "contracts.capRelief", "contracts.claimClearsDeadCap", "contracts.deadCap",
+		"contracts.death", "contracts.extension", "contracts.flatSalaries", "contracts.maximumYears",
+		"contracts.minimumSalaries", "contracts.releaseReSignSameSeason", "contracts.reSign",
+		"contracts.restructure", "contracts.restructuredDeadCap", "contracts.retirement", "contracts.tag",
+		"contracts.tender",
+		"draft.auctionPlayers", "draft.autopickRanking", "draft.bidClock", "draft.clock", "draft.forfeitExtra",
+		"draft.laterPattern", "draft.lengths", "draft.maximumPicks", "draft.mode", "draft.nominationClock",
+		"draft.onExpire", "draft.order", "draft.orderSource", "draft.pricing", "draft.rfaAfter", "draft.rounds",
+		"draft.startupList", "draft.startupMethod", "draft.startupOrder", "draft.startupPattern",
+		"draft.startupRookies", "draft.startupRounds", "draft.startupSalary", "draft.startupYears",
+		"draft.tieRule", "draft.timeouts",
+		"house.texts",
+		"ir.autoReturn", "ir.eligible", "ir.mustLeaveHealthy", "ir.slots",
+		"league.carry", "league.chatLink", "league.conferences", "league.dynasty", "league.format",
+		"league.initialRosters", "league.keepers", "league.startingAssets",
+		"lineup.groups", "lineup.invalidPenalty", "lineup.lock", "lineup.missedFlag", "lineup.positions",
+		"mfl.league",
+		"notify.reminders", "notify.transactions",
+		"playoffs.byeSeed", "playoffs.divisionWinners", "playoffs.finalWeek", "playoffs.graph",
+		"playoffs.homeBonus", "playoffs.perConference", "playoffs.reseed", "playoffs.seeding",
+		"playoffs.startWeek", "playoffs.wildCards",
+		"roster.limits", "roster.positionBounds", "roster.reserveExcluded",
+		"schedule.follow", "schedule.pattern", "schedule.regularWeeks",
+		"scoring.catalogue", "scoring.extras", "scoring.lineUnit", "scoring.ranges", "scoring.roundStatPoints",
+		"scoring.rules", "scoring.scales", "scoring.totals",
+		"standings.criteria",
+		"taxi.autoPromote", "taxi.basis", "taxi.maximumYears", "taxi.slots",
+		"trades.acceptedWithdrawal", "trades.capSpace", "trades.compensatoryPicks", "trades.decideAt",
+		"trades.dotSeats", "trades.futureYears", "trades.maximumParties", "trades.offerExpiry",
+		"trades.review", "trades.rosterGate", "trades.rounds",
+		"transactions.follow",
+		"waivers.duration", "waivers.method", "waivers.trigger":
+		return true
 	default:
 		return false
 	}
