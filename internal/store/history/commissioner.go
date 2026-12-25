@@ -19,11 +19,13 @@ import (
 	"github.com/secureprospective/TheWarRoom/internal/nativecheck"
 )
 
+var errNonCommissionerEvent = errors.New("league ledger has an unreadable entry")
+
 func commissionerRecords(events []LeagueEvent) ([]commissioner.Record, error) {
 	records := make([]commissioner.Record, 0, len(events))
 	for _, e := range events {
 		if e.Payload.Commissioner == nil {
-			return nil, fmt.Errorf("league ledger has an unreadable entry")
+			return nil, errNonCommissionerEvent
 		}
 		r := *e.Payload.Commissioner
 		if err := r.Validate(); err != nil {
@@ -39,12 +41,37 @@ func commissionerRecords(events []LeagueEvent) ([]commissioner.Record, error) {
 	return records, nil
 }
 
+type recordMeta struct {
+	effectiveAt   time.Time
+	inputHash     string
+	correlationID string
+	supersedes    string
+	kind          string
+	version       int
+}
+
+func commissionerRecordMeta(events []LeagueEvent) []recordMeta {
+	meta := make([]recordMeta, len(events))
+	for i, e := range events {
+		meta[i] = recordMeta{
+			effectiveAt:   e.EffectiveAt,
+			inputHash:     e.InputHash,
+			correlationID: e.CorrelationID,
+			supersedes:    e.Supersedes,
+			kind:          e.Kind,
+			version:       e.Payload.Version,
+		}
+	}
+	return meta
+}
+
 // Decoded records are cached read-only; each caller gets a deep copy it may change freely.
 type recordRevision struct {
 	revision int64
 	lastID   string
 	used     uint64
 	records  []commissioner.Record
+	meta     []recordMeta
 	lineups  *commissioner.LineupLedger
 }
 
@@ -116,28 +143,36 @@ func (s *Store) linkedIdentities(ctx context.Context, league string) (context.Co
 }
 
 func (s *Store) cachedTransactionRecords(ctx context.Context, tx *sql.Tx, league string) ([]commissioner.Record, error) {
+	entry, err := s.cachedTransactionEntry(ctx, tx, league)
+	if err != nil {
+		return nil, err
+	}
+	return entry.records, nil
+}
+
+func (s *Store) cachedTransactionEntry(ctx context.Context, tx *sql.Tx, league string) (recordRevision, error) {
 	var revision int64
 	var lastID string
 	err := tx.QueryRowContext(ctx, `SELECT revision, id FROM league_event WHERE league=? AND stream=? ORDER BY revision DESC LIMIT 1`, league, commissioner.Stream).Scan(&revision, &lastID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+		return recordRevision{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read league revision: %w", err)
+		return recordRevision{}, fmt.Errorf("read league revision: %w", err)
 	}
-	baseRev, baseLastID, baseRecords, cached, hit := s.lookupRecordRevision(league, revision, lastID)
+	base, cached, hit := s.lookupRecordRevision(league, revision, lastID)
 	if hit {
 		return cached, nil
 	}
-	if baseRev > 0 && baseLastID != "" && !prefixMatchesInTx(ctx, tx, league, baseRev, baseLastID) {
-		baseRev, baseRecords = 0, nil
+	if base.revision > 0 && (len(base.meta) != len(base.records) || (base.lastID != "" && !prefixMatchesInTx(ctx, tx, league, base.revision, base.lastID))) {
+		base = recordRevision{}
 	}
 	if s.recordReadHook != nil {
 		s.recordReadHook()
 	}
-	records, err := loadTransactionRecords(ctx, tx, league, baseRev, baseRecords)
+	records, meta, err := loadTransactionRecords(ctx, tx, league, base.revision, base.records, base.meta)
 	if err != nil {
-		return nil, err
+		return recordRevision{}, err
 	}
 	var lineups *commissioner.LineupLedger
 	if len(records) <= maxCachedRecords {
@@ -148,26 +183,27 @@ func (s *Store) cachedTransactionRecords(ctx context.Context, tx *sql.Tx, league
 		revision: revision,
 		lastID:   lastID,
 		records:  records,
+		meta:     meta,
 		lineups:  lineups,
 	}), nil
 }
 
-func (s *Store) lookupRecordRevision(league string, revision int64, lastID string) (int64, string, []commissioner.Record, []commissioner.Record, bool) {
+func (s *Store) lookupRecordRevision(league string, revision int64, lastID string) (recordRevision, recordRevision, bool) {
 	s.recordsMu.Lock()
 	defer s.recordsMu.Unlock()
 	hit, ok := s.records[league]
 	if !ok {
-		return 0, "", nil, nil, false
+		return recordRevision{}, recordRevision{}, false
 	}
 	if hit.revision == revision && (hit.lastID == "" || hit.lastID == lastID) {
 		hit.used = s.nextRecordUse()
 		s.records[league] = hit
-		return 0, "", nil, hit.records, true
+		return recordRevision{}, hit, true
 	}
 	if hit.revision < revision {
-		return hit.revision, hit.lastID, hit.records, nil, false
+		return hit, recordRevision{}, false
 	}
-	return 0, "", nil, nil, false
+	return recordRevision{}, recordRevision{}, false
 }
 
 func prefixMatchesInTx(ctx context.Context, tx *sql.Tx, league string, revision int64, lastID string) bool {
@@ -176,27 +212,28 @@ func prefixMatchesInTx(ctx context.Context, tx *sql.Tx, league string, revision 
 	return err == nil && stored == lastID
 }
 
-func loadTransactionRecords(ctx context.Context, tx *sql.Tx, league string, baseRev int64, baseRecords []commissioner.Record) ([]commissioner.Record, error) {
+func loadTransactionRecords(ctx context.Context, tx *sql.Tx, league string, baseRev int64, baseRecords []commissioner.Record, baseMeta []recordMeta) ([]commissioner.Record, []recordMeta, error) {
 	rows, err := tx.QueryContext(ctx, eventsQuery, league, commissioner.Stream, baseRev)
 	if err != nil {
-		return nil, fmt.Errorf("read league ledger: %w", err)
+		return nil, nil, fmt.Errorf("read league ledger: %w", err)
 	}
 	events, err := scanEvents(rows)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	tail, err := commissionerRecords(events)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	records := append(slices.Clone(baseRecords), tail...)
+	meta := append(slices.Clone(baseMeta), commissionerRecordMeta(events)...)
 	if baseRev == 0 || slices.ContainsFunc(tail, func(r commissioner.Record) bool { return r.Command.Command == commissioner.SeasonRollover }) {
 		records, err = loadClosedBooks(ctx, tx, league, records)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return records, nil
+	return records, meta, nil
 }
 
 // ExecuteCommissioner performs authorization, retry lookup and append in one
@@ -843,21 +880,21 @@ const (
 
 // commitRecordRevision stores entry under recordsMu unless another reader already cached a newer
 // revision or an equal revision with the same tip ID.
-func (s *Store) commitRecordRevision(league string, entry recordRevision) []commissioner.Record {
+func (s *Store) commitRecordRevision(league string, entry recordRevision) recordRevision {
 	s.recordsMu.Lock()
 	defer s.recordsMu.Unlock()
 	if cur, ok := s.records[league]; ok {
 		if cur.revision > entry.revision {
-			return entry.records
+			return entry
 		}
 		if cur.revision == entry.revision && (cur.lastID == "" || cur.lastID == entry.lastID) {
 			cur.used = s.nextRecordUse()
 			s.records[league] = cur
-			return cur.records
+			return cur
 		}
 	}
 	s.storeRecordRevision(league, entry)
-	return entry.records
+	return entry
 }
 
 // storeRecordRevision inserts entry into s.records with LRU eviction; caller holds recordsMu.

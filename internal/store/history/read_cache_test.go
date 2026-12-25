@@ -3,6 +3,7 @@ package history
 import (
 	"bytes"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -334,5 +335,165 @@ func TestRecordCacheDetectsStalePrefixTipID(t *testing.T) {
 	}
 	if recs[0].Receipt.Message == "stale" {
 		t.Fatalf("stale cached prefix survived tip ID mismatch: %+v", recs[0].Receipt)
+	}
+}
+
+func TestCommissionerEventsAndRecordsShareOneCache(t *testing.T) {
+	t.Parallel()
+	s, _, _ := newStore(t)
+	create := createCommand()
+	create.Args.Preset = commissioner.PresetLegacy
+	receipt, err := s.ExecuteCommissioner(t.Context(), create, "creator", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := commissioner.RawCommand{
+		League: receipt.League, Command: commissioner.NotePost,
+		Args:     commissioner.RawArgs{Note: &commissioner.RawNote{Text: "hello"}},
+		Expected: receipt.Revision, Request: "note-1",
+		Reason: "Seed note", Effective: "now", Visibility: "league",
+	}
+	if _, err := s.ExecuteCommissioner(t.Context(), note, "creator", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	events, err := s.Events(t.Context(), receipt.League, commissioner.Stream, 0)
+	if err != nil || len(events) != 2 {
+		t.Fatalf("Events: %d, %v", len(events), err)
+	}
+	s.recordsMu.Lock()
+	recEntry, recCached := s.records[receipt.League]
+	s.recordsMu.Unlock()
+	if !recCached || recEntry.revision != 2 || len(recEntry.records) != 2 || len(recEntry.meta) != 2 {
+		t.Fatalf("s.records not warmed: ok=%v rev=%d recs=%d meta=%d", recCached, recEntry.revision, len(recEntry.records), len(recEntry.meta))
+	}
+	s.eventsMu.Lock()
+	evCount := len(s.events)
+	s.eventsMu.Unlock()
+	if evCount != 0 {
+		t.Fatalf("s.events should stay empty for commissioner stream, got %d", evCount)
+	}
+	direct, err := s.eventsAfter(t.Context(), receipt.League, commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(events, direct) {
+		t.Fatalf("Events mismatch vs eventsAfter:\ngot:  %+v\nwant: %+v", events, direct)
+	}
+
+	wantSeed := slices.Clone(events[0].Payload.Commissioner.Command.Args.Seed[0].Value)
+	events[0].ID = "mutated"
+	events[0].Payload.Commissioner.Receipt.Message = "mutated"
+	events[0].Payload.Commissioner.Command.Args.Seed[0].Field = "mutated"
+	events[0].Payload.Commissioner.Command.Args.Seed[0].Value[0] ^= 0xff
+	s.recordsMu.Lock()
+	cachedSeed := s.records[receipt.League].records[0].Command.Args.Seed[0].Value
+	cachedMsg := s.records[receipt.League].records[0].Receipt.Message
+	s.recordsMu.Unlock()
+	if !bytes.Equal(cachedSeed, wantSeed) || cachedMsg == "mutated" {
+		t.Fatalf("mutating returned LeagueEvent corrupted s.records")
+	}
+	second, err := s.Events(t.Context(), receipt.League, commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(second, direct) {
+		t.Fatalf("second Events call differed from eventsAfter after caller mutation")
+	}
+
+	sib := s.Sibling()
+	recs, err := sib.nativeRecords(t.Context(), receipt.League)
+	if err != nil || len(recs) != 2 {
+		t.Fatalf("sibling nativeRecords: %d, %v", len(recs), err)
+	}
+	sib.recordReadHook = func() {
+		t.Error("sibling Events re-read DB instead of reusing s.records")
+	}
+	sibEvents, err := sib.Events(t.Context(), receipt.League, commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sib.eventsMu.Lock()
+	sibEvCount := len(sib.events)
+	sib.eventsMu.Unlock()
+	if sibEvCount != 0 {
+		t.Fatalf("sibling s.events should stay empty, got %d", sibEvCount)
+	}
+	if !reflect.DeepEqual(sibEvents, direct) {
+		t.Fatalf("sibling Events mismatch vs eventsAfter")
+	}
+
+	contract := eventFixture("contract-1")
+	contract.League = receipt.League
+	if _, err := s.AppendEvent(t.Context(), contract, 0); err != nil {
+		t.Fatal(err)
+	}
+	contracts, err := s.Events(t.Context(), receipt.League, "contracts", 0)
+	if err != nil || len(contracts) != 1 || contracts[0].ID != "contract-1" {
+		t.Fatalf("contracts Events: %+v, %v", contracts, err)
+	}
+	s.eventsMu.Lock()
+	_, contractCached := s.events[eventStreamKey{receipt.League, "contracts"}]
+	contractsLen := len(s.events)
+	s.eventsMu.Unlock()
+	if !contractCached || contractsLen != 1 {
+		t.Fatalf("contracts stream not cached in s.events: cached=%v len=%d", contractCached, contractsLen)
+	}
+
+	var wg sync.WaitGroup
+	for g := range 4 {
+		wg.Go(func() {
+			for range 15 {
+				evs, err := s.Events(t.Context(), receipt.League, commissioner.Stream, 0)
+				if err != nil || len(evs) < 2 {
+					t.Errorf("concurrent Events(%d): len=%d err=%v", g, len(evs), err)
+					return
+				}
+				rs, err := s.nativeRecords(t.Context(), receipt.League)
+				if err != nil || len(rs) < 2 {
+					t.Errorf("concurrent nativeRecords(%d): len=%d err=%v", g, len(rs), err)
+					return
+				}
+			}
+		})
+	}
+	wg.Go(func() {
+		for iter := range 6 {
+			rs, err := s.nativeRecords(t.Context(), receipt.League)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			rev := int64(len(rs))
+			cmd := commissioner.RawCommand{
+				League: receipt.League, Command: commissioner.NotePost,
+				Args:     commissioner.RawArgs{Note: &commissioner.RawNote{Text: fmt.Sprintf("concurrent %d", iter)}},
+				Expected: rev, Request: fmt.Sprintf("conc-note-%d-%d", iter, rev),
+				Reason: "Concurrent note", Effective: "now", Visibility: "league",
+			}
+			if _, err := s.ExecuteCommissioner(t.Context(), cmd, "creator", nil); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	})
+	wg.Wait()
+
+	finalEvents, err := s.Events(t.Context(), receipt.League, commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finalDirect, err := s.eventsAfter(t.Context(), receipt.League, commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(finalEvents, finalDirect) {
+		t.Fatalf("final Events mismatch vs eventsAfter")
+	}
+	s.eventsMu.Lock()
+	finalEvCount := len(s.events)
+	s.eventsMu.Unlock()
+	if finalEvCount != 1 {
+		t.Fatalf("final s.events len = %d, want 1", finalEvCount)
 	}
 }

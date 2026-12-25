@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 
+	"github.com/secureprospective/TheWarRoom/internal/commissioner"
 	"github.com/secureprospective/TheWarRoom/internal/deepclone"
 )
 
@@ -21,10 +23,13 @@ type eventRevision struct {
 	events   []LeagueEvent
 }
 
-// wholeStream serves Events(ctx, league, stream, 0). The background value producer and Home's
-// league reads replay the whole ledger every pass; live stat approvals grow it by thousands of
-// entries a day, so re-decoding it each time starved the read pool and pinned the CPU.
+// wholeStream serves Events(ctx, league, stream, 0). Commissioner events share s.records
+// instead of keeping a second decoded ledger in s.events; non-commissioner streams cache
+// their decoded prefix in s.events so background polls avoid re-decoding unchanged streams.
 func (s *Store) wholeStream(ctx context.Context, league, stream string) ([]LeagueEvent, error) {
+	if stream == commissioner.Stream {
+		return s.cachedCommissionerEvents(ctx, league)
+	}
 	key := eventStreamKey{league, stream}
 	// The lock guards only the map: the database reads run outside it, so one slow reader does not hold up
 	// the others. Held events are never changed in place (the tail goes onto a clipped copy).
@@ -84,4 +89,58 @@ func (s *Store) cacheEvents(key eventStreamKey, hit eventRevision) {
 		s.events = map[eventStreamKey]eventRevision{}
 	}
 	s.events[key] = hit
+}
+
+func (s *Store) cachedCommissionerEvents(ctx context.Context, league string) ([]LeagueEvent, error) {
+	tx, err := s.pools.Read().BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("read league events: %w", err)
+	}
+	entry, err := s.cachedTransactionEntry(ctx, tx, league)
+	_ = tx.Rollback()
+	if errors.Is(err, errNonCommissionerEvent) {
+		return s.eventsAfter(ctx, league, commissioner.Stream, 0)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(entry.records) == 0 {
+		return []LeagueEvent{}, nil
+	}
+	if len(entry.meta) != len(entry.records) {
+		return s.eventsAfter(ctx, league, commissioner.Stream, 0)
+	}
+	out := make([]LeagueEvent, len(entry.records))
+	for i, r := range entry.records {
+		m := entry.meta[i]
+		clean := commissioner.Record{
+			CommandVersion:    r.CommandVersion,
+			TokenAuditID:      r.TokenAuditID,
+			GeneratedSchedule: r.GeneratedSchedule,
+			Before:            r.Before,
+			Command:           r.Command,
+			Principal:         r.Principal,
+			Role:              r.Role,
+			Gravity:           r.Gravity,
+			Canonical:         r.Canonical,
+			Receipt:           r.Receipt,
+		}
+		rec := deepclone.Of(clean)
+		out[i] = LeagueEvent{
+			ID:            rec.Receipt.Entry,
+			League:        rec.Command.League,
+			Stream:        commissioner.Stream,
+			Revision:      rec.Receipt.Revision,
+			EffectiveAt:   m.effectiveAt,
+			RecordedAt:    rec.Receipt.RecordedAt,
+			Actor:         rec.Principal,
+			Scope:         rec.Command.Visibility,
+			Kind:          m.kind,
+			Payload:       EventPayload{Version: m.version, Commissioner: &rec},
+			InputHash:     m.inputHash,
+			CorrelationID: m.correlationID,
+			Supersedes:    m.supersedes,
+		}
+	}
+	return out, nil
 }
