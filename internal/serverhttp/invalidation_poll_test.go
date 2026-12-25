@@ -138,3 +138,27 @@ func TestInvalidationCacheBuildsOncePerHeadAndOwner(t *testing.T) {
 		t.Fatal("expected non-zero cached revision")
 	}
 }
+
+// TestInvalidationCacheSurvivesAPanickedBuild: a build that panics fails its own caller and leaves the
+// league's next stream able to build again.
+func TestInvalidationCacheSurvivesAPanickedBuild(t *testing.T) {
+	at := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	load := func(context.Context) ([]commissioner.Record, error) {
+		return []commissioner.Record{{
+			Command:   commissioner.RawCommand{League: "league.a", Command: commissioner.NotePost, Effective: "now", Visibility: "league"},
+			Principal: "commissioner",
+			Receipt:   commissioner.Receipt{Entry: "e1", League: "league.a", Revision: 1, RecordedAt: at},
+		}}, nil
+	}
+	cache := newInvalidationCache()
+	cache.buildSnapshot = func([]commissioner.Record, time.Time) *commissioner.RevisionSnapshot { panic("boom") }
+	if _, _, _, err := cache.get(t.Context(), "league.a", 1, at, nil, load); err == nil {
+		t.Fatal("a panicked build reported no error")
+	}
+	cache.buildSnapshot = commissioner.NewRevisionSnapshot
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if snap, _, ok, err := cache.get(ctx, "league.a", 1, at, nil, load); err != nil || !ok || snap == nil {
+		t.Fatalf("league stayed blocked after a panicked build: ok=%v err=%v", ok, err)
+	}
+}

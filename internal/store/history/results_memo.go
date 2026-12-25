@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -126,7 +127,13 @@ func (m *readingMemo[T]) load(ctx context.Context, flight readingFlightKey, full
 	now time.Time, read func() (T, error)) (T, error) {
 	for {
 		val, joined, err := m.flights.do(ctx, flight, share[T], func(fctx context.Context) (T, error) {
-			return m.lookup(fctx, full, now, read)
+			return m.lookup(fctx, full, now, func() (T, error) {
+				out, err := read()
+				if err == nil && ctx.Err() != nil { // read uses this caller's ctx, so it may have been cut short
+					err = fmt.Errorf("reading abandoned: %w", ctx.Err())
+				}
+				return out, err
+			})
 		})
 		if err != nil {
 			if joined && ctx.Err() == nil {
