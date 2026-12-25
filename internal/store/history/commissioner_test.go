@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
 	"github.com/secureprospective/TheWarRoom/internal/db"
+	"github.com/secureprospective/TheWarRoom/internal/governance"
 )
 
 func createCommand() commissioner.RawCommand {
@@ -243,5 +245,168 @@ func TestCommissionerLedgerRejectsDamagedRecord(t *testing.T) {
 		if _, err := commissionerRecords([]LeagueEvent{event}); err == nil {
 			t.Fatal("damaged ledger record was read")
 		}
+	}
+}
+
+func TestRetriedReceiptUsesCommissionerRequestIndexAndAliasFallback(t *testing.T) {
+	t.Parallel()
+	s, _, pools := newStore(t)
+	assertExplainUsesCommissionerRequest(t, pools)
+
+	created, err := s.ExecuteCommissioner(t.Context(), createCommand(), "creator", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if retry, err := s.ExecuteCommissioner(t.Context(), createCommand(), "creator", nil); err != nil || retry != created {
+		t.Fatalf("normal retry: %+v %v; want %+v", retry, err, created)
+	}
+	changed := createCommand()
+	changed.Reason = "different change"
+	var refusal *commissioner.Refusal
+	if _, err := s.ExecuteCommissioner(t.Context(), changed, "creator", nil); !errors.As(err, &refusal) ||
+		!strings.Contains(err.Error(), "this request was already used for a different change") {
+		t.Fatalf("modified retry got %v, want refusal with request reuse message", err)
+	}
+
+	executePeople(t, s, "creator", "commish.role.grant", commissioner.RawPeople{Principal: "owner-1", Role: governance.CoCommissioner}, 1)
+	executePeople(t, s, "creator", "commish.role.grant", commissioner.RawPeople{Principal: "owner-2", Role: governance.CoCommissioner}, 2)
+	executePeople(t, s, "creator", "commish.role.grant", commissioner.RawPeople{Principal: "legacy-owner", Role: governance.CoCommissioner}, 3)
+
+	testRecipientScopedRetries(t, s, pools)
+	testLinkedAliasRecipientRetry(t, s, pools)
+	testRetriedReceiptIndexVsScan(t, s, pools)
+}
+
+func assertExplainUsesCommissionerRequest(t *testing.T, pools *db.Pools) {
+	t.Helper()
+	rows, err := pools.Read().QueryContext(t.Context(),
+		`EXPLAIN QUERY PLAN SELECT revision FROM league_event WHERE league=? AND stream='commissioner' AND correlation_id=?`,
+		"native.test", "create")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var details []string
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		details = append(details, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(details, " | ")
+	t.Logf("EXPLAIN QUERY PLAN detail: %s", joined)
+	if !strings.Contains(joined, "commissioner_request") {
+		t.Fatalf("expected commissioner_request index in query plan, got %q", joined)
+	}
+}
+
+func testRecipientScopedRetries(t *testing.T, s *Store, pools *db.Pools) {
+	t.Helper()
+	now := s.now().UTC()
+	ctx1 := commissioner.WithRecipient(t.Context(), "owner-1", now)
+	ledger1, err := s.CommissionerLedger(ctx1, "native.test", "owner-1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd1 := peopleCommand("commish.franchise.edit", commissioner.RawPeople{Franchise: "franchise.01", Name: "Falcons", Abbreviation: "FAL"}, ledger1.Revision)
+	cmd1.Request = "shared-request"
+	r1, err := s.ExecuteCommissioner(ctx1, cmd1, "owner-1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if retry1, err := s.ExecuteCommissioner(ctx1, cmd1, "owner-1", nil); err != nil || retry1 != r1 {
+		t.Fatalf("recipient retry: %+v %v; want %+v", retry1, err, r1)
+	}
+	ctx2 := commissioner.WithRecipient(t.Context(), "owner-2", now)
+	records, err := s.nativeRecords(t.Context(), "native.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pools.Read().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if got, ok, err := retriedReceipt(ctx2, tx, cmd1, "owner-2", records); err != nil || ok {
+		t.Fatalf("cross-recipient collision/leak: got=%+v ok=%v err=%v", got, ok, err)
+	}
+	_ = tx.Rollback()
+	ledger2, err := s.CommissionerLedger(ctx2, "native.test", "owner-2", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd2 := peopleCommand("commish.franchise.edit", commissioner.RawPeople{Franchise: "franchise.02", Name: "Ravens", Abbreviation: "RAV"}, ledger2.Revision)
+	cmd2.Request = "shared-request"
+	r2, err := s.ExecuteCommissioner(ctx2, cmd2, "owner-2", nil)
+	if err != nil || r2.Entry == r1.Entry {
+		t.Fatalf("other owner shared request: r2=%+v r1=%+v err=%v", r2, r1, err)
+	}
+}
+
+func testLinkedAliasRecipientRetry(t *testing.T, s *Store, pools *db.Pools) {
+	t.Helper()
+	now := s.now().UTC()
+	legacyCtx := commissioner.WithRecipient(t.Context(), "legacy-owner", now)
+	legacyLedger, err := s.CommissionerLedger(legacyCtx, "native.test", "legacy-owner", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyCmd := peopleCommand("commish.franchise.edit", commissioner.RawPeople{Franchise: "franchise.01", Name: "Hawks", Abbreviation: "HWK"}, legacyLedger.Revision)
+	legacyCmd.Request = "legacy-scoped-req"
+	orig, err := s.ExecuteCommissioner(legacyCtx, legacyCmd, "legacy-owner", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const account = "acct.12345678-1234-4234-8234-123456789abc"
+	acctCtx := commissioner.WithRecipient(aliasContext(t, "native.test", account, "legacy-owner"), account, now)
+	acctLedger, err := s.CommissionerLedger(acctCtx, "native.test", account, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retried, err := s.ExecuteCommissioner(acctCtx, legacyCmd, account, nil)
+	if err != nil || retried.Entry != orig.Entry || retried.League != orig.League ||
+		!retried.RecordedAt.Equal(orig.RecordedAt) || retried.Message != orig.Message || retried.Revision != acctLedger.Revision {
+		t.Fatalf("linked-alias recipient retry: %+v %v; want entry=%s rev=%d", retried, err, orig.Entry, acctLedger.Revision)
+	}
+	records, err := s.nativeRecords(acctCtx, "native.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pools.Read().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	stored := records[len(records)-1].Receipt
+	if got, ok, err := retriedReceipt(acctCtx, tx, legacyCmd, account, records); err != nil || !ok || got != stored {
+		t.Fatalf("retriedReceipt alias fallback: got=%+v ok=%v err=%v; want %+v", got, ok, err, stored)
+	}
+}
+
+func testRetriedReceiptIndexVsScan(t *testing.T, s *Store, pools *db.Pools) {
+	t.Helper()
+	records, err := s.nativeRecords(t.Context(), "native.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	synthetic := records[len(records)-1]
+	synthetic.Command.Request = "synthetic-in-memory-only"
+	synthetic.Receipt.Revision = int64(len(records) + 1)
+	withSynthetic := append(slices.Clone(records), synthetic)
+	tx, err := pools.Read().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if got, ok, err := retriedReceipt(t.Context(), tx, synthetic.Command, synthetic.Principal, withSynthetic); err != nil || ok || got != (commissioner.Receipt{}) {
+		t.Fatalf("synthetic record matched via scan instead of index: got=%+v ok=%v err=%v", got, ok, err)
+	}
+	if got, ok, err := retriedReceipt(t.Context(), tx, records[0].Command, records[0].Principal, withSynthetic); err != nil || !ok || got != records[0].Receipt {
+		t.Fatalf("real indexed record did not match: got=%+v ok=%v err=%v", got, ok, err)
 	}
 }

@@ -23,6 +23,10 @@ func viewRequestKey(ctx context.Context, principal, request string) string {
 	if !commissioner.HasRecipient(ctx) {
 		return request
 	}
+	return recipientRequestKey(principal, request)
+}
+
+func recipientRequestKey(principal, request string) string {
 	digest := sha256.Sum256([]byte(principal + "\x00" + request))
 	return "recipient." + hex.EncodeToString(digest[:])
 }

@@ -45,7 +45,7 @@ func (s *Store) ProcessStatFeed(ctx context.Context, league string, season int) 
 	if err != nil {
 		return fmt.Errorf("plan feed revisions: %w", err)
 	}
-	check, err := s.feedBatchCheck(ctx, moves, records, facts)
+	check, err := s.feedBatchCheck(ctx, tx, moves, records, facts)
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func (s *Store) ProcessStatFeed(ctx context.Context, league string, season int) 
 
 // Feed approvals cannot change permissions, rules, rosters or manual pins. Validate those
 // invariant checks once under the write lock, then check each scope, evidence and retry separately.
-func (s *Store) feedBatchCheck(ctx context.Context, moves []commissioner.RawCommand, records []commissioner.Record,
+func (s *Store) feedBatchCheck(ctx context.Context, tx *sql.Tx, moves []commissioner.RawCommand, records []commissioner.Record,
 	facts map[string]commissioner.StatFacts) (func(commissioner.RawCommand, commissioner.StatFacts) error, error) {
 	if len(moves) == 0 {
 		return nil, nil
@@ -79,7 +79,7 @@ func (s *Store) feedBatchCheck(ctx context.Context, moves []commissioner.RawComm
 	raw := moves[0]
 	raw.Expected = int64(len(records))
 	player, _, week := raw.Args.Stat.Scope()
-	if _, _, err := s.checkCommissionerCommand(ctx, raw, commissioner.StatFeedPrincipal, statFeedAuthorizer{},
+	if _, _, err := s.checkCommissionerCommand(ctx, tx, raw, commissioner.StatFeedPrincipal, statFeedAuthorizer{},
 		records, appendFacts{stat: facts[fmt.Sprintf("%s/%d", player, week)]}, s.now().UTC()); err != nil {
 		return nil, fmt.Errorf("check feed batch: %w", err)
 	}
@@ -94,7 +94,7 @@ func (s *Store) appendFeedMove(ctx context.Context, tx *sql.Tx, raw commissioner
 		return commissioner.Record{}, err
 	}
 	now := s.now().UTC()
-	if _, retry, err := retriedReceipt(ctx, prepared, commissioner.StatFeedPrincipal, initial); err != nil {
+	if _, retry, err := retriedReceipt(ctx, tx, prepared, commissioner.StatFeedPrincipal, initial); err != nil {
 		return commissioner.Record{}, err
 	} else if retry {
 		return commissioner.Record{}, nil

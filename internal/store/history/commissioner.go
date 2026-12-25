@@ -287,7 +287,7 @@ func (s *Store) executeCommissionerOnce(ctx context.Context, raw commissioner.Ra
 		return commissioner.Receipt{}, fmt.Errorf("admit league change: %w", err)
 	}
 	now := s.now().UTC()
-	role, retry, err := s.checkCommissionerCommand(ctx, raw, principal, auth, records, gathered, now)
+	role, retry, err := s.checkCommissionerCommand(ctx, tx, raw, principal, auth, records, gathered, now)
 	if err != nil {
 		return commissioner.Receipt{}, err
 	}
@@ -339,14 +339,14 @@ func (s *Store) committedReceipt(ctx context.Context, receipt commissioner.Recei
 
 // checkCommissionerCommand is every check a league change must pass, shared by execute and the dry-run
 // preview so the two can never disagree. A retried request returns its stored receipt.
-func (s *Store) checkCommissionerCommand(ctx context.Context, raw commissioner.RawCommand, principal string,
+func (s *Store) checkCommissionerCommand(ctx context.Context, tx *sql.Tx, raw commissioner.RawCommand, principal string,
 	auth commissioner.Authorizer, records []commissioner.Record,
 	facts appendFacts, now time.Time) (string, *commissioner.Receipt, error) {
 	role, err := timedCommandRole(raw, principal, auth, records, now)
 	if err != nil {
 		return "", nil, fmt.Errorf("authorize league change: %w", commissioner.Denied(err))
 	}
-	prior, retried, err := retriedReceipt(ctx, raw, principal, records)
+	prior, retried, err := retriedReceipt(ctx, tx, raw, principal, records)
 	if err != nil {
 		return "", nil, err
 	}
@@ -364,24 +364,64 @@ func (s *Store) checkCommissionerCommand(ctx context.Context, raw commissioner.R
 
 // retriedReceipt returns the stored receipt when this request was already recorded, and refuses a
 // request key reused for a different change.
-func retriedReceipt(ctx context.Context, raw commissioner.RawCommand, principal string,
+func retriedReceipt(ctx context.Context, tx *sql.Tx, raw commissioner.RawCommand, principal string,
+	records []commissioner.Record) (commissioner.Receipt, bool, error) {
+	if tx == nil {
+		return retriedReceiptScan(ctx, raw, principal, records)
+	}
+	resolved := commissioner.PrincipalFor(records, principal)
+	scoped := recipientRequestKey(resolved, raw.Request)
+	keys := []string{raw.Request, scoped}
+	if commissioner.HasRecipient(ctx) {
+		keys = []string{scoped, raw.Request}
+	}
+	for _, key := range keys {
+		var revision int64
+		// Literal stream='commissioner' lets SQLite select the commissioner_request partial index at prepare time.
+		err := tx.QueryRowContext(ctx, `SELECT revision FROM league_event WHERE league=? AND stream='commissioner' AND correlation_id=?`, raw.League, key).Scan(&revision)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return commissioner.Receipt{}, false, fmt.Errorf("lookup league retry: %w", err)
+		}
+		if revision >= 1 && revision <= int64(len(records)) {
+			r := records[revision-1]
+			if r.Receipt.Revision == revision && r.Command.Request == raw.Request &&
+				(!commissioner.HasRecipient(ctx) || commissioner.SamePrincipal(records, principal, r.Principal)) {
+				return matchRetriedRecord(raw, principal, r, records)
+			}
+		}
+	}
+	if commissioner.HasPrincipals(ctx) {
+		return retriedReceiptScan(ctx, raw, principal, records)
+	}
+	return commissioner.Receipt{}, false, nil
+}
+
+func retriedReceiptScan(ctx context.Context, raw commissioner.RawCommand, principal string,
 	records []commissioner.Record) (commissioner.Receipt, bool, error) {
 	for _, r := range records {
 		if r.Command.Request != raw.Request ||
 			(commissioner.HasRecipient(ctx) && !commissioner.SamePrincipal(records, principal, r.Principal)) {
 			continue
 		}
-		matches, err := commissioner.MatchesRetry(raw, principal, r, records)
-		if err != nil {
-			return commissioner.Receipt{}, false, fmt.Errorf("match league retry: %w", err)
-		}
-		if !matches {
-			return commissioner.Receipt{}, false, fmt.Errorf("league change refused: %w",
-				commissioner.Refused(errors.New("this request was already used for a different change")))
-		}
-		return r.Receipt, true, nil
+		return matchRetriedRecord(raw, principal, r, records)
 	}
 	return commissioner.Receipt{}, false, nil
+}
+
+func matchRetriedRecord(raw commissioner.RawCommand, principal string, prior commissioner.Record,
+	records []commissioner.Record) (commissioner.Receipt, bool, error) {
+	matches, err := commissioner.MatchesRetry(raw, principal, prior, records)
+	if err != nil {
+		return commissioner.Receipt{}, false, fmt.Errorf("match league retry: %w", err)
+	}
+	if !matches {
+		return commissioner.Receipt{}, false, fmt.Errorf("league change refused: %w",
+			commissioner.Refused(errors.New("this request was already used for a different change")))
+	}
+	return prior.Receipt, true, nil
 }
 
 // checkAppend runs every check a league change must pass before it is recorded, in order.
