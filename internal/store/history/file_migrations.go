@@ -19,7 +19,17 @@ func ReferenceSchemaVersion() int { return len(referenceMigrations()) }
 func leagueMigrations() []db.Migration {
 	return []db.Migration{createLeagueFile, addLeagueIdentity, createPrivateEntries}
 }
-func referenceMigrations() []db.Migration { return []db.Migration{createReferenceFile} }
+func referenceMigrations() []db.Migration {
+	return []db.Migration{createReferenceFile, addMFLMirrorPlayers}
+}
+
+func addMFLMirrorPlayers(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS mfl_mirror_players (
+ season INTEGER PRIMARY KEY, fetched_at TEXT NOT NULL, body TEXT NOT NULL)`); err != nil {
+		return fmt.Errorf("create mfl_mirror_players: %w", err)
+	}
+	return nil
+}
 
 func createLeagueFile(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, eventsDDL+appendOnlyDDL("league_event")); err != nil {

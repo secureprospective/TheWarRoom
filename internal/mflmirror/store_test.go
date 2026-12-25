@@ -2,6 +2,7 @@ package mflmirror
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -220,5 +221,79 @@ func TestHoldRefreshAtomicity(t *testing.T) {
 	}
 	if gotHold != origHold {
 		t.Errorf("mfl_mirror_hold mutated on failed refresh:\n got=%s\nwant=%s", gotHold, origHold)
+	}
+}
+
+func TestMirrorPlayersSharedInReferenceAndTTLRefreshes(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	refPools, err := db.Open(ctx, filepath.Join(dir, "reference.db"), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = refPools.Close() })
+	if _, err := refPools.Write().ExecContext(ctx, playersSchema); err != nil {
+		t.Fatal(err)
+	}
+	leagueA, err := db.OpenWithReference(ctx, filepath.Join(dir, "leagueA.db"), 16, refPools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = leagueA.Close() })
+	leagueB, err := db.OpenWithReference(ctx, filepath.Join(dir, "leagueB.db"), 16, refPools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = leagueB.Close() })
+
+	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	storeA := NewStore(leagueA, clock)
+	storeB := NewStore(leagueB, clock)
+	fake := &fakeMFL{calls: map[string]int{}}
+
+	if _, err := storeA.Refresh(ctx, fake, "14432"); err != nil {
+		t.Fatal(err)
+	}
+	var inLeagueA int
+	if err := leagueA.Read().QueryRowContext(ctx, `SELECT count(*) FROM main.sqlite_master WHERE type='table' AND name='mfl_mirror_players'`).Scan(&inLeagueA); err != nil || inLeagueA != 0 {
+		t.Fatalf("leagueA unexpectedly owns mfl_mirror_players: count=%d err=%v", inLeagueA, err)
+	}
+	if _, err := storeB.Refresh(ctx, fake, "55555"); err != nil {
+		t.Fatal(err)
+	}
+	if fake.calls["players"] != 1 {
+		t.Fatalf("expected leagueB to reuse reference mfl_mirror_players, got players calls=%d", fake.calls["players"])
+	}
+	now = now.Add(PlayersTTL + time.Minute)
+	if _, err := storeB.Refresh(ctx, fake, "55555"); err != nil {
+		t.Fatal(err)
+	}
+	if fake.calls["players"] != 2 {
+		t.Fatalf("expected clock past PlayersTTL to refresh players, got calls=%d", fake.calls["players"])
+	}
+}
+
+func TestMirrorPlayersRefusesUnmigratedReferenceDB(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	refPools, err := db.Open(ctx, filepath.Join(dir, "reference.db"), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = refPools.Close() })
+	league, err := db.OpenWithReference(ctx, filepath.Join(dir, "league.db"), 16, refPools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = league.Close() })
+
+	store := NewStore(league, nil)
+	if _, err := store.Refresh(ctx, &fakeMFL{calls: map[string]int{}}, "14432"); err == nil {
+		t.Fatal("expected unmigrated reference.db to refuse mirror refresh")
+	}
+	var inLeague int
+	if err := league.Read().QueryRowContext(ctx, `SELECT count(*) FROM main.sqlite_master WHERE type='table' AND name='mfl_mirror_players'`).Scan(&inLeague); err != nil || inLeague != 0 {
+		t.Fatalf("refused refresh created mfl_mirror_players in league.db: count=%d err=%v", inLeague, err)
 	}
 }

@@ -213,3 +213,36 @@ func assertPrivateEntriesSchema(t *testing.T, pools *db.Pools) {
 		t.Fatalf("league file contains desktop personal_entries = %v, %v", found, err)
 	}
 }
+
+func TestReferenceMigrationV1ToLatestPreservesRowsAndIsIdempotent(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "reference.db")
+	pools, err := db.Open(ctx, path, ReferenceSchemaVersion())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pools.Close() }()
+	if _, err := pools.MigrateFrom(ctx, 0, createReferenceFile); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pools.Write().ExecContext(ctx, `INSERT INTO raw_archive(sha256, size, body) VALUES ('abc', 3, X'010203')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := PrepareReferenceFile(ctx, pools); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := db.HasTable(ctx, pools, "mfl_mirror_players"); err != nil || !ok {
+		t.Fatalf("mfl_mirror_players missing after v1->latest: ok=%v err=%v", ok, err)
+	}
+	var size int64
+	if err := pools.Read().QueryRowContext(ctx, `SELECT size FROM raw_archive WHERE sha256='abc'`).Scan(&size); err != nil || size != 3 {
+		t.Fatalf("existing reference row lost: size=%d err=%v", size, err)
+	}
+	var version int
+	if err := pools.Read().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil || version != ReferenceSchemaVersion() {
+		t.Fatalf("reference user_version = %d, want %d (%v)", version, ReferenceSchemaVersion(), err)
+	}
+	if err := PrepareReferenceFile(ctx, pools); err != nil {
+		t.Fatalf("rerun reference migration: %v", err)
+	}
+}
