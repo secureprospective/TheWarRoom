@@ -70,3 +70,30 @@ func TestBackupStatesAndResetNotes(t *testing.T) {
 		}
 	}
 }
+
+func TestIntegrityStatusStates(t *testing.T) {
+	now := time.Date(2026, 10, 25, 15, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name  string
+		items []IntegrityCheck
+		state State
+		want  string
+	}{
+		{name: "pending", items: []IntegrityCheck{{Name: "server.db"}}, state: Note, want: "has not run yet"},
+		{name: "healthy", items: []IntegrityCheck{{Name: "server.db", Check: db.RoutineCheck{At: now.Add(-time.Hour), Findings: db.CheckFindings{Integrity: []string{"ok"}}}}}, state: OK, want: "1 database file(s) passed"},
+		{name: "corrupt", items: []IntegrityCheck{{Name: "league.a", Check: db.RoutineCheck{At: now, Findings: db.CheckFindings{Integrity: []string{"row 2 missing"}}}}}, state: Problem, want: "league.a (row 2 missing)"},
+		{name: "fk", items: []IntegrityCheck{{Name: "league.b", Check: db.RoutineCheck{At: now, Findings: db.CheckFindings{Integrity: []string{"ok"}, ForeignKeys: []db.ForeignKeyFinding{{Table: "child"}}}}}}, state: Problem, want: "league.b (1 foreign-key issue(s))"},
+		{name: "error", items: []IntegrityCheck{{Name: "reference.db", Check: db.RoutineCheck{At: now, Error: "disk I/O error"}}}, state: Problem, want: "reference.db (disk I/O error)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := integrityStatus(tc.items, now)
+			if got.Name != "Database integrity" || got.State != tc.state || !strings.Contains(got.Detail, tc.want) {
+				t.Fatalf("got %+v, want state=%s containing %q", got, tc.state, tc.want)
+			}
+			if tc.state == Problem && got.Action == "" {
+				t.Fatalf("problem missing action: %+v", got)
+			}
+		})
+	}
+}

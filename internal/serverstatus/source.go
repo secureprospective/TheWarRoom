@@ -30,6 +30,12 @@ type SignIns interface {
 	LastResets(ctx context.Context) (restore, incident accountstore.Reset, err error)
 }
 
+// IntegrityCheck pairs one database file's label with its last routine check.
+type IntegrityCheck struct {
+	Name  string
+	Check db.RoutineCheck
+}
+
 // Source is what only the running server knows: in-memory backup coverage and its own
 // view of both histories. cmd/twr-server wires it in hosted mode.
 type Source struct {
@@ -41,9 +47,11 @@ type Source struct {
 	ReferenceBackup func() (offsite.Status, bool)
 	// MissingFootball, when set, names each league whose pinned football data this server lacks.
 	MissingFootball func() []string
-	League          Chain
-	SignIns         SignIns
-	Now             func() time.Time
+	// Integrity, when set, reports each open database file's last background integrity check.
+	Integrity func() []IntegrityCheck
+	League    Chain
+	SignIns   SignIns
+	Now       func() time.Time
 }
 
 // Checks computes the server's lines afresh on every request; nothing is cached.
@@ -67,6 +75,9 @@ func (s Source) Checks(ctx context.Context) []Check {
 		}
 	}
 	checks = append(checks, s.historyCheck(ctx))
+	if s.Integrity != nil {
+		checks = append(checks, integrityStatus(s.Integrity(), now))
+	}
 	restore, incident, err := s.SignIns.LastResets(ctx)
 	if err != nil {
 		return append(checks, Check{Name: "Sign-in resets", State: Problem, Detail: "Could not be read: " + err.Error() + ".",
@@ -150,6 +161,59 @@ func (s Source) historyCheck(ctx context.Context) Check {
 	return Check{Name: "History", State: OK, Detail: fmt.Sprintf(
 		"League history (%d entries) and sign-in history (%d entries) check out. Every backup carries a checkpoint of both off-site.",
 		league.Size, signIns.Size)}
+}
+
+func integrityProblemDetail(r db.RoutineCheck) string {
+	if r.Error != "" {
+		return r.Error
+	}
+	for _, row := range r.Findings.Integrity {
+		if row != "ok" {
+			return row
+		}
+	}
+	if len(r.Findings.ForeignKeys) > 0 {
+		return fmt.Sprintf("%d foreign-key issue(s)", len(r.Findings.ForeignKeys))
+	}
+	return ""
+}
+
+func integrityStatus(results []IntegrityCheck, now time.Time) Check {
+	var problems []string
+	var newest time.Time
+	checked := 0
+	for _, item := range results {
+		if item.Check.At.IsZero() {
+			continue
+		}
+		checked++
+		if item.Check.At.After(newest) {
+			newest = item.Check.At
+		}
+		if detail := integrityProblemDetail(item.Check); detail != "" {
+			problems = append(problems, fmt.Sprintf("%s (%s)", item.Name, detail))
+		}
+	}
+	if len(problems) > 0 {
+		return Check{
+			Name:   "Database integrity",
+			State:  Problem,
+			Detail: "Integrity check reported problems: " + strings.Join(problems, "; ") + ".",
+			Action: "Change nothing and call Christopher today. Do not replace the server until he has inspected the findings.",
+		}
+	}
+	if checked == 0 {
+		return Check{
+			Name:   "Database integrity",
+			State:  Note,
+			Detail: "Scheduled integrity check has not run yet since startup.",
+		}
+	}
+	return Check{
+		Name:   "Database integrity",
+		State:  OK,
+		Detail: fmt.Sprintf("%d database file(s) passed the weekly integrity check (newest %s).", checked, when(newest, now)),
+	}
 }
 
 // Listen opens the private socket, owner-only. It replaces only a stale socket left by a

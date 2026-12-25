@@ -119,7 +119,7 @@ func startHosted(ctx context.Context, args []string, output io.Writer) error {
 	if pins, ok := handler.Leagues.(*leaguePins); ok {
 		routes = append(routes, pinRoute(pins, signInStore(files)), sleeperAccuracyRoute(pinnedSleeperAccuracy(pins)))
 	}
-	stopStatus, err := startStatusSocket(ctx, *config.status, statusSource(files.signIns, handler.Leagues, backups), routes...)
+	stopStatus, err := startStatusSocket(ctx, *config.status, hostedStatusSource(files, handler.Leagues, backups), routes...)
 	if err != nil {
 		return err
 	}
@@ -128,7 +128,7 @@ func startHosted(ctx context.Context, args []string, output io.Writer) error {
 	if pins, ok := handler.Leagues.(*leaguePins); ok {
 		defer startHostedScores(ctx, pins, files, config, handler)()
 	}
-	defer startHostedBackground(ctx, files, handler.Worker, handler.News, scheduleRefreshPins(handler.Leagues, *config.scheduleRefresh), *config.scheduleRefresh)()
+	defer startHostedBackground(ctx, files, handler.Worker, handler.News, handler.LiveGames, scheduleRefreshPins(handler.Leagues, *config.scheduleRefresh), *config.scheduleRefresh)()
 
 	return serveHosted(ctx, *config.address, certificate, handler, output)
 }
@@ -506,11 +506,11 @@ func recoverPlayers(ctx context.Context, files stateFiles, output io.Writer) err
 }
 
 // startHostedBackground starts the hosted timers (NFL injury refresh, nflverse reference refresh,
-// ESPN news refresh, due-job worker, archive purge) and returns one stop that ends them in reverse
-// start order.
+// ESPN news refresh, due-job worker, archive purge, weekly integrity checks) and returns one stop
+// that ends them in reverse start order.
 func startHostedBackground(
 	ctx context.Context, files stateFiles, worker *leagueservice.DueWorker, news *leagueservice.NewsService,
-	pins *leaguePins, refreshSchedule bool,
+	liveGames *leagueservice.LiveGames, pins *leaguePins, refreshSchedule bool,
 ) func() {
 	refStore := files.leagues.family.Over(files.reference)
 	stopInjuries := startHostedInjuryRefresh(ctx, refStore)
@@ -522,7 +522,9 @@ func startHostedBackground(
 	stopNews := news.StartLeagueRefresh(ctx)
 	stopDue := startHostedDueWorker(ctx, worker)
 	stopPurge := startArchivePurge(ctx, files.leagues.root, time.Now, func(line string) { log.Print(line) })
+	stopChecks := startHostedRoutineChecks(ctx, files, liveGames, time.Now, routineCheckInitialDelay, routineCheckCadence)
 	return func() {
+		stopChecks()
 		stopPurge()
 		stopDue()
 		stopNews()
