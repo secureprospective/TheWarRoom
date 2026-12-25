@@ -52,7 +52,7 @@ func TestDurableLiveMergedChronologyRestartsIdentically(t *testing.T) {
 		t.Fatal(err)
 	}
 	restored, reopened := statStore(t, path)
-	if err := restored.RestoreLiveStats(t.Context()); err != nil {
+	if err := restored.restoreLiveStats(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	after := liveEvidence(t, restored, nflverseEvidence(600000), scope)
@@ -70,7 +70,7 @@ func TestDurableLiveMergedChronologyRestartsIdentically(t *testing.T) {
 		t.Fatal(err)
 	}
 	cleared, _ := statStore(t, path)
-	if err := cleared.RestoreLiveStats(t.Context()); err != nil {
+	if err := cleared.restoreLiveStats(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := cleared.liveHeldWeek("0099", 2026, 8); ok {
@@ -211,7 +211,7 @@ func TestDurableLiveCaptureFailurePreservesBook(t *testing.T) {
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 	fresh := New(pools, s.reg)
-	if err := fresh.RestoreLiveStats(cancelled); err == nil {
+	if err := fresh.restoreLiveStats(cancelled); err == nil {
 		t.Fatal("cancelled restore succeeded")
 	}
 	if fresh.liveHeld != nil || fresh.liveRevisions != nil {
@@ -278,7 +278,7 @@ func TestRestoreLiveStatsLoadsOnlyActiveBoardAndLazyLoadsSeasons(t *testing.T) {
 		t.Fatal(err)
 	}
 	restored, _ := statStore(t, path)
-	if err := restored.RestoreLiveStats(t.Context()); err != nil {
+	if err := restored.restoreLiveStats(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	for _, season := range []int{2024, 2025} {

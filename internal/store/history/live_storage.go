@@ -30,9 +30,9 @@ CREATE TABLE live_board (player TEXT PRIMARY KEY, evidence_id INTEGER NOT NULL R
 	return nil
 }
 
-// RestoreLiveStats restores the active live board before scoring starts.
+// restoreLiveStats restores the active live board before scoring starts.
 // Historical seasons and their chronology load lazily per season on demand.
-func (s *Store) RestoreLiveStats(ctx context.Context) error {
+func (s *Store) restoreLiveStats(ctx context.Context) error {
 	s.liveMu.Lock()
 	defer s.liveMu.Unlock()
 	return s.restoreLiveBoardLocked(ctx)

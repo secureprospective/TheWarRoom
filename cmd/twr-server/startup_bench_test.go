@@ -170,10 +170,9 @@ func runStartupBench(b *testing.B, events int) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		file := files.open[league]
-		if err := file.store.RestoreLiveStats(ctx); err != nil {
+		if files.open[league] == nil {
 			_ = files.Close()
-			b.Fatal(err)
+			b.Fatalf("missing opened league %s", league)
 		}
 		b.StopTimer()
 		if err := files.Close(); err != nil {
@@ -244,9 +243,8 @@ func appendStartupRulesFast(ctx context.Context, pools *db.Pools, league string,
 	return nil
 }
 
-// BenchmarkLiveStartupLargeHistory measures cold startup on 1,000- and 7,500-event league files with live stats.
-// Caller trace: cmd/twr-server/hosted.go:259 -> openLeagueFiles (MigrateLeague + checkLeagueFile +
-// VerifyAudit) -> history.Store.RestoreLiveStats (restores held live book and chronology).
+// BenchmarkLiveStartupLargeHistory measures cold startup on 1,000- and 7,500-event league files.
+// Caller trace: cmd/twr-server/hosted.go -> openLeagueFiles (MigrateLeague + checkLeagueFile + VerifyAudit).
 func BenchmarkLiveStartupLargeHistory(b *testing.B) {
 	b.Run("Events1000", func(b *testing.B) { runStartupBench(b, 1000) })
 	b.Run("Events7500", func(b *testing.B) { runStartupBench(b, 7500) })
@@ -412,11 +410,9 @@ func BenchmarkLiveStartupMultiLeague(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		for _, league := range leagues {
-			if err := files.open[league].store.RestoreLiveStats(ctx); err != nil {
-				_ = files.Close()
-				b.Fatal(err)
-			}
+		if len(files.open) != len(leagues) {
+			_ = files.Close()
+			b.Fatalf("opened %d leagues, want %d", len(files.open), len(leagues))
 		}
 		b.StopTimer()
 		if err := files.Close(); err != nil {
