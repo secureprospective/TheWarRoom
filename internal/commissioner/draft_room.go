@@ -62,6 +62,13 @@ func pickTradable(p NativePick) bool { return p.Player == "" && !p.Skipped }
 
 // addRoom adds what the draft room shows beside the order: the names, the class still to be drafted, the
 // closed draft's outcome and the points the draft may be restored to.
+func roomAssets(league string, basis draftBasis, records []Record) (NativeAssets, error) {
+	if basis.assets != nil {
+		return *basis.assets, nil
+	}
+	return NativeAssetsReading(league, records)
+}
+
 func (d *NativeDraft) addRoom(basis draftBasis, records []Record, facts nativecheck.Facts) error {
 	taken := map[string]bool{}
 	for _, pick := range d.Draft.Picks {
@@ -70,7 +77,7 @@ func (d *NativeDraft) addRoom(basis draftBasis, records []Record, facts nativech
 			d.Players[pick.Player] = playerNamed(pick.Player, facts)
 		}
 	}
-	assets, err := NativeAssetsReading(d.League, records)
+	assets, err := roomAssets(d.League, basis, records)
 	if err != nil {
 		return err
 	}
@@ -101,7 +108,13 @@ func (d *NativeDraft) addRoom(basis draftBasis, records []Record, facts nativech
 			d.Players[p.ID] = p
 		}
 	}
-	d.Checkpoints = draftCheckpoints(records, basis.key, facts, d.Auction != nil)
+	phase := auctionPhaseInfo{
+		known:      basis.auctionChecked,
+		hasAuction: basis.auction != nil || d.Auction != nil,
+		finish:     basis.auctionFinish,
+		done:       basis.auctionDone,
+	}
+	d.Checkpoints = draftCheckpoints(records, basis.key, facts, phase, basis.active)
 	if on := Autodrafters(records, basis.key); len(on) > 0 {
 		d.Autodraft = on
 	}
@@ -185,11 +198,20 @@ func namedLabel(r Record, facts nativecheck.Facts) string {
 	return label
 }
 
+type auctionPhaseInfo struct {
+	known      bool
+	hasAuction bool
+	finish     time.Time
+	done       bool
+}
+
 // draftCheckpoints lists, newest first, the draft's start and each change in force since.
 func draftCheckpoints(records []Record, key DraftKey, facts nativecheck.Facts,
-	hasAuction bool) []DraftCheckpoint {
-	active := Replay(records).Active
-	inAuction := auctionPhase(records, key, hasAuction)
+	phase auctionPhaseInfo, active map[string]bool) []DraftCheckpoint {
+	if active == nil {
+		active = Replay(records).Active
+	}
+	inAuction := auctionPhase(records, key, phase)
 	out := []DraftCheckpoint{}
 	for _, r := range records {
 		opens := r.Command.Command == DraftStart || r.Command.Command == DraftStartupOpen
@@ -208,13 +230,19 @@ func draftCheckpoints(records []Record, key DraftKey, facts nativecheck.Facts,
 
 // auctionPhase reports whether a record falls in the startup draft's auction: the draft is an auction, and
 // the record came before the auction finished (a hybrid's snake rounds after it keep their usual points).
-func auctionPhase(records []Record, key DraftKey, hasAuction bool) func(Record) bool {
+func auctionPhase(records []Record, key DraftKey, phase auctionPhaseInfo) func(Record) bool {
 	never := func(Record) bool { return false }
 	if !key.Startup || len(records) == 0 {
 		return never
 	}
+	if phase.known {
+		if !phase.hasAuction {
+			return never
+		}
+		return func(r Record) bool { return !phase.done || !r.Receipt.RecordedAt.After(phase.finish) }
+	}
 	at := records[len(records)-1].Receipt.RecordedAt
-	if !hasAuction {
+	if !phase.hasAuction {
 		if _, ok, err := ReadAuction(records, key, at); err != nil || !ok {
 			return never
 		}
@@ -226,30 +254,29 @@ func auctionPhase(records []Record, key DraftKey, hasAuction bool) func(Record) 
 // draftReadingKey honors an explicit draft. Otherwise it finds the next rookie draft with picks
 // waiting to be ordered, or the viewer's startup draft if there is no rookie draft to run: still running, or
 // closed, so the room shows how it finished (Lab 11-30: the room failed once the startup draft closed).
-func draftReadingKey(scope RawNativeDraftScope, records []Record) (DraftKey, error) {
+func draftReadingKey(scope RawNativeDraftScope, records, through []Record) (DraftKey, *NativeAssets, error) {
 	key := pickKey(records, DraftPickInput{Season: scope.Season, Startup: scope.Startup, Franchise: scope.Franchise})
 	if key.Season != 0 {
-		return key, nil
+		return key, nil, nil
 	}
 	if key.Startup {
 		key.Season = startupKey(records).Season
-		return key, nil
+		return key, nil, nil
 	}
-	through := RecordsThrough(records, scope.At)
 	assets, err := NativeAssetsReading(scope.League, through)
 	if err != nil {
-		return DraftKey{}, err
+		return DraftKey{}, nil, err
 	}
 	if !assets.Seeded {
-		return DraftKey{}, fmt.Errorf("record the starting snapshot's draft picks before opening the draft room")
+		return DraftKey{}, nil, fmt.Errorf("record the starting snapshot's draft picks before opening the draft room")
 	}
 	if season, ok := draftSeasonPending(assets, through); ok {
 		key.Season = season
-		return key, nil
+		return key, &assets, nil
 	}
 	startup := startupKeyOf(through, scope.Franchise)
 	if _, open := startupOpened(through, startup); open {
-		return startup, nil
+		return startup, &assets, nil
 	}
-	return DraftKey{}, fmt.Errorf("this league has no rookie draft left to run")
+	return DraftKey{}, nil, fmt.Errorf("this league has no rookie draft left to run")
 }

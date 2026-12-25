@@ -81,14 +81,21 @@ type draftBasis struct {
 	key   DraftKey
 	rules leaguerules.RuleSet
 	// pool is who the draft may take; the zero value is the season's rookie class.
-	pool    rookiedraft.Pool
-	owners  []DraftOwner
-	order   []rookiedraft.RoundOrder
-	start   time.Time
-	started bool
-	draft   rookiedraft.Draft
-	words   string
-	closed  *Record
+	pool           rookiedraft.Pool
+	owners         []DraftOwner
+	order          []rookiedraft.RoundOrder
+	start          time.Time
+	started        bool
+	draft          rookiedraft.Draft
+	words          string
+	closed         *Record
+	auction        *AuctionReading
+	auctionChecked bool
+	auctionFinish  time.Time
+	auctionLeft    int
+	auctionDone    bool
+	assets         *NativeAssets
+	active         map[string]bool
 }
 
 // readDraft replays the ledger up to an instant. A draft that cannot be read yet is explained in words; an
@@ -173,15 +180,17 @@ func NativeDraftReading(scope RawNativeDraftScope, records []Record, local *time
 	if len(records) == 0 || !leagueFranchise(records, scope.Franchise) {
 		return NativeDraft{}, fmt.Errorf("choose a franchise in this app league")
 	}
-	key, err := draftReadingKey(scope, records)
-	if err != nil {
-		return NativeDraft{}, err
-	}
-	basis, err := readDraft(records, key, scope.At, standings)
-	if err != nil {
-		return NativeDraft{}, err
-	}
 	through := RecordsThrough(records, scope.At)
+	key, assets, err := draftReadingKey(scope, records, through)
+	if err != nil {
+		return NativeDraft{}, err
+	}
+	basis, err := readDraft(through, key, scope.At, standings)
+	if err != nil {
+		return NativeDraft{}, err
+	}
+	basis.assets = assets
+	basis.active = Replay(through).Active
 	out := NativeDraft{League: scope.League, Season: key.Season, Startup: key.Startup,
 		Side: basis.key.Side, Revision: int64(len(through)),
 		Rules: namedRules(RuleLines(basis.rules, draftReadingFields()...), basis.owners), Owners: basis.owners, Order: basis.order,
