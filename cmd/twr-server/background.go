@@ -14,6 +14,7 @@ import (
 const (
 	routineCheckInitialDelay = 2 * time.Minute
 	routineCheckCadence      = time.Hour
+	staleLiveGameGrace       = 4 * time.Hour
 )
 
 // startPeriodic runs work after initialDelay and on every cadence tick until ctx ends.
@@ -58,12 +59,12 @@ func startPeriodic(ctx context.Context, initialDelay, cadence time.Duration, nam
 	return func() { stop(); <-done }
 }
 
-func liveGameInProgress(games *leagueservice.LiveGames) bool {
+func liveGameInProgress(games *leagueservice.LiveGames, now time.Time) bool {
 	if games == nil {
 		return false
 	}
 	board := games.Board()
-	if board.Stale {
+	if board.Stale && (board.At.IsZero() || now.Sub(board.At) > staleLiveGameGrace) {
 		return false
 	}
 	for _, game := range board.Games {
@@ -115,10 +116,10 @@ func routineCheckUnhealthy(check db.RoutineCheck) bool {
 func runRoutineChecksPass(ctx context.Context, files stateFiles, liveGames *leagueservice.LiveGames, now func() time.Time) int {
 	checked := 0
 	for _, item := range openStatePools(files) {
-		if ctx.Err() != nil || liveGameInProgress(liveGames) {
+		at := now()
+		if ctx.Err() != nil || liveGameInProgress(liveGames, at) {
 			return checked
 		}
-		at := now()
 		before := item.pools.LastCheck().At
 		item.pools.CheckDue(ctx, at)
 		after := item.pools.LastCheck()

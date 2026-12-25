@@ -127,6 +127,10 @@ func TestJournalSizeLimitTruncatesWAL(t *testing.T) {
 	t.Parallel()
 	pools := tempPools(t)
 	ctx := t.Context()
+	const testLimit = 65536
+	if _, err := pools.Write().ExecContext(ctx, `PRAGMA journal_size_limit = 65536`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pools.Write().ExecContext(ctx, `CREATE TABLE wal_test (id INTEGER PRIMARY KEY, body TEXT)`); err != nil {
 		t.Fatal(err)
 	}
@@ -144,22 +148,26 @@ func TestJournalSizeLimitTruncatesWAL(t *testing.T) {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
+	before, err := os.Stat(pools.path + "-wal")
+	if err != nil || before.Size() < 500_000 {
+		t.Fatalf("expected large WAL before checkpoint: stat=%v err=%v", before, err)
+	}
 	var busy, logFrames, ckptFrames int
-	if err := pools.Write().QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &ckptFrames); err != nil {
+	if err := pools.Write().QueryRowContext(ctx, `PRAGMA wal_checkpoint(PASSIVE)`).Scan(&busy, &logFrames, &ckptFrames); err != nil {
 		t.Fatal(err)
 	}
 	if busy != 0 {
 		t.Fatalf("wal_checkpoint busy = %d", busy)
 	}
-	info, err := os.Stat(pools.path + "-wal")
-	if err != nil && !os.IsNotExist(err) {
+	if _, err := pools.Write().ExecContext(ctx, `INSERT INTO wal_test VALUES (999, 'after-checkpoint')`); err != nil {
 		t.Fatal(err)
 	}
-	if err == nil && info.Size() > walSizeLimitBytes {
-		t.Fatalf("WAL size after checkpoint = %d, exceeds %d", info.Size(), walSizeLimitBytes)
+	after, err := os.Stat(pools.path + "-wal")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err == nil && info.Size() != 0 {
-		t.Fatalf("WAL size after TRUNCATE checkpoint = %d, want 0", info.Size())
+	if after.Size() > testLimit {
+		t.Fatalf("WAL size after PASSIVE checkpoint + write = %d, exceeds limit %d (was %d)", after.Size(), testLimit, before.Size())
 	}
 }
 

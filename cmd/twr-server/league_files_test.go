@@ -610,9 +610,13 @@ func TestOpenLeagueFilesParallelAndCleanupOnCorruptLeague(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(corruptDir, leagueFileName), []byte("not a sqlite database"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	beforeFDs := countOpenFilesUnder(root)
 	if bad, err := openLeagueFiles(ctx, root, ref, family, shared); err == nil {
 		_ = bad.Close()
 		t.Fatal("openLeagueFiles succeeded with corrupt league file")
+	}
+	if afterFDs := countOpenFilesUnder(root); beforeFDs >= 0 && afterFDs != beforeFDs {
+		t.Fatalf("openLeagueFiles leaked file descriptors on corrupt league: before=%d after=%d", beforeFDs, afterFDs)
 	}
 	if err := os.RemoveAll(corruptDir); err != nil {
 		t.Fatal(err)
@@ -625,4 +629,20 @@ func TestOpenLeagueFilesParallelAndCleanupOnCorruptLeague(t *testing.T) {
 		_ = bad.Close()
 		t.Fatal("openLeagueFiles succeeded with invalid league folder name")
 	}
+}
+
+func countOpenFilesUnder(root string) int {
+	entries, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		return -1
+	}
+	prefix := filepath.Clean(root) + string(filepath.Separator)
+	count := 0
+	for _, entry := range entries {
+		target, err := os.Readlink(filepath.Join("/proc/self/fd", entry.Name()))
+		if err == nil && strings.HasPrefix(target, prefix) {
+			count++
+		}
+	}
+	return count
 }

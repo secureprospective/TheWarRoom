@@ -4,11 +4,11 @@ docs	57067
 frontend-generated	5272
 frontend-src	68218
 frontend-tests	45341
-go-prod	143170
+go-prod	143171
 go-prod/cmd/twr	1142
 go-prod/cmd/twr-canary	673
 go-prod/cmd/twr-check	508
-go-prod/cmd/twr-server	11037
+go-prod/cmd/twr-server	11038
 go-prod/frontend	431
 go-prod/internal/accounts	2199
 go-prod/internal/app	1506
@@ -64,6 +64,6 @@ go-prod/internal/tradelens	559
 go-prod/internal/transactions	2046
 go-prod/scripts	56
 go-prod/tools	1769
-go-test	108684
+go-test	108764
 go-testdata	40987
 other	22384

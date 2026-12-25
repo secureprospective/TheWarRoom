@@ -8,6 +8,8 @@ import (
 
 	"github.com/secureprospective/TheWarRoom/internal/ingestion/livegame"
 	"github.com/secureprospective/TheWarRoom/internal/leagueservice"
+	"github.com/secureprospective/TheWarRoom/internal/offsite"
+	"github.com/secureprospective/TheWarRoom/internal/serverstatus"
 )
 
 func TestStartPeriodicRecoversPanicAndKeepsTicking(t *testing.T) {
@@ -64,5 +66,55 @@ func TestRoutineChecksStopOnCancelMidSweep(t *testing.T) {
 	cancel()
 	if got := runRoutineChecksPass(cancelled, files, nil, time.Now); got != 0 {
 		t.Fatalf("cancelled sweep checked %d pools", got)
+	}
+}
+
+func TestRoutineChecksDeferOnStaleLiveFeedWithinGraceThenResume(t *testing.T) {
+	ctx := t.Context()
+	files := openTestServer(t, t.TempDir())
+	games := leagueservice.NewLiveGames()
+	now := time.Now().UTC()
+	// Feed is 11m old (board.Stale == true), last showing a game in progress: still defer!
+	games.Set([]livegame.Game{{ID: "g1", Status: "in"}}, now.Add(-11*time.Minute), "ESPN")
+	if !games.Board().Stale {
+		t.Fatal("expected 11m-old board to be marked stale")
+	}
+	if got := runRoutineChecksPass(ctx, files, games, func() time.Time { return now }); got != 0 {
+		t.Fatalf("routine checks ran during stale in-progress game (11m): %d", got)
+	}
+	// Feed is 11m old, last showing no live game: run normally.
+	games.Set([]livegame.Game{{ID: "g1", Status: "post"}}, now.Add(-11*time.Minute), "ESPN")
+	if got := runRoutineChecksPass(ctx, files, games, func() time.Time { return now }); got == 0 {
+		t.Fatal("routine checks skipped when stale board showed game finished")
+	}
+	// Feed is 5h old (past grace window), last showing a game in progress: dead feed must not block forever.
+	deadFeedFiles := openTestServer(t, t.TempDir())
+	games.Set([]livegame.Game{{ID: "g1", Status: "in"}}, now.Add(-5*time.Hour), "ESPN")
+	if got := runRoutineChecksPass(ctx, deadFeedFiles, games, func() time.Time { return now }); got == 0 {
+		t.Fatal("routine checks blocked forever by 5h-old stale live feed")
+	}
+}
+
+func TestHostedStatusSourceIncludesDatabaseIntegrity(t *testing.T) {
+	ctx := t.Context()
+	files := openTestServer(t, t.TempDir())
+	backups := hostedBackups{league: func() (offsite.Status, bool) { return offsite.Status{}, false }}
+	source := hostedStatusSource(files, &leaguePins{files: files.leagues}, backups)
+	find := func() (serverstatus.State, bool) {
+		for _, c := range source.Checks(ctx) {
+			if c.Name == "Database integrity" {
+				return c.State, true
+			}
+		}
+		return "", false
+	}
+	if _, ok := find(); !ok {
+		t.Fatal("hostedStatusSource omitted Database integrity check before sweep")
+	}
+	if got := runRoutineChecksPass(ctx, files, nil, time.Now); got == 0 {
+		t.Fatal("routine checks skipped all pools")
+	}
+	if state, ok := find(); !ok || state != serverstatus.OK {
+		t.Fatalf("Database integrity check after healthy sweep: ok=%v state=%q, want OK", ok, state)
 	}
 }
