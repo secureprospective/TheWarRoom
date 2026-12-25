@@ -42,6 +42,7 @@ func commissionerRecords(events []LeagueEvent) ([]commissioner.Record, error) {
 // Decoded records are cached read-only; each caller gets a deep copy it may change freely.
 type recordRevision struct {
 	revision int64
+	lastID   string
 	used     uint64
 	records  []commissioner.Record
 	lineups  *commissioner.LineupLedger
@@ -116,27 +117,67 @@ func (s *Store) linkedIdentities(ctx context.Context, league string) (context.Co
 
 func (s *Store) cachedTransactionRecords(ctx context.Context, tx *sql.Tx, league string) ([]commissioner.Record, error) {
 	var revision int64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(revision),0) FROM league_event WHERE league=? AND stream=?`, league, commissioner.Stream).Scan(&revision); err != nil {
+	var lastID string
+	err := tx.QueryRowContext(ctx, `SELECT revision, id FROM league_event WHERE league=? AND stream=? ORDER BY revision DESC LIMIT 1`, league, commissioner.Stream).Scan(&revision, &lastID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, fmt.Errorf("read league revision: %w", err)
 	}
+	baseRev, baseLastID, baseRecords, cached, hit := s.lookupRecordRevision(league, revision, lastID)
+	if hit {
+		return cached, nil
+	}
+	if baseRev > 0 && baseLastID != "" && !prefixMatchesInTx(ctx, tx, league, baseRev, baseLastID) {
+		baseRev, baseRecords = 0, nil
+	}
+	if s.recordReadHook != nil {
+		s.recordReadHook()
+	}
+	records, err := loadTransactionRecords(ctx, tx, league, baseRev, baseRecords)
+	if err != nil {
+		return nil, err
+	}
+	var lineups *commissioner.LineupLedger
+	if len(records) <= maxCachedRecords {
+		records = commissioner.WithReplayCache(records)
+		lineups = commissioner.NewLineupLedger(records)
+	}
+	return s.commitRecordRevision(league, recordRevision{
+		revision: revision,
+		lastID:   lastID,
+		records:  records,
+		lineups:  lineups,
+	}), nil
+}
+
+func (s *Store) lookupRecordRevision(league string, revision int64, lastID string) (int64, string, []commissioner.Record, []commissioner.Record, bool) {
 	s.recordsMu.Lock()
 	defer s.recordsMu.Unlock()
 	hit, ok := s.records[league]
-	if ok && hit.revision > revision {
-		hit, ok = recordRevision{}, false
-		if revision == 0 {
-			delete(s.records, league)
-		}
+	if !ok {
+		return 0, "", nil, nil, false
 	}
-	if ok && hit.revision == revision {
+	if hit.revision == revision && (hit.lastID == "" || hit.lastID == lastID) {
 		hit.used = s.nextRecordUse()
 		s.records[league] = hit
-		return hit.records, nil
+		return 0, "", nil, hit.records, true
 	}
-	if revision == 0 {
-		return nil, nil
+	if hit.revision < revision {
+		return hit.revision, hit.lastID, hit.records, nil, false
 	}
-	rows, err := tx.QueryContext(ctx, eventsQuery, league, commissioner.Stream, hit.revision)
+	return 0, "", nil, nil, false
+}
+
+func prefixMatchesInTx(ctx context.Context, tx *sql.Tx, league string, revision int64, lastID string) bool {
+	var stored string
+	err := tx.QueryRowContext(ctx, `SELECT id FROM league_event WHERE league=? AND stream=? AND revision=?`, league, commissioner.Stream, revision).Scan(&stored)
+	return err == nil && stored == lastID
+}
+
+func loadTransactionRecords(ctx context.Context, tx *sql.Tx, league string, baseRev int64, baseRecords []commissioner.Record) ([]commissioner.Record, error) {
+	rows, err := tx.QueryContext(ctx, eventsQuery, league, commissioner.Stream, baseRev)
 	if err != nil {
 		return nil, fmt.Errorf("read league ledger: %w", err)
 	}
@@ -148,14 +189,14 @@ func (s *Store) cachedTransactionRecords(ctx context.Context, tx *sql.Tx, league
 	if err != nil {
 		return nil, err
 	}
-	records := append(slices.Clone(hit.records), tail...)
-	if hit.revision == 0 || slices.ContainsFunc(tail, func(r commissioner.Record) bool { return r.Command.Command == commissioner.SeasonRollover }) {
+	records := append(slices.Clone(baseRecords), tail...)
+	if baseRev == 0 || slices.ContainsFunc(tail, func(r commissioner.Record) bool { return r.Command.Command == commissioner.SeasonRollover }) {
 		records, err = loadClosedBooks(ctx, tx, league, records)
 		if err != nil {
 			return nil, err
 		}
 	}
-	return s.cacheRecords(league, revision, records), nil
+	return records, nil
 }
 
 // ExecuteCommissioner performs authorization, retry lookup and append in one
@@ -800,14 +841,32 @@ const (
 	maxCachedRecords = 100_000
 )
 
-// cacheRecords runs under recordsMu. Bound both decoded records and their projections;
-// oversized leagues still work, but replay without retaining another revision in memory.
-func (s *Store) cacheRecords(league string, revision int64, records []commissioner.Record) []commissioner.Record {
-	delete(s.records, league)
-	if len(records) > maxCachedRecords {
-		return records
+// commitRecordRevision stores entry under recordsMu unless another reader already cached a newer
+// revision or an equal revision with the same tip ID.
+func (s *Store) commitRecordRevision(league string, entry recordRevision) []commissioner.Record {
+	s.recordsMu.Lock()
+	defer s.recordsMu.Unlock()
+	if cur, ok := s.records[league]; ok {
+		if cur.revision > entry.revision {
+			return entry.records
+		}
+		if cur.revision == entry.revision && (cur.lastID == "" || cur.lastID == entry.lastID) {
+			cur.used = s.nextRecordUse()
+			s.records[league] = cur
+			return cur.records
+		}
 	}
-	retained := len(records)
+	s.storeRecordRevision(league, entry)
+	return entry.records
+}
+
+// storeRecordRevision inserts entry into s.records with LRU eviction; caller holds recordsMu.
+func (s *Store) storeRecordRevision(league string, entry recordRevision) {
+	delete(s.records, league)
+	if len(entry.records) > maxCachedRecords {
+		return
+	}
+	retained := len(entry.records)
 	for _, hit := range s.records {
 		retained += len(hit.records)
 	}
@@ -829,12 +888,6 @@ func (s *Store) cacheRecords(league string, revision int64, records []commission
 	if s.records == nil {
 		s.records = map[string]recordRevision{}
 	}
-	records = commissioner.WithReplayCache(records)
-	s.records[league] = recordRevision{
-		revision: revision,
-		used:     s.nextRecordUse(),
-		records:  records,
-		lineups:  commissioner.NewLineupLedger(records),
-	}
-	return records
+	entry.used = s.nextRecordUse()
+	s.records[league] = entry
 }

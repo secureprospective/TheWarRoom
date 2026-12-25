@@ -48,21 +48,36 @@ func TestReplayCacheCorrectionsRolloverRestart(t *testing.T) {
 	check()
 }
 
+func cacheTestRecords(s *Store, league string, revision int64, records []commissioner.Record) {
+	var lineups *commissioner.LineupLedger
+	if len(records) <= maxCachedRecords {
+		records = commissioner.WithReplayCache(records)
+		lineups = commissioner.NewLineupLedger(records)
+	}
+	s.recordsMu.Lock()
+	defer s.recordsMu.Unlock()
+	s.storeRecordRevision(league, recordRevision{
+		revision: revision,
+		records:  records,
+		lineups:  lineups,
+	})
+}
+
 func TestReplayCacheRetentionBound(t *testing.T) {
 	s, _, _ := newStore(t)
 	for i := range maxCachedLeagues + 1 {
 		league := fmt.Sprintf("native.%d", i)
-		s.cacheRecords(league, 1, []commissioner.Record{{Receipt: commissioner.Receipt{Entry: league}}})
+		cacheTestRecords(s, league, 1, []commissioner.Record{{Receipt: commissioner.Receipt{Entry: league}}})
 	}
 	if len(s.records) > maxCachedLeagues {
 		t.Fatal("league bound exceeded")
 	}
 	records := make([]commissioner.Record, maxCachedRecords)
-	s.cacheRecords("native.large", int64(len(records)), records)
+	cacheTestRecords(s, "native.large", int64(len(records)), records)
 	if len(s.records) != 1 {
 		t.Fatal("record budget did not evict older projections")
 	}
-	s.cacheRecords("native.oversize", maxCachedRecords+1, make([]commissioner.Record, maxCachedRecords+1))
+	cacheTestRecords(s, "native.oversize", maxCachedRecords+1, make([]commissioner.Record, maxCachedRecords+1))
 	if _, ok := s.records["native.oversize"]; ok {
 		t.Fatal("oversized revision retained")
 	}
