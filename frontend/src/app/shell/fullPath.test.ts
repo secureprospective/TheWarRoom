@@ -6,7 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Snapshot } from '../data/contract';
 import type { ReadTopic } from '../data/session';
+import type { WarRoomContext } from './warroomReads';
 
 type HarnessInfo = {
   url: string;
@@ -247,6 +249,24 @@ async function waitFor<T>(
   throw new Error(`Timed out waiting for ${label}: ${String(last)}`);
 }
 
+function emptySnapshot(): Snapshot {
+  const provenance = {
+    source: 'e2e',
+    freshness: { state: 'live' as const, fetchedAt: '0001-01-01T00:00:00Z', note: '' },
+    kind: 'live' as const,
+  };
+  return {
+    league: { value: { season: 2026, franchiseCount: 0 }, provenance },
+    franchises: { value: [], provenance },
+    rosters: { value: [], provenance },
+    players: { value: [], provenance },
+    eligibility: {
+      players: {},
+      feeds: { injuries: provenance, players: provenance, rosters: provenance },
+    },
+  };
+}
+
 describe('full-path E2E (React -> HTTPS Go server -> SQLite -> SSE -> screen)', () => {
   let child: ChildProcess | undefined;
   let binDir: string | undefined;
@@ -335,34 +355,29 @@ describe('full-path E2E (React -> HTTPS Go server -> SQLite -> SSE -> screen)', 
       const hostedReads = await import('../data/hostedReads');
       const { parseHostedRoster } = await import('../commissioner/hostedReadings');
       const { hostedDraftPort } = await import('../draftroom/hostedPort');
-      const { default: DraftRoom } = await import('../draftroom/DraftRoom');
+      const { WarRoomDraft } = await import('./WarRoomDraft');
 
       const seenTopics: ReadTopic[] = [];
-      let bumpRef: (() => void) | undefined;
       const unsubscribe = hostedReads.onHostedTopics(topics => {
         seenTopics.push(...topics);
-        if (topics.some(t => t.kind === 'league')) bumpRef?.();
       });
 
       const draftPort = hostedDraftPort(nativeApi.hostedWorkflow);
-
-      function LiveDraftHost() {
-        const [version, setVersion] = React.useState(0);
-        React.useEffect(() => {
-          bumpRef = () => setVersion(v => v + 1);
-          return () => {
-            bumpRef = undefined;
-          };
-        }, []);
-        return React.createElement(DraftRoom, {
-          key: version,
+      const context: WarRoomContext = {
+        snapshot: emptySnapshot(),
+        mine: 'franchise.01',
+        week: 1,
+        native: {
+          embedded: true,
           league: harness.league,
-          franchise: 'franchise.01',
+          mine: 'franchise.01',
           sessionFranchise: 'franchise.01',
-          port: draftPort,
-          mayChangeRules: true,
-        } as Record<string, unknown>);
-      }
+          port: nativeApi.hostedWorkflow,
+          leave: () => {},
+          week: 1,
+        },
+      };
+      const hostEl = React.createElement(WarRoomDraft, { context, select: () => {} });
 
       const container = document.createElement('div');
       document.body.appendChild(container);
@@ -376,7 +391,7 @@ describe('full-path E2E (React -> HTTPS Go server -> SQLite -> SSE -> screen)', 
         container.remove();
       };
 
-      return { React, act, nativeApi, hostedReads, parseHostedRoster, draftPort, LiveDraftHost, root,
+      return { act, nativeApi, hostedReads, parseHostedRoster, draftPort, hostEl, root,
         container, seenTopics, unmount };
     };
 
@@ -431,7 +446,7 @@ describe('full-path E2E (React -> HTTPS Go server -> SQLite -> SSE -> screen)', 
     const baseSalary = base.cap01!.salaryCents ?? 0;
 
     await app1.act(async () => {
-      app1.root.render(app1.React.createElement(app1.LiveDraftHost));
+      app1.root.render(app1.hostEl);
     });
 
     await waitFor(
@@ -474,6 +489,7 @@ describe('full-path E2E (React -> HTTPS Go server -> SQLite -> SSE -> screen)', 
       () => app1.container.textContent ?? '',
       text => text.includes('On the clock: Practice team 2') && text.includes('Practice rookie'),
       'post-pick draft room UI update',
+      5_000,
     );
     expect(app1.container.textContent ?? '').toContain('On the clock: Practice team 2');
 
@@ -497,7 +513,7 @@ describe('full-path E2E (React -> HTTPS Go server -> SQLite -> SSE -> screen)', 
     expect(view2.franchise).toBe('franchise.01');
 
     await app2.act(async () => {
-      app2.root.render(app2.React.createElement(app2.LiveDraftHost));
+      app2.root.render(app2.hostEl);
     });
 
     await waitFor(
