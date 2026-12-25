@@ -90,7 +90,7 @@ func TestRosterOwnerTimingAuthority(t *testing.T) {
 				Args:     commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Player: player.ID, Franchise: player.Franchise}},
 				Expected: r.version(t), Effective: tc.effective, Request: "cut", Visibility: "league"}
 			before := fingerprint(t, r.s)
-			role, _, err := r.s.checkCommissionerCommand(t.Context(), nil, raw, tc.principal, nil, records, appendFacts{}, r.c.now)
+			role, _, err := r.s.checkCommissionerCommand(t.Context(), raw, tc.principal, nil, records, appendFacts{}, r.c.now)
 			if tc.want == "" && (err != nil || role != tc.role) || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
 				t.Fatalf("role=%q err=%v, want role=%q error=%q", role, err, tc.role, tc.want)
 			}

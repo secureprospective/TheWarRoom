@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -250,10 +249,9 @@ func TestCommissionerLedgerRejectsDamagedRecord(t *testing.T) {
 	}
 }
 
-func TestRetriedReceiptUsesCommissionerRequestIndexAndAliasFallback(t *testing.T) {
+func TestRetriedReceiptBehaviorAndAliasFallback(t *testing.T) {
 	t.Parallel()
-	s, _, pools := newStore(t)
-	assertExplainUsesCommissionerRequest(t, pools)
+	s, _, _ := newStore(t)
 
 	created, err := s.ExecuteCommissioner(t.Context(), createCommand(), "creator", nil)
 	if err != nil {
@@ -274,40 +272,11 @@ func TestRetriedReceiptUsesCommissionerRequestIndexAndAliasFallback(t *testing.T
 	executePeople(t, s, "creator", "commish.role.grant", commissioner.RawPeople{Principal: "owner-2", Role: governance.CoCommissioner}, 2)
 	executePeople(t, s, "creator", "commish.role.grant", commissioner.RawPeople{Principal: "legacy-owner", Role: governance.CoCommissioner}, 3)
 
-	testRecipientScopedRetries(t, s, pools)
-	testLinkedAliasRecipientRetry(t, s, pools)
-	testRetriedReceiptIndexVsScan(t, s, pools)
+	testRecipientScopedRetries(t, s)
+	testLinkedAliasRecipientRetry(t, s)
 }
 
-func assertExplainUsesCommissionerRequest(t *testing.T, pools *db.Pools) {
-	t.Helper()
-	rows, err := pools.Read().QueryContext(t.Context(),
-		`EXPLAIN QUERY PLAN SELECT revision FROM league_event WHERE league=? AND stream='commissioner' AND correlation_id=?`,
-		"native.test", "create")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = rows.Close() }()
-	var details []string
-	for rows.Next() {
-		var id, parent, notused int
-		var detail string
-		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
-			t.Fatal(err)
-		}
-		details = append(details, detail)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	joined := strings.Join(details, " | ")
-	t.Logf("EXPLAIN QUERY PLAN detail: %s", joined)
-	if !strings.Contains(joined, "commissioner_request") {
-		t.Fatalf("expected commissioner_request index in query plan, got %q", joined)
-	}
-}
-
-func testRecipientScopedRetries(t *testing.T, s *Store, pools *db.Pools) {
+func testRecipientScopedRetries(t *testing.T, s *Store) {
 	t.Helper()
 	now := s.now().UTC()
 	ctx1 := commissioner.WithRecipient(t.Context(), "owner-1", now)
@@ -329,15 +298,9 @@ func testRecipientScopedRetries(t *testing.T, s *Store, pools *db.Pools) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tx, err := pools.Read().BeginTx(t.Context(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if got, ok, err := retriedReceipt(ctx2, tx, cmd1, "owner-2", records); err != nil || ok {
+	if got, ok, err := retriedReceipt(ctx2, cmd1, "owner-2", records); err != nil || ok {
 		t.Fatalf("cross-recipient collision/leak: got=%+v ok=%v err=%v", got, ok, err)
 	}
-	_ = tx.Rollback()
 	ledger2, err := s.CommissionerLedger(ctx2, "native.test", "owner-2", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -350,7 +313,7 @@ func testRecipientScopedRetries(t *testing.T, s *Store, pools *db.Pools) {
 	}
 }
 
-func testLinkedAliasRecipientRetry(t *testing.T, s *Store, pools *db.Pools) {
+func testLinkedAliasRecipientRetry(t *testing.T, s *Store) {
 	t.Helper()
 	now := s.now().UTC()
 	legacyCtx := commissioner.WithRecipient(t.Context(), "legacy-owner", now)
@@ -379,37 +342,9 @@ func testLinkedAliasRecipientRetry(t *testing.T, s *Store, pools *db.Pools) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tx, err := pools.Read().BeginTx(t.Context(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback() }()
 	stored := records[len(records)-1].Receipt
-	if got, ok, err := retriedReceipt(acctCtx, tx, legacyCmd, account, records); err != nil || !ok || got != stored {
+	if got, ok, err := retriedReceipt(acctCtx, legacyCmd, account, records); err != nil || !ok || got != stored {
 		t.Fatalf("retriedReceipt alias fallback: got=%+v ok=%v err=%v; want %+v", got, ok, err, stored)
-	}
-}
-
-func testRetriedReceiptIndexVsScan(t *testing.T, s *Store, pools *db.Pools) {
-	t.Helper()
-	records, err := s.nativeRecords(t.Context(), "native.test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	synthetic := records[len(records)-1]
-	synthetic.Command.Request = "synthetic-in-memory-only"
-	synthetic.Receipt.Revision = int64(len(records) + 1)
-	withSynthetic := append(slices.Clone(records), synthetic)
-	tx, err := pools.Read().BeginTx(t.Context(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if got, ok, err := retriedReceipt(t.Context(), tx, synthetic.Command, synthetic.Principal, withSynthetic); err != nil || ok || got != (commissioner.Receipt{}) {
-		t.Fatalf("synthetic record matched via scan instead of index: got=%+v ok=%v err=%v", got, ok, err)
-	}
-	if got, ok, err := retriedReceipt(t.Context(), tx, records[0].Command, records[0].Principal, withSynthetic); err != nil || !ok || got != records[0].Receipt {
-		t.Fatalf("real indexed record did not match: got=%+v ok=%v err=%v", got, ok, err)
 	}
 }
 
@@ -484,22 +419,16 @@ func TestRetriedReceiptEarliestMatchAndTransferCompatibility(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		scopedReceipt := insertDirectCommissionerEvent(t, s, pools, cmd, "creator", "act.scoped-rev3", recipientRequestKey("creator", cmd.Request), 2)
-
 		ctx := commissioner.WithRecipient(t.Context(), "creator", s.now().UTC())
+		scopedReceipt := insertDirectCommissionerEvent(t, s, pools, cmd, "creator", "act.scoped-rev3", viewRequestKey(ctx, "creator", cmd.Request), 2)
+
 		records, err := s.nativeRecords(t.Context(), "native.test")
 		if err != nil {
 			t.Fatal(err)
 		}
-		tx, err := pools.Read().BeginTx(t.Context(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback() }()
-		if got, ok, err := retriedReceipt(ctx, tx, cmd, "creator", records); err != nil || !ok || got != bareReceipt {
+		if got, ok, err := retriedReceipt(ctx, cmd, "creator", records); err != nil || !ok || got != bareReceipt {
 			t.Fatalf("retriedReceipt bare+scoped: got=%+v ok=%v err=%v; want rev 2 %+v (not rev 3 %+v)", got, ok, err, bareReceipt, scopedReceipt)
 		}
-		_ = tx.Rollback()
 
 		retry, err := s.ExecuteCommissioner(ctx, cmd, "creator", nil)
 		if err != nil || retry.Entry != bareReceipt.Entry || retry.Entry == scopedReceipt.Entry {
@@ -536,15 +465,9 @@ func TestRetriedReceiptEarliestMatchAndTransferCompatibility(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tx, err := pools.Read().BeginTx(t.Context(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = tx.Rollback() }()
-		if got, ok, err := retriedReceipt(acctCtx, tx, cmd, account, records); err != nil || !ok || got.Revision != 2 || got.Entry != orig.Entry {
+		if got, ok, err := retriedReceipt(acctCtx, cmd, account, records); err != nil || !ok || got.Revision != 2 || got.Entry != orig.Entry {
 			t.Fatalf("retriedReceipt alias+bare: got=%+v ok=%v err=%v; want rev 2 entry=%s (not %s)", got, ok, err, orig.Entry, later.Entry)
 		}
-		_ = tx.Rollback()
 
 		retry, err := s.ExecuteCommissioner(acctCtx, cmd, account, nil)
 		if err != nil || retry.Entry != orig.Entry || retry.Entry == later.Entry {
@@ -586,7 +509,7 @@ func TestRetriedReceiptEarliestMatchAndTransferCompatibility(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, checkedRetry, err := s.checkCommissionerCommand(t.Context(), tx, prepared, "creator", nil, records, appendFacts{}, s.now().UTC())
+		_, checkedRetry, err := s.checkCommissionerCommand(t.Context(), prepared, "creator", nil, records, appendFacts{}, s.now().UTC())
 		if err != nil || checkedRetry == nil || *checkedRetry != transferReceipt {
 			t.Fatalf("checkCommissionerCommand custom transfer retry: retry=%+v err=%v; want %+v", checkedRetry, err, transferReceipt)
 		}

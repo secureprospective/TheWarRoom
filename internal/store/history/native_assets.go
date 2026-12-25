@@ -163,7 +163,7 @@ func (s *Store) appendNativeStart(ctx context.Context, tx *sql.Tx, records []com
 	if err != nil {
 		return err
 	}
-	role, _, err := s.checkCommissionerCommand(ctx, tx, raw, principal, auth, records, appendFacts{}, at)
+	role, _, err := s.checkCommissionerCommand(ctx, raw, principal, auth, records, appendFacts{}, at)
 	if err != nil {
 		return err
 	}

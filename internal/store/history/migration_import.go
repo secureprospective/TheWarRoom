@@ -156,7 +156,7 @@ func (s *Store) batchStep(ctx context.Context, tx *sql.Tx, raw commissioner.RawC
 		Operation: raw.Command, Mode: "execute", Raw: raw, Records: records}); err != nil {
 		return commissioner.Receipt{}, fmt.Errorf("admit league change: %w", err)
 	}
-	role, retry, err := s.checkCommissionerCommand(ctx, tx, raw, principal, auth, records, gathered, now)
+	role, retry, err := s.checkCommissionerCommand(ctx, raw, principal, auth, records, gathered, now)
 	if err != nil {
 		return commissioner.Receipt{}, err
 	}
