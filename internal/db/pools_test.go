@@ -123,6 +123,46 @@ func TestRevisionCancelledFirstCallerDoesNotLeakOrWedge(t *testing.T) {
 	}
 }
 
+func TestJournalSizeLimitTruncatesWAL(t *testing.T) {
+	t.Parallel()
+	pools := tempPools(t)
+	ctx := t.Context()
+	if _, err := pools.Write().ExecContext(ctx, `CREATE TABLE wal_test (id INTEGER PRIMARY KEY, body TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	payload := strings.Repeat("a", 4096)
+	tx, err := pools.BeginWrite(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 256 {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO wal_test VALUES (?, ?)`, i, payload); err != nil {
+			_ = tx.Rollback()
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	var busy, logFrames, ckptFrames int
+	if err := pools.Write().QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &ckptFrames); err != nil {
+		t.Fatal(err)
+	}
+	if busy != 0 {
+		t.Fatalf("wal_checkpoint busy = %d", busy)
+	}
+	info, err := os.Stat(pools.path + "-wal")
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err == nil && info.Size() > walSizeLimitBytes {
+		t.Fatalf("WAL size after checkpoint = %d, exceeds %d", info.Size(), walSizeLimitBytes)
+	}
+	if err == nil && info.Size() != 0 {
+		t.Fatalf("WAL size after TRUNCATE checkpoint = %d, want 0", info.Size())
+	}
+}
+
 func TestOpenEnablesWAL(t *testing.T) {
 	t.Parallel()
 	pools := tempPools(t)
@@ -224,13 +264,22 @@ func TestEveryPooledConnectionEnforcesPragmas(t *testing.T) {
 				for _, pragma := range []struct {
 					query string
 					want  int
-				}{{"PRAGMA foreign_keys", 1}, {"PRAGMA recursive_triggers", 1}, {"PRAGMA synchronous", 2}} {
+				}{{"PRAGMA foreign_keys", 1}, {"PRAGMA recursive_triggers", 1}, {"PRAGMA synchronous", 2}, {"PRAGMA mmap_size", 64 << 20}} {
 					var got int
 					if err := conn.QueryRowContext(t.Context(), pragma.query).Scan(&got); err != nil {
 						t.Fatal(err)
 					}
 					if got != pragma.want {
 						t.Errorf("%s = %d, want %d", pragma.query, got, pragma.want)
+					}
+				}
+				if pool.name == "write" {
+					var got int
+					if err := conn.QueryRowContext(t.Context(), "PRAGMA journal_size_limit").Scan(&got); err != nil {
+						t.Fatal(err)
+					}
+					if got != walSizeLimitBytes {
+						t.Errorf("PRAGMA journal_size_limit = %d, want %d", got, walSizeLimitBytes)
 					}
 				}
 			}

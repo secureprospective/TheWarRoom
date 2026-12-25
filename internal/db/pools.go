@@ -17,11 +17,15 @@ import (
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
 )
 
-// busyTimeoutMS is a safety margin for WAL checkpoint contention; the single writer should
-// never hit it.
-const busyTimeoutMS = 5000
+const (
+	// busyTimeoutMS is a safety margin for WAL checkpoint contention; the single writer should
+	// never hit it.
+	busyTimeoutMS = 5000
+	// walSizeLimitBytes caps retained WAL bytes after checkpoints.
+	walSizeLimitBytes = 64 << 20
+)
 
-const connectionPragmas = "&_pragma=foreign_keys(ON)&_pragma=recursive_triggers(ON)&_pragma=synchronous(FULL)"
+const connectionPragmas = "&_pragma=foreign_keys(ON)&_pragma=recursive_triggers(ON)&_pragma=synchronous(FULL)&_pragma=mmap_size(67108864)"
 
 // Pools is the read/write pool pair for one database. Construct with Open.
 type Pools struct {
@@ -69,8 +73,8 @@ func open(ctx context.Context, path, reference string, versions ...int) (*Pools,
 		return nil, err
 	}
 	writeDSN := fmt.Sprintf(
-		"%s?_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_txlock=immediate",
-		fileURI(path), busyTimeoutMS,
+		"%s?_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=journal_size_limit(%d)&_txlock=immediate",
+		fileURI(path), busyTimeoutMS, walSizeLimitBytes,
 	) + connectionPragmas + attachParam(reference)
 	write, err := sql.Open("sqlite", writeDSN)
 	if err != nil {
