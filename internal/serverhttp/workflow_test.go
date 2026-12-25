@@ -428,4 +428,27 @@ func TestHostedWorkflowRefusalParityAndNoPrivateIDOracles(t *testing.T) {
 	if raiseReal != wantBidRefusal || raiseMissing != wantBidRefusal {
 		t.Fatalf("bid.raise real=%q missing=%q, want %q", raiseReal, raiseMissing, wantBidRefusal)
 	}
+
+	// (e) Commissioner override commands do not distinguish unprocessed/undecided private targets from missing IDs.
+	const wantWaiverOverrideRefusal = "Choose a processed waiver claim to correct\n"
+	waiverOverrideReal := string(c.refuse(c.command(commissioner.WaiverOverride, commissioner.RawArgs{
+		Waiver: &commissioner.RawWaiverArgs{Claim: claim2.Entry, Franchise: "franchise.03"},
+	}, "oracle.waiver.override.real"), ""))
+	waiverOverrideMissing := string(c.refuse(c.command(commissioner.WaiverOverride, commissioner.RawArgs{
+		Waiver: &commissioner.RawWaiverArgs{Claim: "act.does-not-exist", Franchise: "franchise.03"},
+	}, "oracle.waiver.override.missing"), ""))
+	if waiverOverrideReal != wantWaiverOverrideRefusal || waiverOverrideMissing != wantWaiverOverrideRefusal {
+		t.Fatalf("waiver.override real=%q missing=%q, want %q", waiverOverrideReal, waiverOverrideMissing, wantWaiverOverrideRefusal)
+	}
+
+	const wantBidOverrideRefusal = "Correct only the newest decision on a player\n"
+	bidOverrideReal := string(c.refuse(c.command(commissioner.BidsOverride, commissioner.RawArgs{
+		Bid: &commissioner.RawBidArgs{Bid: bid2.Entry, Franchise: "franchise.03"},
+	}, "oracle.bid.override.real"), ""))
+	bidOverrideMissing := string(c.refuse(c.command(commissioner.BidsOverride, commissioner.RawArgs{
+		Bid: &commissioner.RawBidArgs{Bid: "act.does-not-exist", Franchise: "franchise.03"},
+	}, "oracle.bid.override.missing"), ""))
+	if bidOverrideReal != wantBidOverrideRefusal || bidOverrideMissing != wantBidOverrideRefusal {
+		t.Fatalf("bids.override real=%q missing=%q, want %q", bidOverrideReal, bidOverrideMissing, wantBidOverrideRefusal)
+	}
 }
