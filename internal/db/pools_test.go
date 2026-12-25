@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // tempPools opens a Pools against a fresh database file in a temp dir and
@@ -80,6 +81,93 @@ func TestRevisionObservesOwnAndExternalCommitsButNotRollback(t *testing.T) {
 	}
 	if _, err := pools.Revision(ctx); err == nil {
 		t.Fatal("closed observer reopened")
+	}
+}
+
+func TestRevisionDoesNotConsumeReadPoolSlot(t *testing.T) {
+	t.Parallel()
+	pools := tempPools(t)
+	pools.Read().SetMaxOpenConns(2)
+	pools.Read().SetMaxIdleConns(2)
+	ctx := t.Context()
+	if _, err := pools.Revision(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tx1, err := pools.Read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx1.Rollback() }()
+	short, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	tx2, err := pools.Read().BeginTx(short, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatalf("second reader blocked by Revision observer: %v", err)
+	}
+	defer func() { _ = tx2.Rollback() }()
+	if _, err := pools.Revision(short); err != nil {
+		t.Fatalf("Revision blocked while read pool saturated: %v", err)
+	}
+}
+
+func TestRevisionCancelledFirstCallerDoesNotLeakOrWedge(t *testing.T) {
+	t.Parallel()
+	pools := tempPools(t)
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := pools.Revision(cancelled); err == nil {
+		t.Fatal("cancelled Revision succeeded")
+	}
+	if _, err := pools.Revision(t.Context()); err != nil {
+		t.Fatalf("next Revision after cancelled first caller failed: %v", err)
+	}
+}
+
+func TestJournalSizeLimitTruncatesWAL(t *testing.T) {
+	t.Parallel()
+	pools := tempPools(t)
+	ctx := t.Context()
+	const testLimit = 65536
+	if _, err := pools.Write().ExecContext(ctx, `PRAGMA journal_size_limit = 65536`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pools.Write().ExecContext(ctx, `CREATE TABLE wal_test (id INTEGER PRIMARY KEY, body TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	payload := strings.Repeat("a", 4096)
+	tx, err := pools.BeginWrite(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 256 {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO wal_test VALUES (?, ?)`, i, payload); err != nil {
+			_ = tx.Rollback()
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(pools.path + "-wal")
+	if err != nil || before.Size() < 500_000 {
+		t.Fatalf("expected large WAL before checkpoint: stat=%v err=%v", before, err)
+	}
+	var busy, logFrames, ckptFrames int
+	if err := pools.Write().QueryRowContext(ctx, `PRAGMA wal_checkpoint(PASSIVE)`).Scan(&busy, &logFrames, &ckptFrames); err != nil {
+		t.Fatal(err)
+	}
+	if busy != 0 {
+		t.Fatalf("wal_checkpoint busy = %d", busy)
+	}
+	if _, err := pools.Write().ExecContext(ctx, `INSERT INTO wal_test VALUES (999, 'after-checkpoint')`); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(pools.path + "-wal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Size() > testLimit {
+		t.Fatalf("WAL size after PASSIVE checkpoint + write = %d, exceeds limit %d (was %d)", after.Size(), testLimit, before.Size())
 	}
 }
 
@@ -184,13 +272,22 @@ func TestEveryPooledConnectionEnforcesPragmas(t *testing.T) {
 				for _, pragma := range []struct {
 					query string
 					want  int
-				}{{"PRAGMA foreign_keys", 1}, {"PRAGMA recursive_triggers", 1}, {"PRAGMA synchronous", 2}} {
+				}{{"PRAGMA foreign_keys", 1}, {"PRAGMA recursive_triggers", 1}, {"PRAGMA synchronous", 2}, {"PRAGMA mmap_size", 64 << 20}} {
 					var got int
 					if err := conn.QueryRowContext(t.Context(), pragma.query).Scan(&got); err != nil {
 						t.Fatal(err)
 					}
 					if got != pragma.want {
 						t.Errorf("%s = %d, want %d", pragma.query, got, pragma.want)
+					}
+				}
+				if pool.name == "write" {
+					var got int
+					if err := conn.QueryRowContext(t.Context(), "PRAGMA journal_size_limit").Scan(&got); err != nil {
+						t.Fatal(err)
+					}
+					if got != walSizeLimitBytes {
+						t.Errorf("PRAGMA journal_size_limit = %d, want %d", got, walSizeLimitBytes)
 					}
 				}
 			}

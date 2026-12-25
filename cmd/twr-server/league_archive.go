@@ -109,22 +109,9 @@ func startArchivePurge(ctx context.Context, root string, now func() time.Time, r
 		}
 	}
 	purge()
-	ctx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		ticker := time.NewTicker(24 * time.Hour)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				purge()
-			}
-		}
-	}()
-	return func() { cancel(); <-done }
+	return startPeriodic(ctx, 24*time.Hour, 24*time.Hour, "archived leagues", func(context.Context) {
+		purge()
+	})
 }
 
 // runDeleteLeague is the console command that deletes one league from a stopped server: its file

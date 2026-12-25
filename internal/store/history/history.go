@@ -86,11 +86,13 @@ type Store struct {
 	boardCache  draftBoardCache
 	draftQueues DraftQueues
 	// liveMu guards the live stat lines held for the NFL week being played.
-	overlay       *LiveOverlay
-	liveMu        sync.Mutex
-	live          liveStatBook
-	liveHeld      map[liveStatKey]source.HeldWeek
-	liveRevisions map[liveStatKey]*liveRevisionState
+	overlay         *LiveOverlay
+	liveMu          sync.Mutex
+	liveBoardLoaded bool
+	liveSeasons     map[int]bool
+	live            liveStatBook
+	liveHeld        map[liveStatKey]source.HeldWeek
+	liveRevisions   map[liveStatKey]*liveRevisionState
 	// liveEpoch and liveWeeks name the live lines as held, so a score read from them is reused only while
 	// they stand: liveEpoch moves when the book is restored, liveWeeks when one week's lines change.
 	liveEpoch uint64

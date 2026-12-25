@@ -31,6 +31,7 @@ func ReferenceTables() []string {
 		"param_sets", "scoring_runs", "run_scores", "model_runs", "model_scores", "quarantine_model_runs", "quarantine_model_scores",
 		"input_manifests", "compiled_snapshots", "snapshot_checks",
 		"live_evidence", "live_chronology", "live_board",
+		"mfl_mirror_players",
 		"measures", "sources", "source_fields"}
 }
 
@@ -122,6 +123,16 @@ func CopyReference(ctx context.Context, from, target *db.Pools) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	for _, rows := range referenceRows() {
+		if rows.Table == "mfl_mirror_players" {
+			// Older one-file databases may never have initialized the mirror table.
+			ok, err := db.HasTable(ctx, from, rows.Table)
+			if err != nil {
+				return fmt.Errorf("history: %w", err)
+			}
+			if !ok {
+				continue
+			}
+		}
 		if err := db.CopyRows(ctx, from.Read(), tx, rows); err != nil {
 			return fmt.Errorf("history: %w", err)
 		}
@@ -142,9 +153,20 @@ type ReferenceProof struct {
 // ProveReference reads the proof of pools' own reference tables.
 func ProveReference(ctx context.Context, pools *db.Pools) (ReferenceProof, error) {
 	proof := ReferenceProof{Tables: map[string]db.RowProof{}}
+	const emptyRowsSHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 	for _, m := range referenceRows() {
 		if m.Table == rawArchive {
 			continue
+		}
+		if m.Table == "mfl_mirror_players" {
+			ok, err := db.HasTable(ctx, pools, m.Table)
+			if err != nil {
+				return proof, fmt.Errorf("history: %w", err)
+			}
+			if !ok {
+				proof.Tables[m.Table] = db.RowProof{Rows: 0, Digest: emptyRowsSHA256}
+				continue
+			}
 		}
 		p, err := db.ProveRows(ctx, pools.Read(), m)
 		if err != nil {

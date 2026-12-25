@@ -16,6 +16,12 @@ import (
 	"github.com/secureprospective/TheWarRoom/internal/measures"
 )
 
+func restoreLiveBoardForTest(ctx context.Context, s *Store) error {
+	s.liveMu.Lock()
+	defer s.liveMu.Unlock()
+	return s.restoreLiveBoardLocked(ctx)
+}
+
 func liveRowCounts(t *testing.T, pools *db.Pools) (int, int) {
 	t.Helper()
 	var captures, versions int
@@ -52,7 +58,7 @@ func TestDurableLiveMergedChronologyRestartsIdentically(t *testing.T) {
 		t.Fatal(err)
 	}
 	restored, reopened := statStore(t, path)
-	if err := restored.RestoreLiveStats(t.Context()); err != nil {
+	if err := restoreLiveBoardForTest(t.Context(), restored); err != nil {
 		t.Fatal(err)
 	}
 	after := liveEvidence(t, restored, nflverseEvidence(600000), scope)
@@ -70,7 +76,7 @@ func TestDurableLiveMergedChronologyRestartsIdentically(t *testing.T) {
 		t.Fatal(err)
 	}
 	cleared, _ := statStore(t, path)
-	if err := cleared.RestoreLiveStats(t.Context()); err != nil {
+	if err := restoreLiveBoardForTest(t.Context(), cleared); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := cleared.liveHeldWeek("0099", 2026, 8); ok {
@@ -211,7 +217,7 @@ func TestDurableLiveCaptureFailurePreservesBook(t *testing.T) {
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 	fresh := New(pools, s.reg)
-	if err := fresh.RestoreLiveStats(cancelled); err == nil {
+	if err := restoreLiveBoardForTest(cancelled, fresh); err == nil {
 		t.Fatal("cancelled restore succeeded")
 	}
 	if fresh.liveHeld != nil || fresh.liveRevisions != nil {
@@ -260,6 +266,58 @@ func TestDurableLiveWorkerRestoresEarlierLiveOnlyWeeks(t *testing.T) {
 	after := liveWeeks(t, restored, nil, 2026)
 	if len(after) != 2 || !reflect.DeepEqual(before, after) {
 		t.Fatal("worker lost earlier live-only week on restart")
+	}
+}
+
+func TestRestoreLiveStatsLoadsOnlyActiveBoardAndLazyLoadsSeasons(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	s, pools := statStore(t, path)
+	for _, season := range []int{2024, 2025, 2026} {
+		line := liveLine(leaguerules.Decimal(season * 10))
+		line.Season, line.Week = season, 1
+		setLiveStats(t, s, season, 1, t0(), source.ESPNLive, nil, map[string]source.PlayerWeek{"0099": line})
+		liveEvidence(t, s, source.NativeEvidence{}, source.RawNativeScope{Player: "0099", Season: season, Week: 1})
+	}
+	before2024 := liveEvidence(t, s, source.NativeEvidence{}, source.RawNativeScope{Player: "0099", Season: 2024, Week: 1})
+	beforeWeeks2024 := liveWeeks(t, s, nil, 2024)
+	if err := pools.Close(); err != nil {
+		t.Fatal(err)
+	}
+	restored, _ := statStore(t, path)
+	if err := restoreLiveBoardForTest(t.Context(), restored); err != nil {
+		t.Fatal(err)
+	}
+	for _, season := range []int{2024, 2025} {
+		key := liveStatKey{player: "0099", season: season, week: 1}
+		if _, ok := restored.liveHeld[key]; ok {
+			t.Fatalf("startup eagerly loaded historical season %d into liveHeld", season)
+		}
+		if _, ok := restored.liveRevisions[key]; ok {
+			t.Fatalf("startup eagerly loaded historical season %d into liveRevisions", season)
+		}
+	}
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := restored.withLiveStats(cancelled, source.NativeEvidence{}, source.RawNativeScope{Player: "0099", Season: 2024, Week: 1}); err == nil {
+		t.Fatal("cancelled lazy season restore succeeded")
+	}
+	key2024 := liveStatKey{player: "0099", season: 2024, week: 1}
+	if _, ok := restored.liveHeld[key2024]; ok {
+		t.Fatal("cancelled lazy season restore installed partial liveHeld")
+	}
+	if _, ok := restored.liveRevisions[key2024]; ok {
+		t.Fatal("cancelled lazy season restore installed partial liveRevisions")
+	}
+	after2024 := liveEvidence(t, restored, source.NativeEvidence{}, source.RawNativeScope{Player: "0099", Season: 2024, Week: 1})
+	if !reflect.DeepEqual(before2024.Versions(), after2024.Versions()) {
+		t.Fatal("lazy-loaded 2024 chronology did not match pre-restart")
+	}
+	if !reflect.DeepEqual(beforeWeeks2024, liveWeeks(t, restored, nil, 2024)) {
+		t.Fatal("lazy-loaded 2024 weeks did not match pre-restart")
+	}
+	key2025 := liveStatKey{player: "0099", season: 2025, week: 1}
+	if _, ok := restored.liveHeld[key2025]; ok {
+		t.Fatal("loading season 2024 also loaded season 2025")
 	}
 }
 

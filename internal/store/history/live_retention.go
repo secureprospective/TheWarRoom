@@ -15,6 +15,9 @@ import (
 func (s *Store) compactLiveStats(ctx context.Context, league string, records []commissioner.Record, weeks []commissioner.StatWeek, season int) error {
 	s.liveMu.Lock()
 	defer s.liveMu.Unlock()
+	if err := s.ensureLiveSeasonLocked(ctx, season); err != nil {
+		return err
+	}
 	memo := commissioner.NewRulesMemo()
 	at := s.now()
 	for _, week := range weeks {

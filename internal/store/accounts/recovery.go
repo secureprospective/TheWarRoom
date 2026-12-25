@@ -94,46 +94,53 @@ func (s *Store) StoreInitialRecoveryCodes(ctx context.Context, accountID string,
 // ResetAccount is a trusted service port. An empty digest is allowed only after
 // offline-key verification by the local console service, never by league policy.
 func (s *Store) ResetAccount(ctx context.Context, username, passwordHash, codeDigest, reason string) error {
-	release, err := s.fenced(ctx)
-	if err != nil {
+	if err := validateResetRequest(passwordHash, codeDigest, reason); err != nil {
 		return err
 	}
-	defer release()
-	return s.resetAccount(ctx, username, passwordHash, codeDigest, reason)
+	const lookup = `SELECT id FROM accounts WHERE username = ? AND (? = '' OR EXISTS(SELECT 1 FROM account_recovery_codes WHERE account_id = accounts.id AND code_hash = ?))`
+	return s.withPrincipalsFence(ctx, func() ([]string, error) {
+		var accountID string
+		err := s.pools.Read().QueryRowContext(ctx, lookup, username, codeDigest, codeDigest).Scan(&accountID)
+		if err == sql.ErrNoRows {
+			return nil, identity.ErrRecoveryRefused
+		}
+		if err != nil {
+			return nil, fmt.Errorf("accounts: recovery identity: %w", err)
+		}
+		return accountPrincipalsRead(ctx, s.pools.Read(), accountID)
+	}, func(tx *sql.Tx, covered []string) (bool, error) {
+		var accountID string
+		err := tx.QueryRowContext(ctx, lookup, username, codeDigest, codeDigest).Scan(&accountID)
+		if err == sql.ErrNoRows {
+			return false, identity.ErrRecoveryRefused
+		}
+		if err != nil {
+			return false, fmt.Errorf("accounts: recovery identity: %w", err)
+		}
+		current, err := accountPrincipalsTx(ctx, tx, accountID)
+		if err != nil {
+			return false, err
+		}
+		if !principalsCovered(covered, current) {
+			return true, nil
+		}
+		if err := resetCredentials(ctx, tx, accountID, passwordHash); err != nil {
+			return false, err
+		}
+		operation := "recovery_code_reset"
+		if codeDigest == "" {
+			operation = "offline_key_reset"
+		}
+		return false, recoveryAudit(ctx, tx, accountID, operation, reason, s.now().UTC().UnixNano())
+	})
 }
 
-func (s *Store) resetAccount(ctx context.Context, username, passwordHash, codeDigest, reason string) error {
+func validateResetRequest(passwordHash, codeDigest, reason string) error {
 	if _, _, err := identity.DecodePasswordHash(passwordHash); err != nil {
 		return fmt.Errorf("accounts: reset password: %w", err)
 	}
 	if (codeDigest == "" && (reason == "" || len(reason) > 256)) || (codeDigest != "" && (!validSecretDigest(codeDigest) || reason != "")) {
 		return identity.ErrRecoveryRefused
-	}
-	tx, err := s.pools.BeginWrite(ctx)
-	if err != nil {
-		return fmt.Errorf("accounts: begin recovery: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	var accountID string
-	err = tx.QueryRowContext(ctx, `SELECT id FROM accounts WHERE username = ? AND (? = '' OR EXISTS(SELECT 1 FROM account_recovery_codes WHERE account_id = accounts.id AND code_hash = ?))`, username, codeDigest, codeDigest).Scan(&accountID)
-	if err == sql.ErrNoRows {
-		return identity.ErrRecoveryRefused
-	}
-	if err != nil {
-		return fmt.Errorf("accounts: recovery identity: %w", err)
-	}
-	if err := resetCredentials(ctx, tx, accountID, passwordHash); err != nil {
-		return err
-	}
-	operation := "recovery_code_reset"
-	if codeDigest == "" {
-		operation = "offline_key_reset"
-	}
-	if err := recoveryAudit(ctx, tx, accountID, operation, reason, s.now().UTC().UnixNano()); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("accounts: commit recovery: %w", err)
 	}
 	return nil
 }

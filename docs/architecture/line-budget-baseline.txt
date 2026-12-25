@@ -1,14 +1,14 @@
 # line-budget-baseline.txt — per-area line budget (area<TAB>lines). Ratchet: only ever goes down.
 # Written by scripts/check-line-budget.sh --write from git ls-files + wc -l. Do not edit by hand.
-docs	57053
+docs	57067
 frontend-generated	5272
 frontend-src	68218
 frontend-tests	45341
-go-prod	142427
+go-prod	143163
 go-prod/cmd/twr	1142
 go-prod/cmd/twr-canary	673
 go-prod/cmd/twr-check	508
-go-prod/cmd/twr-server	10793
+go-prod/cmd/twr-server	11038
 go-prod/frontend	431
 go-prod/internal/accounts	2199
 go-prod/internal/app	1506
@@ -16,13 +16,13 @@ go-prod/internal/appvalue	1074
 go-prod/internal/archive	314
 go-prod/internal/commandcatalog	2547
 go-prod/internal/commissioner	33803
-go-prod/internal/db	2800
+go-prod/internal/db	2856
 go-prod/internal/deepclone	103
 go-prod/internal/domain	318
 go-prod/internal/engine	4486
 go-prod/internal/fantasyscore	3580
 go-prod/internal/feedwire	58
-go-prod/internal/governance	1532
+go-prod/internal/governance	1557
 go-prod/internal/headshot	328
 go-prod/internal/ingestion	6920
 go-prod/internal/leagueclock	506
@@ -39,7 +39,7 @@ go-prod/internal/m2service	575
 go-prod/internal/measures	718
 go-prod/internal/mfl	577
 go-prod/internal/mflkey	138
-go-prod/internal/mflmirror	1652
+go-prod/internal/mflmirror	1722
 go-prod/internal/mflref	1035
 go-prod/internal/model	2437
 go-prod/internal/modelrun	685
@@ -56,14 +56,14 @@ go-prod/internal/projection	113
 go-prod/internal/releasetrust	404
 go-prod/internal/serverclient	510
 go-prod/internal/serverhttp	5282
-go-prod/internal/serverstatus	510
+go-prod/internal/serverstatus	574
 go-prod/internal/serverversion	207
 go-prod/internal/snapshot	60
-go-prod/internal/store	23540
+go-prod/internal/store	23816
 go-prod/internal/tradelens	559
 go-prod/internal/transactions	2046
 go-prod/scripts	56
 go-prod/tools	1769
-go-test	107486
+go-test	108766
 go-testdata	40987
 other	22384

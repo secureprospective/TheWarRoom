@@ -106,15 +106,19 @@ func NewStore(pools *db.Pools, now func() time.Time) *Store {
 	return &Store{pools: pools, now: now}
 }
 
-const schema = `
+const leagueSchema = `
 CREATE TABLE IF NOT EXISTS mfl_mirror_franchises (mfl_league TEXT PRIMARY KEY, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS mfl_mirror_league (mfl_league TEXT PRIMARY KEY, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS mfl_mirror_team (
   franchise TEXT PRIMARY KEY, mfl_league TEXT NOT NULL, team TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS mfl_mirror_hold (
-  mfl_league TEXT PRIMARY KEY, season INTEGER NOT NULL, last_fetched_at TEXT NOT NULL, free_agents TEXT NOT NULL);
+  mfl_league TEXT PRIMARY KEY, season INTEGER NOT NULL, last_fetched_at TEXT NOT NULL, free_agents TEXT NOT NULL);`
+
+const playersSchema = `
 CREATE TABLE IF NOT EXISTS mfl_mirror_players (
   season INTEGER PRIMARY KEY, fetched_at TEXT NOT NULL, body TEXT NOT NULL);`
+
+func (s *Store) playersPools() *db.Pools { return s.pools.ReferencePools() }
 
 func (s *Store) ensure(ctx context.Context) error {
 	if s == nil || s.pools == nil {
@@ -124,13 +128,25 @@ func (s *Store) ensure(ctx context.Context) error {
 		return nil
 	}
 	ok, err := s.pools.TablesExist(ctx, "mfl_mirror_franchises", "mfl_mirror_league", "mfl_mirror_team",
-		"mfl_mirror_hold", "mfl_mirror_players")
+		"mfl_mirror_hold")
 	if err != nil {
 		return fmt.Errorf("mflmirror: %w", err)
 	}
 	if !ok {
-		if _, err := s.pools.Write().ExecContext(ctx, schema); err != nil {
+		if _, err := s.pools.Write().ExecContext(ctx, leagueSchema); err != nil {
 			return fmt.Errorf("mflmirror: create tables: %w", err)
+		}
+	}
+	playersOK, err := s.playersPools().TablesExist(ctx, "mfl_mirror_players")
+	if err != nil {
+		return fmt.Errorf("mflmirror: %w", err)
+	}
+	if !playersOK {
+		if s.pools.Reference() != "" {
+			return errors.New("mflmirror: reference database is missing mfl_mirror_players; run migrations")
+		}
+		if _, err := s.pools.Write().ExecContext(ctx, playersSchema); err != nil {
+			return fmt.Errorf("mflmirror: create players table: %w", err)
 		}
 	}
 	s.ready.Store(true)
@@ -205,7 +221,7 @@ func (s *Store) Refresh(ctx context.Context, f Source, mflLeague string) (Result
 		return Result{Held: held, Age: now.Sub(held.FetchedAt)}, nil
 	}
 	season := Season(now)
-	needPlayers, err := s.playersStale(ctx, season, now)
+	needPlayers, legacyPlayers, err := s.playersState(ctx, season, now)
 	if err != nil {
 		return Result{}, err
 	}
@@ -215,6 +231,10 @@ func (s *Store) Refresh(ctx context.Context, f Source, mflLeague string) (Result
 	}
 	if needPlayers {
 		if err := s.holdPlayers(ctx, f, mflLeague, season, now, playersRaw); err != nil {
+			return Result{}, err
+		}
+	} else if legacyPlayers != nil {
+		if err := s.copyPlayersToReference(ctx, season, legacyPlayers.fetchedAt, legacyPlayers.body); err != nil {
 			return Result{}, err
 		}
 	}
@@ -230,28 +250,36 @@ func (s *Store) Refresh(ctx context.Context, f Source, mflLeague string) (Result
 
 func (s *Store) holdRefresh(ctx context.Context, mflLeague string, season int, now time.Time,
 	ids []string, franchises []Franchise, data LeagueData) error {
-	if err := s.holdLeague(ctx, mflLeague, data); err != nil {
-		return err
+	lbody, err := json.Marshal(data)
+	if err != nil {
+		return fmt.Errorf("mflmirror: encode league data: %w", err)
 	}
 	fbody, err := json.Marshal(franchises)
 	if err != nil {
 		return fmt.Errorf("mflmirror: encode franchises: %w", err)
 	}
-	if _, err := s.pools.Write().ExecContext(ctx, `INSERT INTO mfl_mirror_franchises(mfl_league,body) VALUES(?,?)
-ON CONFLICT(mfl_league) DO UPDATE SET body=excluded.body`, mflLeague, string(fbody)); err != nil {
-		return fmt.Errorf("mflmirror: hold franchises: %w", err)
-	}
 	body, err := json.Marshal(ids)
 	if err != nil {
 		return fmt.Errorf("mflmirror: encode free agents: %w", err)
 	}
-	if _, err := s.pools.Write().ExecContext(ctx, `INSERT INTO mfl_mirror_hold(mfl_league,season,last_fetched_at,free_agents)
+	stamp := now.UTC().Format(time.RFC3339Nano)
+	return s.pools.WithWriteTx(ctx, func(tx *db.WriteTx) error { //nolint:wrapcheck // errors name the failing mirror step
+		if err := tx.Exec(ctx, `INSERT INTO mfl_mirror_league(mfl_league,body) VALUES(?,?)
+ON CONFLICT(mfl_league) DO UPDATE SET body=excluded.body`, mflLeague, string(lbody)); err != nil {
+			return fmt.Errorf("mflmirror: hold league data: %w", err)
+		}
+		if err := tx.Exec(ctx, `INSERT INTO mfl_mirror_franchises(mfl_league,body) VALUES(?,?)
+ON CONFLICT(mfl_league) DO UPDATE SET body=excluded.body`, mflLeague, string(fbody)); err != nil {
+			return fmt.Errorf("mflmirror: hold franchises: %w", err)
+		}
+		if err := tx.Exec(ctx, `INSERT INTO mfl_mirror_hold(mfl_league,season,last_fetched_at,free_agents)
 VALUES(?,?,?,?) ON CONFLICT(mfl_league) DO UPDATE SET season=excluded.season,
 last_fetched_at=excluded.last_fetched_at, free_agents=excluded.free_agents`,
-		mflLeague, season, now.UTC().Format(time.RFC3339Nano), string(body)); err != nil {
-		return fmt.Errorf("mflmirror: hold free agents: %w", err)
-	}
-	return nil
+			mflLeague, season, stamp, string(body)); err != nil {
+			return fmt.Errorf("mflmirror: hold free agents: %w", err)
+		}
+		return nil
+	})
 }
 
 // refreshSource lets a Source share one MFL client across a refresh so `TYPE=league` is fetched once.
@@ -281,30 +309,66 @@ func (*Store) fetchAll(ctx context.Context, f Source, mflLeague string, season i
 	return ids, data.Franchises, data, nil, nil
 }
 
-func (s *Store) holdLeague(ctx context.Context, mflLeague string, data LeagueData) error {
-	body, err := json.Marshal(data)
-	if err != nil {
-		return fmt.Errorf("mflmirror: encode league data: %w", err)
-	}
-	if _, err := s.pools.Write().ExecContext(ctx, `INSERT INTO mfl_mirror_league(mfl_league,body) VALUES(?,?)
-ON CONFLICT(mfl_league) DO UPDATE SET body=excluded.body`, mflLeague, string(body)); err != nil {
-		return fmt.Errorf("mflmirror: hold league data: %w", err)
-	}
-	return nil
+type playersRow struct {
+	fetchedAt string
+	body      string
+	legacy    bool
 }
 
-func (s *Store) playersStale(ctx context.Context, season int, now time.Time) (bool, error) {
-	var at string
-	found, err := s.queryOne(ctx, `SELECT fetched_at FROM mfl_mirror_players WHERE season=?`, []any{season}, &at)
+func (s *Store) readPlayersRow(ctx context.Context, season int) (*playersRow, error) {
+	var row playersRow
+	found, err := s.queryOneOn(ctx, s.playersPools(), `SELECT fetched_at, body FROM mfl_mirror_players WHERE season=?`, []any{season}, &row.fetchedAt, &row.body)
 	if err != nil {
-		return false, fmt.Errorf("mflmirror: read player hold: %w", err)
+		return nil, fmt.Errorf("mflmirror: read players: %w", err)
 	}
 	if found {
-		if t, perr := time.Parse(time.RFC3339Nano, at); perr == nil && now.Sub(t) < PlayersTTL {
-			return false, nil
+		return &row, nil
+	}
+	if s.pools.Reference() == "" {
+		return nil, nil
+	}
+	hasLegacy, err := db.HasTable(ctx, s.pools, "mfl_mirror_players")
+	if err != nil {
+		return nil, fmt.Errorf("mflmirror: inspect legacy players: %w", err)
+	}
+	if !hasLegacy {
+		return nil, nil
+	}
+	found, err = s.queryOneOn(ctx, s.pools, `SELECT fetched_at, body FROM main.mfl_mirror_players WHERE season=?`, []any{season}, &row.fetchedAt, &row.body)
+	if err != nil {
+		return nil, fmt.Errorf("mflmirror: read legacy players: %w", err)
+	}
+	if !found {
+		return nil, nil
+	}
+	row.legacy = true
+	return &row, nil
+}
+
+func (s *Store) playersState(ctx context.Context, season int, now time.Time) (bool, *playersRow, error) {
+	row, err := s.readPlayersRow(ctx, season)
+	if err != nil {
+		return false, nil, err
+	}
+	if row != nil {
+		if t, perr := time.Parse(time.RFC3339Nano, row.fetchedAt); perr == nil && now.Sub(t) < PlayersTTL {
+			if row.legacy {
+				return false, row, nil
+			}
+			return false, nil, nil
 		}
 	}
-	return true, nil
+	return true, nil, nil
+}
+
+func (s *Store) copyPlayersToReference(ctx context.Context, season int, stamp, body string) error {
+	return s.playersPools().WithWriteTx(ctx, func(tx *db.WriteTx) error { //nolint:wrapcheck // error names players backfill
+		if err := tx.Exec(ctx, `INSERT INTO mfl_mirror_players(season,fetched_at,body) VALUES(?,?,?)
+ON CONFLICT(season) DO NOTHING`, season, stamp, body); err != nil {
+			return fmt.Errorf("mflmirror: backfill players: %w", err)
+		}
+		return nil
+	})
 }
 
 func (s *Store) holdPlayers(ctx context.Context, f Source, mflLeague string, season int, now time.Time, raw []byte) error {
@@ -318,12 +382,15 @@ func (s *Store) holdPlayers(ctx context.Context, f Source, mflLeague string, sea
 	if !json.Valid(raw) {
 		return errors.New("mflmirror: the player directory is not JSON")
 	}
-	if _, err := s.pools.Write().ExecContext(ctx, `INSERT INTO mfl_mirror_players(season,fetched_at,body) VALUES(?,?,?)
+	stamp := now.UTC().Format(time.RFC3339Nano)
+	return s.playersPools().WithWriteTx(ctx, func(tx *db.WriteTx) error { //nolint:wrapcheck // error names players hold
+		if err := tx.Exec(ctx, `INSERT INTO mfl_mirror_players(season,fetched_at,body) VALUES(?,?,?)
 ON CONFLICT(season) DO UPDATE SET fetched_at=excluded.fetched_at, body=excluded.body`,
-		season, now.UTC().Format(time.RFC3339Nano), string(raw)); err != nil {
-		return fmt.Errorf("mflmirror: hold players: %w", err)
-	}
-	return nil
+			season, stamp, string(raw)); err != nil {
+			return fmt.Errorf("mflmirror: hold players: %w", err)
+		}
+		return nil
+	})
 }
 
 // Read returns the held copy without any network call.
@@ -370,20 +437,23 @@ func (s *Store) read(ctx context.Context, mflLeague string) (Held, bool, error) 
 			return Held{}, false, fmt.Errorf("mflmirror: held league data: %w", err)
 		}
 	}
-	var body string
-	hasPlayers, err := s.queryOne(ctx, `SELECT body FROM mfl_mirror_players WHERE season=?`, []any{h.Season}, &body)
+	players, err := s.readPlayersRow(ctx, h.Season)
 	if err != nil {
-		return Held{}, false, fmt.Errorf("mflmirror: read players: %w", err)
+		return Held{}, false, err
 	}
-	if hasPlayers {
-		h.PlayersJSON = []byte(body)
+	if players != nil {
+		h.PlayersJSON = []byte(players.body)
 	}
 	return h, true, nil
 }
 
 // queryOne scans the first row into dest; found is false when there is none.
 func (s *Store) queryOne(ctx context.Context, query string, args []any, dest ...any) (bool, error) {
-	rows, err := s.pools.Read().QueryContext(ctx, query, args...)
+	return s.queryOneOn(ctx, s.pools, query, args, dest...)
+}
+
+func (*Store) queryOneOn(ctx context.Context, pools *db.Pools, query string, args []any, dest ...any) (bool, error) {
+	rows, err := pools.Read().QueryContext(ctx, query, args...)
 	if err != nil {
 		return false, fmt.Errorf("query: %w", err)
 	}

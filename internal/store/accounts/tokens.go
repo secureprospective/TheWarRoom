@@ -95,8 +95,43 @@ func (s *Store) Token(ctx context.Context, digest string) (identity.AgentToken, 
 	return token, nil
 }
 
+func (s *Store) readTokenLeague(ctx context.Context, q queryer, id, accountID string) (sql.NullString, error) {
+	var league sql.NullString
+	rows, err := q.QueryContext(ctx, `SELECT json_extract(scope, '$.league') FROM account_agent_tokens WHERE id = ? AND account_id = ?`, id, accountID)
+	if err != nil {
+		return sql.NullString{}, fmt.Errorf("accounts: read token league: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return sql.NullString{}, fmt.Errorf("accounts: read token league: %w", err)
+		}
+		return sql.NullString{}, identity.ErrTokenRefused
+	}
+	if err := rows.Scan(&league); err != nil {
+		return sql.NullString{}, fmt.Errorf("accounts: scan token league: %w", err)
+	}
+	return league, nil
+}
+
+func tokenFenceScope(league sql.NullString) FenceScope {
+	if league.Valid && league.String != "" {
+		return FenceScope{Leagues: []string{league.String}}
+	}
+	return FenceScope{All: true}
+}
+
 func (s *Store) RevokeToken(ctx context.Context, sessionDigest, id string) error {
-	release, err := s.fenced(ctx)
+	account, _, err := s.readSession(ctx, nil, sessionDigest)
+	if err != nil {
+		return err
+	}
+	league, err := s.readTokenLeague(ctx, s.pools.Read(), id, account.ID)
+	if err != nil {
+		return err
+	}
+	scope := tokenFenceScope(league)
+	release, err := s.fenced(ctx, scope)
 	if err != nil {
 		return err
 	}
@@ -106,9 +141,16 @@ func (s *Store) RevokeToken(ctx context.Context, sessionDigest, id string) error
 		return fmt.Errorf("accounts: begin token revoke: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	account, _, err := s.readSession(ctx, tx, sessionDigest)
+	account, _, err = s.readSession(ctx, tx, sessionDigest)
 	if err != nil {
 		return err
+	}
+	current, err := s.readTokenLeague(ctx, tx, id, account.ID)
+	if err != nil {
+		return err
+	}
+	if !scope.All && (!current.Valid || current.String != league.String) {
+		return identity.ErrTokenRefused
 	}
 	result, err := tx.ExecContext(ctx, `UPDATE account_agent_tokens SET revoked = 1 WHERE id = ? AND account_id = ?`, id, account.ID)
 	if err != nil {

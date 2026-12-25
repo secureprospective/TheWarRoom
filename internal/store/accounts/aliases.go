@@ -31,39 +31,41 @@ CREATE TRIGGER IF NOT EXISTS account_aliases_no_delete
 
 // BindAlias links alias to accountID once; linking it again to the same account is a no-op.
 func (s *Store) BindAlias(ctx context.Context, accountID, alias string) error {
-	release, err := s.fenced(ctx)
-	if err != nil {
-		return err
-	}
-	defer release()
 	if _, err := governance.AccountPrincipal(accountID); err != nil {
 		return fmt.Errorf("accounts: link identity: %w", err)
 	}
-	tx, err := s.pools.BeginWrite(ctx)
-	if err != nil {
-		return fmt.Errorf("accounts: link identity: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	var owner string
-	err = tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT account_id FROM account_aliases WHERE alias = ?), '')`, alias).Scan(&owner)
-	if err != nil {
-		return fmt.Errorf("accounts: read linked identity: %w", err)
-	}
-	switch owner {
-	case accountID:
-		return nil
-	case "":
-	default:
-		return identity.ErrAliasTaken
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO account_aliases(alias, account_id, linked_at) VALUES (?, ?, ?)`,
-		alias, accountID, s.now().UTC().UnixNano()); err != nil {
-		return fmt.Errorf("accounts: link identity: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("accounts: link identity: %w", err)
-	}
-	return nil
+	return s.withPrincipalsFence(ctx, func() ([]string, error) {
+		principals, err := accountPrincipalsRead(ctx, s.pools.Read(), accountID)
+		if err != nil {
+			return nil, err
+		}
+		return append(principals, alias), nil
+	}, func(tx *sql.Tx, covered []string) (bool, error) {
+		var owner string
+		err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT account_id FROM account_aliases WHERE alias = ?), '')`, alias).Scan(&owner)
+		if err != nil {
+			return false, fmt.Errorf("accounts: read linked identity: %w", err)
+		}
+		switch owner {
+		case accountID:
+			return false, nil
+		case "":
+		default:
+			return false, identity.ErrAliasTaken
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO account_aliases(alias, account_id, linked_at) VALUES (?, ?, ?)`,
+			alias, accountID, s.now().UTC().UnixNano()); err != nil {
+			return false, fmt.Errorf("accounts: link identity: %w", err)
+		}
+		current, err := accountPrincipalsTx(ctx, tx, accountID)
+		if err != nil {
+			return false, err
+		}
+		if !principalsCovered(covered, current) {
+			return true, nil
+		}
+		return false, nil
+	})
 }
 
 func (s *Store) Aliases(ctx context.Context) ([]identity.Alias, error) {

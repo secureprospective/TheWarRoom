@@ -27,6 +27,37 @@ func (p *Pools) ExecWrite(ctx context.Context, execute func(*sql.Tx) (sql.Result
 	return finishWrite(tx, execute)
 }
 
+// WriteTx executes statements inside a single Pools write transaction without exposing database/sql.
+type WriteTx struct {
+	tx *sql.Tx
+}
+
+// Exec runs a parameterized statement inside the open write transaction.
+//
+//ifaceguard:allow
+func (t *WriteTx) Exec(ctx context.Context, query string, args ...any) error {
+	if _, err := t.tx.ExecContext(ctx, query, args...); err != nil {
+		return fmt.Errorf("execute transaction statement: %w", err)
+	}
+	return nil
+}
+
+// WithWriteTx runs fn inside one write transaction, rolling back on error or panic.
+func (p *Pools) WithWriteTx(ctx context.Context, fn func(*WriteTx) error) error {
+	tx, err := p.BeginWrite(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := fn(&WriteTx{tx: tx}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit database write: %w", err)
+	}
+	return nil
+}
+
 // ExecWriteBounded runs a write only if the single writer is acquired within acquireTimeout.
 func (p *Pools) ExecWriteBounded(ctx context.Context, acquireTimeout time.Duration, execute func(*sql.Tx) (sql.Result, error)) (sql.Result, error) {
 	acquireCtx, cancel := context.WithTimeout(ctx, acquireTimeout)

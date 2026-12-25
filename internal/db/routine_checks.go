@@ -22,6 +22,9 @@ func (p *Pools) CheckDue(ctx context.Context, now time.Time) {
 		return
 	}
 	findings, err := Check(ctx, p.read)
+	if err != nil && ctx.Err() != nil {
+		return
+	}
 	result := RoutineCheck{At: now, Findings: findings}
 	if err != nil {
 		result.Error = err.Error()

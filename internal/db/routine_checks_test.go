@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -52,5 +53,22 @@ func TestRoutineCheckRetainsExecutionFailure(t *testing.T) {
 	p.CheckDue(t.Context(), at)
 	if got := p.LastCheck(); !got.At.Equal(at) || got.Error == "" {
 		t.Fatalf("failure hidden: %+v", got)
+	}
+}
+
+func TestRoutineCheckCancelDoesNotOverwritePriorResult(t *testing.T) {
+	p, err := Open(t.Context(), filepath.Join(t.TempDir(), "cancel.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Close() }()
+	firstAt := time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)
+	p.CheckDue(t.Context(), firstAt)
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	p.CheckDue(cancelled, firstAt.Add(7*24*time.Hour))
+	got := p.LastCheck()
+	if !got.At.Equal(firstAt) || got.Error != "" {
+		t.Fatalf("cancelled check overwrote prior good result: %+v", got)
 	}
 }

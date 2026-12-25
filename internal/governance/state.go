@@ -90,6 +90,31 @@ func emptyState() State {
 		inSeason:          14 * 24 * time.Hour, offseason: 30 * 24 * time.Hour, electionPeriod: 7 * 24 * time.Hour,
 		runoffPeriod: 7 * 24 * time.Hour, votes: make(map[string]Vote)}
 }
+
+// HasAuthority reports whether p holds any role, pending or outgoing commissioner seat,
+// co-commissioner slot, deputy permission, franchise seat, or caretaker seat.
+func (s State) HasAuthority(p Principal) bool {
+	if s.pending == p || s.outgoing == p || slices.Contains(s.coCommissioners, p) {
+		return true
+	}
+	for _, held := range s.roles[p] {
+		if held {
+			return true
+		}
+	}
+	for _, held := range s.deputyPermissions[p] {
+		if held {
+			return true
+		}
+	}
+	for _, f := range s.franchises {
+		if f.Seat == p || f.Caretaker == p {
+			return true
+		}
+	}
+	return false
+}
+
 func (s State) clone() State {
 	n := s
 	n.coCommissioners = slices.Clone(s.coCommissioners)

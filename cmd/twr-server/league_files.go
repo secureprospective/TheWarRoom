@@ -6,12 +6,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/secureprospective/TheWarRoom/internal/commissioner"
 	"github.com/secureprospective/TheWarRoom/internal/db"
+	"github.com/secureprospective/TheWarRoom/internal/governance"
 	"github.com/secureprospective/TheWarRoom/internal/leagueservice"
+	accountstore "github.com/secureprospective/TheWarRoom/internal/store/accounts"
 	"github.com/secureprospective/TheWarRoom/internal/store/history"
 	"github.com/secureprospective/TheWarRoom/internal/store/personal"
 )
@@ -75,35 +79,83 @@ type leagueFile struct {
 	moving bool
 }
 
+type leagueTarget struct{ name, path string }
+
 // openLeagueFiles opens every league file under root. A folder that is not a valid league, or a file
 // that names another league, stops the start: nothing is guessed.
 func openLeagueFiles(ctx context.Context, root string, reference *db.Pools, family *history.Store, shared db.AuditHead) (*leagueFiles, error) {
 	files := &leagueFiles{root: root, reference: reference, family: family, shared: shared, open: map[string]*leagueFile{}}
+	targets, err := scanLeagueTargets(root)
+	if err != nil {
+		return nil, err
+	}
+	if len(targets) == 0 {
+		return files, nil
+	}
+	opened, err := files.openTargets(ctx, targets)
+	if err != nil {
+		return nil, err
+	}
+	for i, t := range targets {
+		files.open[t.name] = opened[i]
+	}
+	return files, nil
+}
+
+func scanLeagueTargets(root string) ([]leagueTarget, error) {
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {
-		return files, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read the league files: %w", err)
 	}
+	var targets []leagueTarget
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
 		path, err := leagueFilePath(root, entry.Name())
 		if err != nil {
-			return nil, errors.Join(fmt.Errorf("the leagues folder holds %s, which is not a league; nothing was changed", entry.Name()), files.Close())
+			return nil, fmt.Errorf("the leagues folder holds %s, which is not a league; nothing was changed", entry.Name())
 		}
 		if !fileExists(path) {
 			continue // an archived or half-made league folder holds no league.db
 		}
-		file, err := files.openFile(ctx, entry.Name(), path, false)
-		if err != nil {
-			return nil, errors.Join(err, files.Close())
-		}
-		files.open[entry.Name()] = file
+		targets = append(targets, leagueTarget{name: entry.Name(), path: path})
 	}
-	return files, nil
+	return targets, nil
+}
+
+func (f *leagueFiles) openTargets(ctx context.Context, targets []leagueTarget) ([]*leagueFile, error) {
+	opened := make([]*leagueFile, len(targets))
+	openErrs := make([]error, len(targets))
+	workers := min(runtime.GOMAXPROCS(0), len(targets))
+	jobs := make(chan int, len(targets))
+	for i := range targets {
+		jobs <- i
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				opened[i], openErrs[i] = f.openFile(ctx, targets[i].name, targets[i].path, false)
+			}
+		}()
+	}
+	wg.Wait()
+	if err := errors.Join(openErrs...); err != nil {
+		for _, file := range opened {
+			if file != nil {
+				err = errors.Join(err, file.pools.Close())
+			}
+		}
+		return nil, err
+	}
+	return opened, nil
 }
 
 func (f *leagueFiles) openFile(ctx context.Context, league, path string, create bool) (*leagueFile, error) {
@@ -235,16 +287,17 @@ func (f *leagueFiles) stores() []*history.Store {
 	return out
 }
 
-// fence reserves every league file's writer, in league order, so no credential-withdrawing sign-in
-// write commits between a league write's credential recheck and its commit.
-func (f *leagueFiles) fence(ctx context.Context) (func(), error) {
+// fence reserves the writer of every league affected by a credential-withdrawing sign-in write,
+// in league order, before the sign-in transaction commits. If checking governance membership fails
+// it fails closed (reserves the league). On any error it releases already-reserved writers.
+func (f *leagueFiles) fence(ctx context.Context, scope accountstore.FenceScope) (func(), error) {
 	var conns []interface{ Close() error }
 	release := func() {
 		for i := len(conns) - 1; i >= 0; i-- {
 			_ = conns[i].Close()
 		}
 	}
-	for _, league := range f.leagues() {
+	for _, league := range f.fenceTargets(ctx, scope) {
 		pools, ok := f.pools(league)
 		if !ok {
 			continue
@@ -257,6 +310,48 @@ func (f *leagueFiles) fence(ctx context.Context) (func(), error) {
 		conns = append(conns, conn)
 	}
 	return release, nil
+}
+
+func (f *leagueFiles) fenceTargets(ctx context.Context, scope accountstore.FenceScope) []string {
+	open := f.leagues()
+	if scope.All {
+		return open
+	}
+	wanted := make(map[string]bool, len(scope.Leagues))
+	for _, league := range scope.Leagues {
+		wanted[league] = true
+	}
+	var targets []string
+	for _, league := range open {
+		if wanted[league] || (len(scope.Principals) > 0 && f.leagueHoldsAnyPrincipal(ctx, league, scope.Principals)) {
+			targets = append(targets, league)
+		}
+	}
+	return targets
+}
+
+func (f *leagueFiles) leagueHoldsAnyPrincipal(ctx context.Context, league string, principals []string) bool {
+	store, ok := f.store(league)
+	if !ok {
+		return false
+	}
+	records, err := store.SharedCommissionerRecords(ctx, league)
+	if err != nil {
+		return true
+	}
+	if len(records) == 0 {
+		return false
+	}
+	state, err := commissioner.GovernanceState(records)
+	if err != nil {
+		return true
+	}
+	for _, p := range principals {
+		if state.HasAuthority(governance.Principal(p)) {
+			return true
+		}
+	}
+	return false
 }
 
 // remove closes league's file and forgets it (the file itself is moved by the caller).

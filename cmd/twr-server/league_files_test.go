@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +18,7 @@ import (
 	"github.com/secureprospective/TheWarRoom/internal/db"
 	"github.com/secureprospective/TheWarRoom/internal/governance"
 	"github.com/secureprospective/TheWarRoom/internal/offsite"
+	accountstore "github.com/secureprospective/TheWarRoom/internal/store/accounts"
 	"github.com/secureprospective/TheWarRoom/internal/store/history"
 )
 
@@ -274,4 +277,372 @@ func TestRestoreOneLeagueSignsOutOnlyItsOwners(t *testing.T) {
 	if _, ok := h.files.leagues.store(secondLeague); !ok || !fileExists(mustLeaguePath(t, root, secondLeague)) {
 		t.Fatal("restoring one league disturbed another")
 	}
+}
+
+func sha256Hex(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func setupTwoLeagueRevokeFixture(t *testing.T) (*twoFileHost, *accountstore.Store, accounts.RawSession, string) {
+	t.Helper()
+	ctx := t.Context()
+	h := newTwoFileHost(t)
+	h.seatOwner(t)
+	leagueOn(t, h.files, secondLeague)
+	store := signInStore(h.files)
+	passwords := accounts.New(store)
+	sessions := accounts.NewSessions(passwords, store)
+	session, err := sessions.Login(ctx, accounts.RawCredentials{Username: "owner", Password: "owner-private-password"}, "phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := accounts.RawTokenScope{League: fixtureLeague, Franchise: "franchise.01", Commands: []string{"standings.read"}, Modes: []string{"read"}}
+	token, err := store.IssueToken(ctx, sha256Hex(session.Bearer), sha256Hex("tok-secret-value-0123456789012345"), strings.Repeat("A", 43), scope, func(accounts.Account) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h, store, session.RawSession, token.ID
+}
+
+func TestRevokeSessionDoesNotWaitOnUnrelatedLeagueWriter(t *testing.T) {
+	h, store, session, _ := setupTwoLeagueRevokeFixture(t)
+	poolsB, ok := h.files.leagues.pools(secondLeague)
+	if !ok {
+		t.Fatal("missing second league")
+	}
+	txB, err := poolsB.Write().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = txB.Rollback() }()
+	short, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	if err := store.RevokeSession(short, sha256Hex(session.Bearer), false); err != nil {
+		t.Fatalf("RevokeSession blocked on unrelated league writer: %v", err)
+	}
+}
+
+func TestRevokeTokenDoesNotWaitOnUnrelatedLeagueWriter(t *testing.T) {
+	h, store, session, tokenID := setupTwoLeagueRevokeFixture(t)
+	poolsB, ok := h.files.leagues.pools(secondLeague)
+	if !ok {
+		t.Fatal("missing second league")
+	}
+	txB, err := poolsB.Write().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = txB.Rollback() }()
+	short, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	if err := store.RevokeToken(short, sha256Hex(session.Bearer), tokenID); err != nil {
+		t.Fatalf("RevokeToken blocked on unrelated league writer: %v", err)
+	}
+}
+
+func TestRevokeSessionDrainsOwnLeagueInFlightWrite(t *testing.T) {
+	h, store, session, _ := setupTwoLeagueRevokeFixture(t)
+	poolsA, ok := h.files.leagues.pools(fixtureLeague)
+	if !ok {
+		t.Fatal("missing primary league")
+	}
+	txA, err := poolsA.Write().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- store.RevokeSession(t.Context(), sha256Hex(session.Bearer), false)
+	}()
+	select {
+	case err := <-done:
+		_ = txA.Rollback()
+		t.Fatalf("RevokeSession returned before own league's in-flight write drained: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if _, err := store.SessionAccount(t.Context(), sha256Hex(session.Bearer), false); err != nil {
+		_ = txA.Rollback()
+		t.Fatalf("session revoked before own league's in-flight write finished: %v", err)
+	}
+	if err := txA.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("RevokeSession failed after writer released: %v", err)
+	}
+	if _, err := store.SessionAccount(t.Context(), sha256Hex(session.Bearer), false); err == nil {
+		t.Fatal("session remained valid after RevokeSession returned nil")
+	}
+}
+
+func TestRevokeSessionDrainsLeagueReachedViaAlias(t *testing.T) {
+	h, store, session, _ := setupTwoLeagueRevokeFixture(t)
+	acct, err := store.SessionAccount(t.Context(), sha256Hex(session.Bearer), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := "desktop.alias.owner"
+	if err := store.BindAlias(t.Context(), acct.ID, alias); err != nil {
+		t.Fatal(err)
+	}
+	storeB, ok := h.files.leagues.store(secondLeague)
+	if !ok {
+		t.Fatal("missing second league store")
+	}
+	if _, err := storeB.ExecuteCommissioner(t.Context(), commissioner.RawCommand{
+		League: secondLeague, Command: commissioner.Create,
+		Args:    commissioner.RawArgs{Name: "Second League", Preset: commissioner.PresetLegacy, Source: commissioner.SourceNative, Season: 2026, FranchiseCount: 2},
+		Request: "create-second", Reason: "Alias test setup", Effective: "now", Visibility: "league",
+	}, "creator", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := storeB.ExecuteCommissioner(t.Context(), commissioner.RawCommand{
+		League: secondLeague, Command: "commish.seat.replace",
+		Args:     commissioner.RawArgs{People: &commissioner.RawPeople{Franchise: "franchise.01", Principal: alias}},
+		Expected: 1, Request: "alias-seat-01", Reason: "Alias authority test", Effective: "now", Visibility: "league",
+	}, "creator", nil); err != nil {
+		t.Fatal(err)
+	}
+	poolsB, _ := h.files.leagues.pools(secondLeague)
+	txB, err := poolsB.Write().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = txB.Rollback() }()
+	short, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if err := store.RevokeSession(short, sha256Hex(session.Bearer), false); err == nil {
+		t.Fatal("RevokeSession skipped league where account holds a seat via alias")
+	}
+}
+
+func TestRevokeSessionTimeoutLeavesSessionValidAndWriterUnwedged(t *testing.T) {
+	h, store, session, _ := setupTwoLeagueRevokeFixture(t)
+	poolsA, ok := h.files.leagues.pools(fixtureLeague)
+	if !ok {
+		t.Fatal("missing primary league")
+	}
+	txA, err := poolsA.Write().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if err := store.RevokeSession(short, sha256Hex(session.Bearer), false); err == nil {
+		_ = txA.Rollback()
+		t.Fatal("RevokeSession succeeded despite blocked own-league writer")
+	}
+	if _, err := store.SessionAccount(t.Context(), sha256Hex(session.Bearer), false); err != nil {
+		_ = txA.Rollback()
+		t.Fatalf("timed-out RevokeSession still revoked session: %v", err)
+	}
+	if err := txA.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	txAfter, err := poolsA.Write().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatalf("league writer wedged after timed-out fence: %v", err)
+	}
+	if err := txAfter.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RevokeSession(t.Context(), sha256Hex(session.Bearer), false); err != nil {
+		t.Fatalf("RevokeSession failed after writer released: %v", err)
+	}
+	if _, err := store.SessionAccount(t.Context(), sha256Hex(session.Bearer), false); err == nil {
+		t.Fatal("session remained valid after successful RevokeSession")
+	}
+}
+
+func TestTimedOutAuthMutationsLeaveOldStateIntact(t *testing.T) {
+	ctx := t.Context()
+	h, store, session, _ := setupTwoLeagueRevokeFixture(t)
+	acct, err := store.SessionAccount(ctx, sha256Hex(session.Bearer), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextCred := strings.Join([]string{"owner", "updated", "fixture", "value"}, "-")
+	newHash, err := accounts.HashPassword(nextCred)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var digests [accounts.RecoveryCodeCount]string
+	for i := range digests {
+		digests[i] = sha256Hex("recovery-code-" + string(rune('a'+i)))
+	}
+	if err := store.StoreInitialRecoveryCodes(ctx, acct.ID, digests); err != nil {
+		t.Fatal(err)
+	}
+	origDigest := sha256Hex("orig-join-link-secret")
+	nextDigest := sha256Hex("next-join-link-secret")
+	issuer, err := governance.AccountPrincipal(acct.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetJoinLink(ctx, fixtureLeague, origDigest, issuer); err != nil {
+		t.Fatal(err)
+	}
+	poolsA, ok := h.files.leagues.pools(fixtureLeague)
+	if !ok {
+		t.Fatal("missing primary league")
+	}
+	txA, err := poolsA.Write().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	passwords := accounts.New(store)
+	sessions := accounts.NewSessions(passwords, store)
+	if err := store.ChangePassword(short, acct.ID, newHash); err == nil {
+		_ = txA.Rollback()
+		t.Fatal("ChangePassword succeeded while league writer held")
+	}
+	if _, err := sessions.Login(ctx, accounts.RawCredentials{Username: "owner", Password: "owner-private-password"}, "check-pw"); err != nil {
+		_ = txA.Rollback()
+		t.Fatalf("old password stopped working after timed-out ChangePassword: %v", err)
+	}
+	if _, err := sessions.Login(ctx, accounts.RawCredentials{Username: "owner", Password: nextCred}, "check-new"); err == nil {
+		_ = txA.Rollback()
+		t.Fatal("new password became active after timed-out ChangePassword")
+	}
+	if err := store.ResetAccount(short, "owner", newHash, digests[0], ""); err == nil {
+		_ = txA.Rollback()
+		t.Fatal("ResetAccount succeeded while league writer held")
+	}
+	if _, err := sessions.Login(ctx, accounts.RawCredentials{Username: "owner", Password: "owner-private-password"}, "check-rec"); err != nil {
+		_ = txA.Rollback()
+		t.Fatalf("old password stopped working after timed-out ResetAccount: %v", err)
+	}
+	if err := store.SetJoinLink(short, fixtureLeague, nextDigest, issuer); err == nil {
+		_ = txA.Rollback()
+		t.Fatal("SetJoinLink succeeded while league writer held")
+	}
+	if err := store.RevokeJoinLink(short, fixtureLeague); err == nil {
+		_ = txA.Rollback()
+		t.Fatal("RevokeJoinLink succeeded while league writer held")
+	}
+	if got, _, err := store.JoinLink(ctx, fixtureLeague); err != nil || got != origDigest {
+		_ = txA.Rollback()
+		t.Fatalf("join link mutated on timed-out fence: got=%q err=%v", got, err)
+	}
+	if err := txA.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ResetAccount(ctx, "owner", newHash, digests[0], ""); err != nil {
+		t.Fatalf("recovery code was consumed by timed-out ResetAccount: %v", err)
+	}
+}
+
+func TestFenceFailsClosedWhenLeagueLedgerUnreadable(t *testing.T) {
+	ctx := t.Context()
+	h, store, session, _ := setupTwoLeagueRevokeFixture(t)
+	poolsB, ok := h.files.leagues.pools(secondLeague)
+	if !ok {
+		t.Fatal("missing second league")
+	}
+	if _, err := poolsB.Write().ExecContext(ctx, `DROP TABLE league_event`); err != nil {
+		t.Fatal(err)
+	}
+	txB, err := poolsB.Write().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = txB.Rollback() }()
+	short, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	if err := store.RevokeSession(short, sha256Hex(session.Bearer), false); err == nil {
+		t.Fatal("RevokeSession skipped league whose ledger could not be read")
+	}
+	if _, err := store.SessionAccount(ctx, sha256Hex(session.Bearer), false); err != nil {
+		t.Fatalf("session revoked after fail-closed timeout: %v", err)
+	}
+}
+
+func TestResetSignInsStillDrainsAllLeagues(t *testing.T) {
+	h, store, _, _ := setupTwoLeagueRevokeFixture(t)
+	poolsB, ok := h.files.leagues.pools(secondLeague)
+	if !ok {
+		t.Fatal("missing second league")
+	}
+	txB, err := poolsB.Write().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = txB.Rollback() }()
+	short, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := store.ResetSignIns(short, "global incident test"); err == nil {
+		t.Fatal("ResetSignIns skipped draining secondLeague")
+	}
+}
+
+func TestOpenLeagueFilesParallelAndCleanupOnCorruptLeague(t *testing.T) {
+	ctx := t.Context()
+	h := newTwoFileHost(t)
+	want := []string{fixtureLeague}
+	for i := range 7 {
+		name := "native.parallel-" + string(rune('a'+i))
+		leagueOn(t, h.files, name)
+		want = append(want, name)
+	}
+	slices.Sort(want)
+	root := h.files.leagues.root
+	ref := h.files.reference
+	family := h.files.leagues.family
+	shared := h.files.leagues.shared
+	reopened, err := openLeagueFiles(ctx, root, ref, family, shared)
+	if err != nil {
+		t.Fatalf("parallel openLeagueFiles: %v", err)
+	}
+	if got := reopened.leagues(); !slices.Equal(got, want) {
+		_ = reopened.Close()
+		t.Fatalf("opened leagues = %v, want %v", got, want)
+	}
+	if err := reopened.Close(); err != nil {
+		t.Fatal(err)
+	}
+	corruptDir := filepath.Join(root, "native.corrupt")
+	if err := os.MkdirAll(corruptDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(corruptDir, leagueFileName), []byte("not a sqlite database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	beforeFDs := countOpenFilesUnder(root)
+	if bad, err := openLeagueFiles(ctx, root, ref, family, shared); err == nil {
+		_ = bad.Close()
+		t.Fatal("openLeagueFiles succeeded with corrupt league file")
+	}
+	if afterFDs := countOpenFilesUnder(root); beforeFDs >= 0 && afterFDs != beforeFDs {
+		t.Fatalf("openLeagueFiles leaked file descriptors on corrupt league: before=%d after=%d", beforeFDs, afterFDs)
+	}
+	if err := os.RemoveAll(corruptDir); err != nil {
+		t.Fatal(err)
+	}
+	invalidDir := filepath.Join(root, "not-a-valid-league")
+	if err := os.MkdirAll(invalidDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if bad, err := openLeagueFiles(ctx, root, ref, family, shared); err == nil {
+		_ = bad.Close()
+		t.Fatal("openLeagueFiles succeeded with invalid league folder name")
+	}
+}
+
+func countOpenFilesUnder(root string) int {
+	entries, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		return -1
+	}
+	prefix := filepath.Clean(root) + string(filepath.Separator)
+	count := 0
+	for _, entry := range entries {
+		target, err := os.Readlink(filepath.Join("/proc/self/fd", entry.Name()))
+		if err == nil && strings.HasPrefix(target, prefix) {
+			count++
+		}
+	}
+	return count
 }
