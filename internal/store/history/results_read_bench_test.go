@@ -498,7 +498,8 @@ func writeNamedProfile(t *testing.T, root *os.Root, name, file string) {
 	}
 }
 
-func lineupEditorOp(ctx context.Context, t *testing.T, s *Store, req string, doWrite bool) (readDur, writeDur time.Duration) {
+func lineupEditorOp(ctx context.Context, t *testing.T, s *Store, slots int, playerID func(team, slot int) string,
+	req string, doWrite bool) (readDur, writeDur time.Duration) {
 	t.Helper()
 	t0 := time.Now()
 	records, err := s.nativeRecords(ctx, bracketLeague)
@@ -512,9 +513,9 @@ func lineupEditorOp(ctx context.Context, t *testing.T, s *Store, req string, doW
 	if !doWrite {
 		return readDur, 0
 	}
-	starters := make([]string, pileupStarters)
-	for slot := range pileupStarters {
-		starters[slot] = pileupPlayerID(1, slot)
+	starters := make([]string, slots)
+	for slot := range slots {
+		starters[slot] = playerID(1, slot)
 	}
 	raw := commissioner.RawCommand{
 		League: bracketLeague, Command: commissioner.LineupCorrect,
@@ -558,7 +559,7 @@ func TestResultsReadConcurrentPileup(t *testing.T) {
 	runCase("1w warm (app)", []int{1}, false, "")
 
 	// Lineup editor baseline alone.
-	baseRead, baseWrite := lineupEditorOp(hosted, t, f.s, "pileup-lineup-base", true)
+	baseRead, baseWrite := lineupEditorOp(hosted, t, f.s, pileupStarters, pileupPlayerID, "pileup-lineup-base", true)
 	t.Logf("%-28s read=%v write=%v", "lineup editor alone", baseRead, baseWrite)
 
 	// Capture profiles around the cold 5w and 11w distinct-week bursts.
@@ -585,7 +586,7 @@ func TestResultsReadConcurrentPileup(t *testing.T) {
 	var concRead, concWrite time.Duration
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		concRead, concWrite = lineupEditorOp(hosted, t, f.s, "pileup-lineup-conc", true)
+		concRead, concWrite = lineupEditorOp(hosted, t, f.s, pileupStarters, pileupPlayerID, "pileup-lineup-conc", true)
 	})
 	stConc := measureDistinctWeeks(hosted, t, f.s, []int{1, 2, 3, 4, 5})
 	wg.Wait()
@@ -1122,38 +1123,6 @@ func openRealPileupCopy(tb testing.TB, seedDir string) (*bracketFixture, *LiveOv
 	return &bracketFixture{s: s, pools: leaguePools}, overlay, counts
 }
 
-func realPileupLineupEditorOp(ctx context.Context, t *testing.T, s *Store, req string, doWrite bool) (readDur, writeDur time.Duration) {
-	t.Helper()
-	t0 := time.Now()
-	records, err := s.nativeRecords(ctx, bracketLeague)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := commissioner.LedgerWeekLineup(records, franchiseID(1), 2026, 1); err != nil {
-		t.Fatal(err)
-	}
-	readDur = time.Since(t0)
-	if !doWrite {
-		return readDur, 0
-	}
-	starters := make([]string, realPileupStarters)
-	for slot := range realPileupStarters {
-		starters[slot] = realPileupPlayerID(1, slot)
-	}
-	raw := commissioner.RawCommand{
-		League: bracketLeague, Command: commissioner.LineupCorrect,
-		Effective: "now", Visibility: "league", Reason: "Real pileup editor write probe",
-		Args:     commissioner.RawArgs{Lineup: &commissioner.RawLineupChange{Season: 2026, Franchise: franchiseID(1), Week: 1, Starters: starters}},
-		Expected: revision(t, s), Request: req, //nolint:contextcheck // test helper reads t.Context() internally.
-	}
-	tw := time.Now()
-	if _, err := s.ExecuteCommissioner(t.Context(), raw, "creator", nil); err != nil { //nolint:contextcheck // write uses t.Context(), not read ctx.
-		t.Fatal(err)
-	}
-	writeDur = time.Since(tw)
-	return readDur, writeDur
-}
-
 func logPileupRatio(t *testing.T, label string, base, got pileupStats) {
 	t.Helper()
 	if base.total > 0 {
@@ -1190,7 +1159,7 @@ func TestResultsReadRealSizePileup(t *testing.T) {
 	// Overlay ON suite.
 	on1w := runCase(f, "overlay 1w cold", []int{1}, true, "rp-on-1w-cold")
 	runCase(f, "overlay 1w warm", []int{1}, false, "")
-	baseRead, baseWrite := realPileupLineupEditorOp(hosted, t, f.s, "rp-lineup-base", true)
+	baseRead, baseWrite := lineupEditorOp(hosted, t, f.s, realPileupStarters, realPileupPlayerID, "rp-lineup-base", true)
 	t.Logf("%-28s read=%v write=%v", "lineup editor alone", baseRead, baseWrite)
 
 	profDir := os.Getenv("TWR_PROFILE_DIR")
@@ -1212,7 +1181,7 @@ func TestResultsReadRealSizePileup(t *testing.T) {
 	var concRead, concWrite time.Duration
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		concRead, concWrite = realPileupLineupEditorOp(hosted, t, f.s, "rp-lineup-conc", true)
+		concRead, concWrite = lineupEditorOp(hosted, t, f.s, realPileupStarters, realPileupPlayerID, "rp-lineup-conc", true)
 	})
 	stConc := measureDistinctWeeks(hosted, t, f.s, []int{1, 2, 3, 4, 5})
 	wg.Wait()

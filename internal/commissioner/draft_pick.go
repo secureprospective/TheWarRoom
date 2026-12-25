@@ -36,17 +36,6 @@ func (i DraftPickInput) Validate() error {
 // returns the command to record, carrying the slot and the contract fixed now. Every refusal is in words.
 func PlanDraftPick(in DraftPickInput, records []Record, facts nativecheck.Facts, at time.Time,
 	local *time.Location, standings DraftStandings) (RawCommand, error) {
-	return planDraftPick(in, records, facts, at, local, standings, false)
-}
-
-// PlanDraftPickOnClock plans for the live slot, leaving earlier expired picks owed to the owner.
-func PlanDraftPickOnClock(in DraftPickInput, records []Record, facts nativecheck.Facts, at time.Time,
-	local *time.Location, standings DraftStandings) (RawCommand, error) {
-	return planDraftPick(in, records, facts, at, local, standings, true)
-}
-
-func planDraftPick(in DraftPickInput, records []Record, facts nativecheck.Facts, at time.Time,
-	local *time.Location, standings DraftStandings, liveOnly bool) (RawCommand, error) {
 	if err := in.Validate(); err != nil {
 		return RawCommand{}, Refused(err)
 	}
@@ -62,7 +51,7 @@ func planDraftPick(in DraftPickInput, records []Record, facts nativecheck.Facts,
 	if err != nil {
 		return RawCommand{}, err
 	}
-	return planDraftPickWithBasis(in, records, facts, at, local, basis, nil, liveOnly)
+	return planDraftPickWithBasis(in, records, facts, at, local, basis, nil, false)
 }
 
 func planDraftPickWithBasis(in DraftPickInput, records []Record, facts nativecheck.Facts, at time.Time,
