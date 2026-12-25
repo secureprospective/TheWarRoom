@@ -114,19 +114,7 @@ func (s *Store) cachedCommissionerEvents(ctx context.Context, league string) ([]
 	out := make([]LeagueEvent, len(entry.records))
 	for i, r := range entry.records {
 		m := entry.meta[i]
-		clean := commissioner.Record{
-			CommandVersion:    r.CommandVersion,
-			TokenAuditID:      r.TokenAuditID,
-			GeneratedSchedule: r.GeneratedSchedule,
-			Before:            r.Before,
-			Command:           r.Command,
-			Principal:         r.Principal,
-			Role:              r.Role,
-			Gravity:           r.Gravity,
-			Canonical:         r.Canonical,
-			Receipt:           r.Receipt,
-		}
-		rec := deepclone.Of(clean)
+		rec := deepclone.Of(r.Plain())
 		out[i] = LeagueEvent{
 			ID:          rec.Receipt.Entry,
 			League:      rec.Command.League,

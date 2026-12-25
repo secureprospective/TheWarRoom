@@ -719,3 +719,88 @@ func TestCommissionerEventsPreservePayloadEnvelopeAndFallback(t *testing.T) {
 		t.Fatalf("unsupported CommandVersion should error from Events, got: %v", err)
 	}
 }
+
+func TestCachedCommissionerEventsCopiesEveryExportedRecordField(t *testing.T) {
+	t.Parallel()
+	s, _, _ := newStore(t)
+	cmd := createCommand()
+	receipt, err := s.ExecuteCommissioner(t.Context(), cmd, "creator", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := commissioner.RawCommand{
+		League: receipt.League, Command: commissioner.NotePost,
+		Args:     commissioner.RawArgs{Note: &commissioner.RawNote{Text: "field parity"}},
+		Expected: receipt.Revision, Request: "note-field-parity",
+		Reason: "Parity check", Effective: "now", Visibility: "league",
+	}
+	if _, err := s.ExecuteCommissioner(t.Context(), note, "creator", nil); err != nil {
+		t.Fatal(err)
+	}
+	gotEndToEnd, err := s.Events(t.Context(), receipt.League, commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantEndToEnd, err := s.eventsAfter(t.Context(), receipt.League, commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(gotEndToEnd, wantEndToEnd) {
+		t.Fatalf("Events mismatch vs eventsAfter:\ngot:  %+v\nwant: %+v", gotEndToEnd, wantEndToEnd)
+	}
+
+	s2, _, _ := newStore(t)
+	tip, err := s2.ExecuteCommissioner(t.Context(), cmd, "creator", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := s2.now().UTC()
+	full := commissioner.Record{
+		CommandVersion:    commissioner.DurableCommandVersion,
+		TokenAuditID:      "audit-42",
+		GeneratedSchedule: []commissioner.ScheduleWeek{{Week: 1}},
+		Before:            &commissioner.RolloverBefore{NoAssets: true, At: now},
+		Command:           cmd,
+		Principal:         "creator",
+		Role:              "commissioner",
+		Gravity:           "G1",
+		Canonical:         "canonical-42",
+		Receipt:           tip,
+	}
+	rt := reflect.TypeFor[commissioner.Record]()
+	fv := reflect.ValueOf(full)
+	for i := range rt.NumField() {
+		f := rt.Field(i)
+		if f.IsExported() && fv.Field(i).IsZero() {
+			t.Fatalf("exported commissioner.Record field %s must be populated in this test", f.Name)
+		}
+	}
+	s2.recordsMu.Lock()
+	s2.records = map[string]recordRevision{
+		tip.League: {
+			revision: tip.Revision,
+			lastID:   tip.Entry,
+			used:     1,
+			records:  []commissioner.Record{full},
+			meta:     []recordMeta{{effectiveAt: now, inputHash: "h", correlationID: "c", kind: commissioner.Create, version: eventPayloadVersion}},
+		},
+	}
+	s2.recordsMu.Unlock()
+
+	cached, err := s2.cachedCommissionerEvents(t.Context(), tip.League)
+	if err != nil || len(cached) != 1 || cached[0].Payload.Commissioner == nil {
+		t.Fatalf("cachedCommissionerEvents: len=%d err=%v", len(cached), err)
+	}
+	wantPlain := full.Plain()
+	wv := reflect.ValueOf(wantPlain)
+	gv := reflect.ValueOf(*cached[0].Payload.Commissioner)
+	for i := range rt.NumField() {
+		f := rt.Field(i)
+		if !f.IsExported() {
+			continue
+		}
+		if !reflect.DeepEqual(gv.Field(i).Interface(), wv.Field(i).Interface()) {
+			t.Errorf("cachedCommissionerEvents dropped or changed field %s: got %#v, want %#v", f.Name, gv.Field(i).Interface(), wv.Field(i).Interface())
+		}
+	}
+}

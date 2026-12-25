@@ -40,6 +40,12 @@ type Record struct {
 	Receipt           Receipt         `json:"receipt"`
 }
 
+// Plain returns r without its in-memory replay and identity caches.
+func (r Record) Plain() Record {
+	r.replay, r.govern, r.books, r.principals = nil, nil, nil, nil
+	return r
+}
+
 // Upcast converts legacy envelopes in memory only. Version zero is the original unversioned
 // command shape; its canonical request and receipt must stay unchanged for retries.
 func (r Record) Upcast() (Record, error) {
