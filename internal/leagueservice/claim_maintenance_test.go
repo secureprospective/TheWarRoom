@@ -106,7 +106,7 @@ func TestOwnerCannotCancelAnotherFranchiseClaim(t *testing.T) {
 	raw := f.raw(t, commissioner.WaiverClaimCancel, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{
 		Claim: claim.Entry, Franchise: "franchise.01"}})
 	if _, err := f.store.ExecuteCommissionerWithFacts(t.Context(), raw, "owner.one", nil, f.facts, time.UTC); err == nil ||
-		!strings.Contains(err.Error(), "own waiver claims") {
+		!strings.Contains(err.Error(), "choose one of your pending waiver claims") {
 		t.Fatalf("cancelling another franchise's claim: %v", err)
 	}
 	if got := len(f.events(t)); got != before {
