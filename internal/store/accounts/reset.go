@@ -31,6 +31,11 @@ func (s *Store) resetAuth(ctx context.Context, reason, operation string, restore
 	if reason == "" || len(reason) > 256 || strings.IndexFunc(reason, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
 		return 0, fmt.Errorf("accounts: a printable reason of up to 256 characters is required")
 	}
+	release, err := s.fenced(ctx, FenceScope{All: true})
+	if err != nil {
+		return 0, err
+	}
+	defer release()
 	epoch, err := newAuthEpoch()
 	if err != nil {
 		return 0, err
@@ -68,9 +73,6 @@ func (s *Store) resetAuth(ctx context.Context, reason, operation string, restore
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("accounts: commit sign-in reset: %w", err)
 	}
-	if err := s.drain(ctx, FenceScope{All: true}); err != nil {
-		return 0, err
-	}
 	return len(ids), nil
 }
 
@@ -85,39 +87,57 @@ func (s *Store) SignOutPrincipals(ctx context.Context, principals []string, reas
 	for _, p := range principals {
 		named[p] = true
 	}
-	tx, err := s.pools.BeginWrite(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("accounts: begin sign-out: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	ids, err := accountIDs(ctx, tx)
+	reached := 0
+	err := s.withPrincipalsFence(ctx, func() ([]string, error) {
+		ids, err := matchedAccountIDs(ctx, s.pools.Read(), named)
+		if err != nil {
+			return nil, err
+		}
+		resolved, err := accountPrincipalsRead(ctx, s.pools.Read(), ids...)
+		if err != nil {
+			return nil, err
+		}
+		return append(resolved, principals...), nil
+	}, func(tx *sql.Tx, covered []string) (bool, error) {
+		matchedIDs, err := matchedAccountIDs(ctx, tx, named)
+		if err != nil {
+			return false, err
+		}
+		current, err := accountPrincipalsTx(ctx, tx, matchedIDs...)
+		if err != nil {
+			return false, err
+		}
+		if !principalsCovered(covered, current) {
+			return true, nil
+		}
+		now := s.now().UTC().UnixNano()
+		for _, id := range matchedIDs {
+			if err := signOutAccountTx(ctx, tx, id, reason, now); err != nil {
+				return false, err
+			}
+		}
+		reached = len(matchedIDs)
+		return false, nil
+	})
 	if err != nil {
 		return 0, err
 	}
-	now := s.now().UTC().UnixNano()
-	var matchedIDs []string
+	return reached, nil
+}
+
+func matchedAccountIDs(ctx context.Context, q queryer, named map[string]bool) ([]string, error) {
+	ids, err := accountIDs(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var matched []string
 	for _, id := range ids {
 		principal, err := governance.AccountPrincipal(id)
-		if err != nil || !named[string(principal)] {
-			continue
+		if err == nil && named[string(principal)] {
+			matched = append(matched, id)
 		}
-		if err := signOutAccountTx(ctx, tx, id, reason, now); err != nil {
-			return 0, err
-		}
-		matchedIDs = append(matchedIDs, id)
 	}
-	scopePrincipals, err := accountPrincipalsTx(ctx, tx, matchedIDs...)
-	if err != nil {
-		return 0, err
-	}
-	scopePrincipals = append(scopePrincipals, principals...)
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("accounts: commit sign-out: %w", err)
-	}
-	if err := s.drain(ctx, FenceScope{Principals: scopePrincipals}); err != nil {
-		return 0, err
-	}
-	return len(matchedIDs), nil
+	return matched, nil
 }
 
 func signOutAccountTx(ctx context.Context, tx *sql.Tx, id, reason string, now int64) error {
@@ -130,8 +150,8 @@ func signOutAccountTx(ctx context.Context, tx *sql.Tx, id, reason string, now in
 	return recoveryAudit(ctx, tx, id, "league_restored_sign_out", reason, now)
 }
 
-func accountIDs(ctx context.Context, tx *sql.Tx) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM accounts ORDER BY id`)
+func accountIDs(ctx context.Context, q queryer) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id FROM accounts ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("accounts: list accounts: %w", err)
 	}
@@ -192,35 +212,31 @@ func (s *Store) ChangePassword(ctx context.Context, accountID, passwordHash stri
 	if _, _, err := identity.DecodePasswordHash(passwordHash); err != nil {
 		return fmt.Errorf("accounts: change password: %w", err)
 	}
-	tx, err := s.pools.BeginWrite(ctx)
-	if err != nil {
-		return fmt.Errorf("accounts: begin password change: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	principals, err := accountPrincipalsTx(ctx, tx, accountID)
-	if err != nil {
-		return err
-	}
-	result, err := tx.ExecContext(ctx, `UPDATE accounts SET password_hash = ? WHERE id = ?`, passwordHash, accountID)
-	if err != nil {
-		return fmt.Errorf("accounts: change password: %w", err)
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("accounts: change password result: %w", err)
-	}
-	if count != 1 {
-		return identity.ErrNotFound
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO account_auth_generation(account_id, generation) VALUES (?, 1)
+	return s.withPrincipalsFence(ctx, func() ([]string, error) {
+		return accountPrincipalsRead(ctx, s.pools.Read(), accountID)
+	}, func(tx *sql.Tx, covered []string) (bool, error) {
+		current, err := accountPrincipalsTx(ctx, tx, accountID)
+		if err != nil {
+			return false, err
+		}
+		if !principalsCovered(covered, current) {
+			return true, nil
+		}
+		result, err := tx.ExecContext(ctx, `UPDATE accounts SET password_hash = ? WHERE id = ?`, passwordHash, accountID)
+		if err != nil {
+			return false, fmt.Errorf("accounts: change password: %w", err)
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return false, fmt.Errorf("accounts: change password result: %w", err)
+		}
+		if count != 1 {
+			return false, identity.ErrNotFound
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO account_auth_generation(account_id, generation) VALUES (?, 1)
  ON CONFLICT(account_id) DO UPDATE SET generation = generation + 1`, accountID); err != nil {
-		return fmt.Errorf("accounts: revoke credentials: %w", err)
-	}
-	if err := recoveryAudit(ctx, tx, accountID, "password_changed", "", s.now().UTC().UnixNano()); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("accounts: commit password change: %w", err)
-	}
-	return s.drain(ctx, FenceScope{Principals: principals})
+			return false, fmt.Errorf("accounts: revoke credentials: %w", err)
+		}
+		return false, recoveryAudit(ctx, tx, accountID, "password_changed", "", s.now().UTC().UnixNano())
+	})
 }

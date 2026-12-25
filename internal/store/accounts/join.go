@@ -32,6 +32,11 @@ func (s *Store) SetJoinLink(ctx context.Context, league, digest string, issuer g
 	if !validSecretDigest(digest) || league == "" || len(league) > 128 || err != nil || canonical != issuer {
 		return identity.ErrJoinRefused
 	}
+	release, err := s.fenced(ctx, FenceScope{Leagues: []string{league}})
+	if err != nil {
+		return err
+	}
+	defer release()
 	_, err = s.pools.ExecWrite(ctx, func(tx *sql.Tx) (sql.Result, error) {
 		return tx.ExecContext(ctx, `INSERT INTO league_join_links(league, code_hash, issuer, issued_at)
  SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM accounts WHERE 'acct.' || id = ?)
@@ -41,18 +46,27 @@ func (s *Store) SetJoinLink(ctx context.Context, league, digest string, issuer g
 	if err != nil {
 		return fmt.Errorf("accounts: set join link: %w", err)
 	}
-	return s.drain(ctx, FenceScope{Leagues: []string{league}})
+	return nil
 }
 
 // RevokeJoinLink deletes league's join link; revoking an absent link is not an error.
 func (s *Store) RevokeJoinLink(ctx context.Context, league string) error {
-	_, err := s.pools.ExecWrite(ctx, func(tx *sql.Tx) (sql.Result, error) {
+	scope := FenceScope{All: true}
+	if league != "" {
+		scope = FenceScope{Leagues: []string{league}}
+	}
+	release, err := s.fenced(ctx, scope)
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, err = s.pools.ExecWrite(ctx, func(tx *sql.Tx) (sql.Result, error) {
 		return tx.ExecContext(ctx, `DELETE FROM league_join_links WHERE league = ?`, league)
 	})
 	if err != nil {
 		return fmt.Errorf("accounts: revoke join link: %w", err)
 	}
-	return s.drain(ctx, FenceScope{Leagues: []string{league}})
+	return nil
 }
 
 // JoinLink returns league's live link digest and the commissioner who issued it.

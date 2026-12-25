@@ -145,29 +145,32 @@ func (s *Store) RevokeSession(ctx context.Context, digest string, allDevices boo
 	if !validSecretDigest(digest) {
 		return identity.ErrSessionRefused
 	}
-	tx, err := s.pools.BeginWrite(ctx)
-	if err != nil {
-		return fmt.Errorf("accounts: begin revoke: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	account, _, err := s.readSession(ctx, tx, digest)
-	if err != nil {
-		return err
-	}
-	principals, err := accountPrincipalsTx(ctx, tx, account.ID)
-	if err != nil {
-		return err
-	}
-	if allDevices {
-		_, err = tx.ExecContext(ctx, `UPDATE account_sessions SET revoked = 1 WHERE account_id = ?`, account.ID)
-	} else {
-		_, err = tx.ExecContext(ctx, `UPDATE account_sessions SET revoked = 1 WHERE token_hash = ?`, digest)
-	}
-	if err != nil {
-		return fmt.Errorf("accounts: revoke sessions: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("accounts: commit revoke: %w", err)
-	}
-	return s.drain(ctx, FenceScope{Principals: principals})
+	return s.withPrincipalsFence(ctx, func() ([]string, error) {
+		account, _, err := s.readSession(ctx, nil, digest)
+		if err != nil {
+			return nil, err
+		}
+		return accountPrincipalsRead(ctx, s.pools.Read(), account.ID)
+	}, func(tx *sql.Tx, covered []string) (bool, error) {
+		account, _, err := s.readSession(ctx, tx, digest)
+		if err != nil {
+			return false, err
+		}
+		current, err := accountPrincipalsTx(ctx, tx, account.ID)
+		if err != nil {
+			return false, err
+		}
+		if !principalsCovered(covered, current) {
+			return true, nil
+		}
+		if allDevices {
+			_, err = tx.ExecContext(ctx, `UPDATE account_sessions SET revoked = 1 WHERE account_id = ?`, account.ID)
+		} else {
+			_, err = tx.ExecContext(ctx, `UPDATE account_sessions SET revoked = 1 WHERE token_hash = ?`, digest)
+		}
+		if err != nil {
+			return false, fmt.Errorf("accounts: revoke sessions: %w", err)
+		}
+		return false, nil
+	})
 }

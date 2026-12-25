@@ -41,3 +41,22 @@ func TestVerifiedAliasesAreImmutableAndLeagueScoped(t *testing.T) {
 		}
 	}
 }
+
+func TestHasAuthorityCoversPendingAndOutgoingCommissioners(t *testing.T) {
+	t.Parallel()
+	s := emptyState()
+	s.pending = "acct.pending"
+	s.outgoing = "acct.outgoing"
+	s.coCommissioners = []Principal{"acct.co"}
+	s.roles["acct.role"] = map[Role]bool{DOT: true}
+	s.deputyPermissions["acct.dep"] = map[DeputyPermission]bool{ApproveStatFixes: true}
+	s.franchises["franchise.01"] = Franchise{ID: "franchise.01", Seat: "acct.seat", Caretaker: "acct.care"}
+	for _, p := range []Principal{"acct.pending", "acct.outgoing", "acct.co", "acct.role", "acct.dep", "acct.seat", "acct.care"} {
+		if !s.HasAuthority(p) {
+			t.Errorf("HasAuthority(%q) = false, want true", p)
+		}
+	}
+	if s.HasAuthority("acct.nobody") {
+		t.Error("HasAuthority(acct.nobody) = true, want false")
+	}
+}

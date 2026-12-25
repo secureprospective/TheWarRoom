@@ -26,29 +26,36 @@ type Store struct {
 	// server marks the hosted server's own sign-in file, versioned by its user_version. A shared
 	// desktop file keeps the accounts list under schema_version, because history owns user_version there.
 	server bool
-	// fence, when set, drains affected league writers right after a credential withdrawal commits,
-	// so any league write that checked credentials before the commit finishes before revocation returns.
-	fence func(context.Context, FenceScope) error
+	// fence, when set, reserves affected league writers in league order before a credential-withdrawing
+	// sign-in write commits, so any error leaves sign-in state unchanged.
+	fence func(context.Context, FenceScope) (func(), error)
 }
 
-// SetCommitFence installs the post-commit league writer drain; the desktop's shared file needs none.
-func (s *Store) SetCommitFence(fence func(context.Context, FenceScope) error) { s.fence = fence }
+// SetCommitFence installs the pre-commit league writer reservation; the desktop's shared file needs none.
+func (s *Store) SetCommitFence(fence func(context.Context, FenceScope) (func(), error)) {
+	s.fence = fence
+}
 
-func (s *Store) drain(ctx context.Context, scope FenceScope) error {
+func (s *Store) fenced(ctx context.Context, scope FenceScope) (func(), error) {
 	if s.fence == nil {
-		return nil
+		return func() {}, nil
 	}
-	if err := s.fence(ctx, scope); err != nil {
-		return fmt.Errorf("accounts: wait for league writes: %w", err)
+	release, err := s.fence(ctx, scope)
+	if err != nil {
+		return nil, fmt.Errorf("accounts: wait for league writes: %w", err)
 	}
-	return nil
+	return release, nil
 }
 
-func accountPrincipalsTx(ctx context.Context, tx *sql.Tx, accountIDs ...string) ([]string, error) {
+type queryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func accountPrincipalsRead(ctx context.Context, q queryer, accountIDs ...string) ([]string, error) {
 	var principals []string
 	for _, id := range accountIDs {
 		principals = append(principals, "acct."+id)
-		aliases, err := readAccountAliasesTx(ctx, tx, id)
+		aliases, err := readAccountAliases(ctx, q, id)
 		if err != nil {
 			return nil, err
 		}
@@ -58,8 +65,12 @@ func accountPrincipalsTx(ctx context.Context, tx *sql.Tx, accountIDs ...string) 
 	return slices.Compact(principals), nil
 }
 
-func readAccountAliasesTx(ctx context.Context, tx *sql.Tx, accountID string) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT alias FROM account_aliases WHERE account_id = ? ORDER BY alias`, accountID)
+func accountPrincipalsTx(ctx context.Context, tx *sql.Tx, accountIDs ...string) ([]string, error) {
+	return accountPrincipalsRead(ctx, tx, accountIDs...)
+}
+
+func readAccountAliases(ctx context.Context, q queryer, accountID string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT alias FROM account_aliases WHERE account_id = ? ORDER BY alias`, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("accounts: read linked aliases: %w", err)
 	}
@@ -79,6 +90,52 @@ func readAccountAliasesTx(ctx context.Context, tx *sql.Tx, accountID string) ([]
 		return nil, fmt.Errorf("accounts: close linked aliases: %w", err)
 	}
 	return aliases, nil
+}
+
+func principalsCovered(covered, current []string) bool {
+	for _, p := range current {
+		if !slices.Contains(covered, p) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Store) withPrincipalsFence(ctx context.Context, readPrincipals func() ([]string, error),
+	body func(tx *sql.Tx, covered []string) (bool, error)) error {
+	for range 2 {
+		principals, err := readPrincipals()
+		if err != nil {
+			return err
+		}
+		release, err := s.fenced(ctx, FenceScope{Principals: principals})
+		if err != nil {
+			return err
+		}
+		retry, err := s.runPrincipalsTx(ctx, principals, body)
+		release()
+		if !retry {
+			return err
+		}
+	}
+	return fmt.Errorf("accounts: concurrent identity link prevented writer reservation; try again")
+}
+
+func (s *Store) runPrincipalsTx(ctx context.Context, covered []string,
+	body func(tx *sql.Tx, covered []string) (bool, error)) (bool, error) {
+	tx, err := s.pools.BeginWrite(ctx)
+	if err != nil {
+		return false, fmt.Errorf("accounts: begin fenced write: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	retry, err := body(tx, covered)
+	if err != nil || retry {
+		return retry, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("accounts: commit fenced write: %w", err)
+	}
+	return false, nil
 }
 
 func New(pools *db.Pools) *Store { return &Store{pools: pools, now: time.Now} }

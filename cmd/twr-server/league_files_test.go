@@ -361,15 +361,18 @@ func TestRevokeSessionDrainsOwnLeagueInFlightWrite(t *testing.T) {
 		t.Fatalf("RevokeSession returned before own league's in-flight write drained: %v", err)
 	case <-time.After(50 * time.Millisecond):
 	}
-	if _, err := store.SessionAccount(t.Context(), sha256Hex(session.Bearer), false); err == nil {
+	if _, err := store.SessionAccount(t.Context(), sha256Hex(session.Bearer), false); err != nil {
 		_ = txA.Rollback()
-		t.Fatal("revoked session remained valid while draining own league")
+		t.Fatalf("session revoked before own league's in-flight write finished: %v", err)
 	}
 	if err := txA.Rollback(); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
-		t.Fatalf("RevokeSession failed after drain released: %v", err)
+		t.Fatalf("RevokeSession failed after writer released: %v", err)
+	}
+	if _, err := store.SessionAccount(t.Context(), sha256Hex(session.Bearer), false); err == nil {
+		t.Fatal("session remained valid after RevokeSession returned nil")
 	}
 }
 
@@ -414,7 +417,7 @@ func TestRevokeSessionDrainsLeagueReachedViaAlias(t *testing.T) {
 	}
 }
 
-func TestRevokeSessionCancelledDrainDoesNotWedgeWriter(t *testing.T) {
+func TestRevokeSessionTimeoutLeavesSessionValidAndWriterUnwedged(t *testing.T) {
 	h, store, session, _ := setupTwoLeagueRevokeFixture(t)
 	poolsA, ok := h.files.leagues.pools(fixtureLeague)
 	if !ok {
@@ -430,27 +433,130 @@ func TestRevokeSessionCancelledDrainDoesNotWedgeWriter(t *testing.T) {
 		_ = txA.Rollback()
 		t.Fatal("RevokeSession succeeded despite blocked own-league writer")
 	}
-	if _, err := store.SessionAccount(t.Context(), sha256Hex(session.Bearer), false); err == nil {
+	if _, err := store.SessionAccount(t.Context(), sha256Hex(session.Bearer), false); err != nil {
 		_ = txA.Rollback()
-		t.Fatal("revoked session remained valid after cancelled drain")
+		t.Fatalf("timed-out RevokeSession still revoked session: %v", err)
 	}
 	if err := txA.Rollback(); err != nil {
 		t.Fatal(err)
 	}
 	txAfter, err := poolsA.Write().BeginTx(t.Context(), nil)
 	if err != nil {
-		t.Fatalf("league writer wedged after cancelled drain: %v", err)
+		t.Fatalf("league writer wedged after timed-out fence: %v", err)
 	}
 	if err := txAfter.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	sessions := accounts.NewSessions(accounts.New(store), store)
-	fresh, err := sessions.Login(t.Context(), accounts.RawCredentials{Username: "owner", Password: "owner-private-password"}, "tablet")
+	if err := store.RevokeSession(t.Context(), sha256Hex(session.Bearer), false); err != nil {
+		t.Fatalf("RevokeSession failed after writer released: %v", err)
+	}
+	if _, err := store.SessionAccount(t.Context(), sha256Hex(session.Bearer), false); err == nil {
+		t.Fatal("session remained valid after successful RevokeSession")
+	}
+}
+
+func TestTimedOutAuthMutationsLeaveOldStateIntact(t *testing.T) {
+	ctx := t.Context()
+	h, store, session, _ := setupTwoLeagueRevokeFixture(t)
+	acct, err := store.SessionAccount(ctx, sha256Hex(session.Bearer), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.RevokeSession(t.Context(), sha256Hex(fresh.Bearer), false); err != nil {
-		t.Fatalf("fresh RevokeSession failed after cancelled drain: %v", err)
+	nextCred := strings.Join([]string{"owner", "updated", "fixture", "value"}, "-")
+	newHash, err := accounts.HashPassword(nextCred)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var digests [accounts.RecoveryCodeCount]string
+	for i := range digests {
+		digests[i] = sha256Hex("recovery-code-" + string(rune('a'+i)))
+	}
+	if err := store.StoreInitialRecoveryCodes(ctx, acct.ID, digests); err != nil {
+		t.Fatal(err)
+	}
+	origDigest := sha256Hex("orig-join-link-secret")
+	nextDigest := sha256Hex("next-join-link-secret")
+	issuer, err := governance.AccountPrincipal(acct.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetJoinLink(ctx, fixtureLeague, origDigest, issuer); err != nil {
+		t.Fatal(err)
+	}
+	poolsA, ok := h.files.leagues.pools(fixtureLeague)
+	if !ok {
+		t.Fatal("missing primary league")
+	}
+	txA, err := poolsA.Write().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	passwords := accounts.New(store)
+	sessions := accounts.NewSessions(passwords, store)
+	if err := store.ChangePassword(short, acct.ID, newHash); err == nil {
+		_ = txA.Rollback()
+		t.Fatal("ChangePassword succeeded while league writer held")
+	}
+	if _, err := sessions.Login(ctx, accounts.RawCredentials{Username: "owner", Password: "owner-private-password"}, "check-pw"); err != nil {
+		_ = txA.Rollback()
+		t.Fatalf("old password stopped working after timed-out ChangePassword: %v", err)
+	}
+	if _, err := sessions.Login(ctx, accounts.RawCredentials{Username: "owner", Password: nextCred}, "check-new"); err == nil {
+		_ = txA.Rollback()
+		t.Fatal("new password became active after timed-out ChangePassword")
+	}
+	if err := store.ResetAccount(short, "owner", newHash, digests[0], ""); err == nil {
+		_ = txA.Rollback()
+		t.Fatal("ResetAccount succeeded while league writer held")
+	}
+	if _, err := sessions.Login(ctx, accounts.RawCredentials{Username: "owner", Password: "owner-private-password"}, "check-rec"); err != nil {
+		_ = txA.Rollback()
+		t.Fatalf("old password stopped working after timed-out ResetAccount: %v", err)
+	}
+	if err := store.SetJoinLink(short, fixtureLeague, nextDigest, issuer); err == nil {
+		_ = txA.Rollback()
+		t.Fatal("SetJoinLink succeeded while league writer held")
+	}
+	if err := store.RevokeJoinLink(short, fixtureLeague); err == nil {
+		_ = txA.Rollback()
+		t.Fatal("RevokeJoinLink succeeded while league writer held")
+	}
+	if got, _, err := store.JoinLink(ctx, fixtureLeague); err != nil || got != origDigest {
+		_ = txA.Rollback()
+		t.Fatalf("join link mutated on timed-out fence: got=%q err=%v", got, err)
+	}
+	if err := txA.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ResetAccount(ctx, "owner", newHash, digests[0], ""); err != nil {
+		t.Fatalf("recovery code was consumed by timed-out ResetAccount: %v", err)
+	}
+}
+
+func TestFenceFailsClosedWhenLeagueLedgerUnreadable(t *testing.T) {
+	ctx := t.Context()
+	h, store, session, _ := setupTwoLeagueRevokeFixture(t)
+	poolsB, ok := h.files.leagues.pools(secondLeague)
+	if !ok {
+		t.Fatal("missing second league")
+	}
+	if _, err := poolsB.Write().ExecContext(ctx, `DROP TABLE league_event`); err != nil {
+		t.Fatal(err)
+	}
+	txB, err := poolsB.Write().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = txB.Rollback() }()
+	short, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	if err := store.RevokeSession(short, sha256Hex(session.Bearer), false); err == nil {
+		t.Fatal("RevokeSession skipped league whose ledger could not be read")
+	}
+	if _, err := store.SessionAccount(ctx, sha256Hex(session.Bearer), false); err != nil {
+		t.Fatalf("session revoked after fail-closed timeout: %v", err)
 	}
 }
 

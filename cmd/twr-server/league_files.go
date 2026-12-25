@@ -287,27 +287,32 @@ func (f *leagueFiles) stores() []*history.Store {
 	return out
 }
 
-// drain waits for any in-flight writer on the leagues affected by a committed sign-in withdrawal
-// to finish before revocation returns. It never holds two league writers at once, and fails closed
-// (drains the league) if checking governance membership returns an error.
-func (f *leagueFiles) drain(ctx context.Context, scope accountstore.FenceScope) error {
-	for _, league := range f.drainTargets(ctx, scope) {
+// fence reserves the writer of every league affected by a credential-withdrawing sign-in write,
+// in league order, before the sign-in transaction commits. If checking governance membership fails
+// it fails closed (reserves the league). On any error it releases already-reserved writers.
+func (f *leagueFiles) fence(ctx context.Context, scope accountstore.FenceScope) (func(), error) {
+	var conns []interface{ Close() error }
+	release := func() {
+		for i := len(conns) - 1; i >= 0; i-- {
+			_ = conns[i].Close()
+		}
+	}
+	for _, league := range f.fenceTargets(ctx, scope) {
 		pools, ok := f.pools(league)
 		if !ok {
 			continue
 		}
 		conn, err := pools.Write().Conn(ctx)
 		if err != nil {
-			return fmt.Errorf("reserve league %s's writer: %w", league, err)
+			release()
+			return nil, fmt.Errorf("reserve league %s's writer: %w", league, err)
 		}
-		if err := conn.Close(); err != nil {
-			return fmt.Errorf("release league %s's writer: %w", league, err)
-		}
+		conns = append(conns, conn)
 	}
-	return nil
+	return release, nil
 }
 
-func (f *leagueFiles) drainTargets(ctx context.Context, scope accountstore.FenceScope) []string {
+func (f *leagueFiles) fenceTargets(ctx context.Context, scope accountstore.FenceScope) []string {
 	open := f.leagues()
 	if scope.All {
 		return open
