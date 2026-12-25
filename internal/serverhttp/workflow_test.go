@@ -349,3 +349,83 @@ func TestHostedCommissionerControlRoomReads(t *testing.T) {
 		t.Fatalf("Control Room reads changed the ledger: events=%d want=%d err=%v", len(finalEvents), eventCount, err)
 	}
 }
+
+func TestHostedWorkflowRefusalParityAndNoPrivateIDOracles(t *testing.T) {
+	const generic = "The league could not accept this action. Refresh before retrying; check your seat, league rules and authenticator.\n"
+	c := workflowClient(t)
+	owner1 := c
+	owner1.bearer, owner1.proof = c.f.login(t, "owner", "private-password"), ""
+	owner2 := c
+	owner2.bearer, owner2.proof = c.f.login(t, "partner", "private-password"), ""
+
+	// (a) Non-permission domain refusal surfaces its audited reason rather than generic text.
+	ineligibleBody := string(c.refuse(c.command(commissioner.RosterReserve, commissioner.RawArgs{
+		Waiver: &commissioner.RawWaiverArgs{Player: "0099", Franchise: "franchise.01", Bucket: "ir"},
+	}, "refusal.ineligible.ir"), ""))
+	if !strings.Contains(ineligibleBody, "Cannot go on IR") || ineligibleBody == generic {
+		t.Fatalf("non-permission domain refusal = %q", ineligibleBody)
+	}
+
+	// (b) Permission denial remains generic.
+	permBody := string(owner1.refuse(owner1.command(commissioner.RulesSet, commissioner.RawArgs{
+		Field: "roster.limits", Value: json.RawMessage(`{"min":0,"max":50}`),
+	}, "refusal.owner.rules"), ""))
+	if permBody != generic {
+		t.Fatalf("permission denial = %q, want %q", permBody, generic)
+	}
+
+	// (c) Private waiver claim IDs do not create existence oracles for cancel or reorder.
+	cut := c.run(c.command(commissioner.RosterCut, commissioner.RawArgs{
+		Waiver: &commissioner.RawWaiverArgs{Player: "0101", Franchise: "franchise.01"},
+	}, "oracle.cut"))
+	owner1.run(owner1.command(commissioner.WaiverClaim, commissioner.RawArgs{
+		Waiver: &commissioner.RawWaiverArgs{Window: cut.Entry, Franchise: "franchise.02"},
+	}, "oracle.claim.1"))
+	claim2 := owner2.run(owner2.command(commissioner.WaiverClaim, commissioner.RawArgs{
+		Waiver: &commissioner.RawWaiverArgs{Window: cut.Entry, Franchise: "franchise.03"},
+	}, "oracle.claim.2"))
+
+	privateCmd := func(client hostedWorkflowClient, cmd string, args commissioner.RawArgs, key string) commissioner.RawCommand {
+		raw := client.command(cmd, args, key)
+		raw.Visibility = "private"
+		return raw
+	}
+	const wantClaimRefusal = "Choose one of your pending waiver claims\n"
+	cancelReal := string(owner1.refuse(privateCmd(owner1, commissioner.WaiverClaimCancel, commissioner.RawArgs{
+		Waiver: &commissioner.RawWaiverArgs{Franchise: "franchise.02", Claim: claim2.Entry},
+	}, "oracle.cancel.real"), ""))
+	cancelMissing := string(owner1.refuse(privateCmd(owner1, commissioner.WaiverClaimCancel, commissioner.RawArgs{
+		Waiver: &commissioner.RawWaiverArgs{Franchise: "franchise.02", Claim: "act.does-not-exist"},
+	}, "oracle.cancel.missing"), ""))
+	orderReal := string(owner1.refuse(privateCmd(owner1, commissioner.WaiverClaimOrderSet, commissioner.RawArgs{
+		Waiver: &commissioner.RawWaiverArgs{Franchise: "franchise.02", Order: []string{claim2.Entry}},
+	}, "oracle.order.real"), ""))
+	orderMissing := string(owner1.refuse(privateCmd(owner1, commissioner.WaiverClaimOrderSet, commissioner.RawArgs{
+		Waiver: &commissioner.RawWaiverArgs{Franchise: "franchise.02", Order: []string{"act.does-not-exist"}},
+	}, "oracle.order.missing"), ""))
+	for name, got := range map[string]string{
+		"cancel real":    cancelReal,
+		"cancel missing": cancelMissing,
+		"order real":     orderReal,
+		"order missing":  orderMissing,
+	} {
+		if got != wantClaimRefusal {
+			t.Fatalf("%s = %q, want %q", name, got, wantClaimRefusal)
+		}
+	}
+
+	// (d) Private blind bid IDs do not create existence oracles for bid.raise.
+	bid2 := owner2.run(owner2.command(commissioner.BidPlace, commissioner.RawArgs{
+		Bid: &commissioner.RawBidArgs{Player: "6001", Franchise: "franchise.03", Salary: 500000000, Years: 1},
+	}, "oracle.bid.2"))
+	const wantBidRefusal = "Choose your own bid that is still standing\n"
+	raiseReal := string(owner1.refuse(owner1.command(commissioner.BidRaise, commissioner.RawArgs{
+		Bid: &commissioner.RawBidArgs{Bid: bid2.Entry, Franchise: "franchise.02", Salary: 600000000, Years: 1},
+	}, "oracle.raise.real"), ""))
+	raiseMissing := string(owner1.refuse(owner1.command(commissioner.BidRaise, commissioner.RawArgs{
+		Bid: &commissioner.RawBidArgs{Bid: "act.does-not-exist", Franchise: "franchise.02", Salary: 600000000, Years: 1},
+	}, "oracle.raise.missing"), ""))
+	if raiseReal != wantBidRefusal || raiseMissing != wantBidRefusal {
+		t.Fatalf("bid.raise real=%q missing=%q, want %q", raiseReal, raiseMissing, wantBidRefusal)
+	}
+}

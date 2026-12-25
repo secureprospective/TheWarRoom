@@ -141,11 +141,7 @@ func (x *bidExecution) withdraw(_ *commissioner.RawCommand) error {
 
 func (x *bidExecution) standingBid(args *commissioner.RawBidArgs) (*commissioner.BidAuction, error) {
 	a, j, err := x.state.Bids.Find(args.Bid)
-	if err != nil {
-		//nolint:wrapcheck // Preserve the original refusal text across the package boundary.
-		return nil, err
-	}
-	if a.Decided || !a.Bids[j].Live() || a.Bids[j].Franchise != args.Franchise {
+	if err != nil || a.Decided || !a.Bids[j].Live() || a.Bids[j].Franchise != args.Franchise {
 		return nil, fmt.Errorf("choose your own bid that is still standing")
 	}
 	return a, nil
