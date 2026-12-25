@@ -142,11 +142,6 @@ func (s *Store) readSession(ctx context.Context, tx *sql.Tx, digest string) (ide
 }
 
 func (s *Store) RevokeSession(ctx context.Context, digest string, allDevices bool) error {
-	release, err := s.fenced(ctx)
-	if err != nil {
-		return err
-	}
-	defer release()
 	if !validSecretDigest(digest) {
 		return identity.ErrSessionRefused
 	}
@@ -156,6 +151,10 @@ func (s *Store) RevokeSession(ctx context.Context, digest string, allDevices boo
 	}
 	defer func() { _ = tx.Rollback() }()
 	account, _, err := s.readSession(ctx, tx, digest)
+	if err != nil {
+		return err
+	}
+	principals, err := accountPrincipalsTx(ctx, tx, account.ID)
 	if err != nil {
 		return err
 	}
@@ -170,5 +169,5 @@ func (s *Store) RevokeSession(ctx context.Context, digest string, allDevices boo
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("accounts: commit revoke: %w", err)
 	}
-	return nil
+	return s.drain(ctx, FenceScope{Principals: principals})
 }

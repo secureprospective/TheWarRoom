@@ -287,11 +287,11 @@ func (f stateFiles) Close() error {
 // signInStore is the sign-in store over the sign-in file, fenced by every league file's writer.
 func signInStore(files stateFiles) *accountstore.Store {
 	store := accountstore.NewServerFile(files.signIns)
-	store.SetCommitFence(func(ctx context.Context) (func(), error) {
+	store.SetCommitFence(func(ctx context.Context, scope accountstore.FenceScope) error {
 		if files.leagues == nil {
-			return func() {}, nil
+			return nil
 		}
-		return files.leagues.fence(ctx)
+		return files.leagues.drain(ctx, scope)
 	})
 	return store
 }

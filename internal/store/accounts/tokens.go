@@ -96,11 +96,6 @@ func (s *Store) Token(ctx context.Context, digest string) (identity.AgentToken, 
 }
 
 func (s *Store) RevokeToken(ctx context.Context, sessionDigest, id string) error {
-	release, err := s.fenced(ctx)
-	if err != nil {
-		return err
-	}
-	defer release()
 	tx, err := s.pools.BeginWrite(ctx)
 	if err != nil {
 		return fmt.Errorf("accounts: begin token revoke: %w", err)
@@ -109,6 +104,13 @@ func (s *Store) RevokeToken(ctx context.Context, sessionDigest, id string) error
 	account, _, err := s.readSession(ctx, tx, sessionDigest)
 	if err != nil {
 		return err
+	}
+	var league sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT json_extract(scope, '$.league') FROM account_agent_tokens WHERE id = ? AND account_id = ?`, id, account.ID).Scan(&league); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return identity.ErrTokenRefused
+		}
+		return fmt.Errorf("accounts: read token league: %w", err)
 	}
 	result, err := tx.ExecContext(ctx, `UPDATE account_agent_tokens SET revoked = 1 WHERE id = ? AND account_id = ?`, id, account.ID)
 	if err != nil {
@@ -127,5 +129,9 @@ func (s *Store) RevokeToken(ctx context.Context, sessionDigest, id string) error
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("accounts: commit token revoke: %w", err)
 	}
-	return nil
+	scope := FenceScope{All: true}
+	if league.Valid && league.String != "" {
+		scope = FenceScope{Leagues: []string{league.String}}
+	}
+	return s.drain(ctx, scope)
 }

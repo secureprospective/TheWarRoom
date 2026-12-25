@@ -10,8 +10,11 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/secureprospective/TheWarRoom/internal/commissioner"
 	"github.com/secureprospective/TheWarRoom/internal/db"
+	"github.com/secureprospective/TheWarRoom/internal/governance"
 	"github.com/secureprospective/TheWarRoom/internal/leagueservice"
+	accountstore "github.com/secureprospective/TheWarRoom/internal/store/accounts"
 	"github.com/secureprospective/TheWarRoom/internal/store/history"
 	"github.com/secureprospective/TheWarRoom/internal/store/personal"
 )
@@ -235,28 +238,66 @@ func (f *leagueFiles) stores() []*history.Store {
 	return out
 }
 
-// fence reserves every league file's writer, in league order, so no credential-withdrawing sign-in
-// write commits between a league write's credential recheck and its commit.
-func (f *leagueFiles) fence(ctx context.Context) (func(), error) {
-	var conns []interface{ Close() error }
-	release := func() {
-		for i := len(conns) - 1; i >= 0; i-- {
-			_ = conns[i].Close()
-		}
-	}
-	for _, league := range f.leagues() {
+// drain waits for any in-flight writer on the leagues affected by a committed sign-in withdrawal
+// to finish before revocation returns. It never holds two league writers at once, and fails closed
+// (drains the league) if checking governance membership returns an error.
+func (f *leagueFiles) drain(ctx context.Context, scope accountstore.FenceScope) error {
+	for _, league := range f.drainTargets(ctx, scope) {
 		pools, ok := f.pools(league)
 		if !ok {
 			continue
 		}
 		conn, err := pools.Write().Conn(ctx)
 		if err != nil {
-			release()
-			return nil, fmt.Errorf("reserve league %s's writer: %w", league, err)
+			return fmt.Errorf("reserve league %s's writer: %w", league, err)
 		}
-		conns = append(conns, conn)
+		if err := conn.Close(); err != nil {
+			return fmt.Errorf("release league %s's writer: %w", league, err)
+		}
 	}
-	return release, nil
+	return nil
+}
+
+func (f *leagueFiles) drainTargets(ctx context.Context, scope accountstore.FenceScope) []string {
+	open := f.leagues()
+	if scope.All {
+		return open
+	}
+	wanted := make(map[string]bool, len(scope.Leagues))
+	for _, league := range scope.Leagues {
+		wanted[league] = true
+	}
+	var targets []string
+	for _, league := range open {
+		if wanted[league] || (len(scope.Principals) > 0 && f.leagueHoldsAnyPrincipal(ctx, league, scope.Principals)) {
+			targets = append(targets, league)
+		}
+	}
+	return targets
+}
+
+func (f *leagueFiles) leagueHoldsAnyPrincipal(ctx context.Context, league string, principals []string) bool {
+	store, ok := f.store(league)
+	if !ok {
+		return false
+	}
+	records, err := store.SharedCommissionerRecords(ctx, league)
+	if err != nil {
+		return true
+	}
+	if len(records) == 0 {
+		return false
+	}
+	state, err := commissioner.GovernanceState(records)
+	if err != nil {
+		return true
+	}
+	for _, p := range principals {
+		if state.HasAuthority(governance.Principal(p)) {
+			return true
+		}
+	}
+	return false
 }
 
 // remove closes league's file and forgets it (the file itself is moved by the caller).

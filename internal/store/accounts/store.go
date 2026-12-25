@@ -6,11 +6,19 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	identity "github.com/secureprospective/TheWarRoom/internal/accounts"
 	"github.com/secureprospective/TheWarRoom/internal/db"
 )
+
+// FenceScope names the leagues whose in-flight writers must drain after a sign-in withdrawal commits.
+type FenceScope struct {
+	All        bool
+	Leagues    []string
+	Principals []string
+}
 
 type Store struct {
 	pools *db.Pools
@@ -18,23 +26,59 @@ type Store struct {
 	// server marks the hosted server's own sign-in file, versioned by its user_version. A shared
 	// desktop file keeps the accounts list under schema_version, because history owns user_version there.
 	server bool
-	// fence, when set, reserves the league file's writer around every write that can withdraw a
-	// credential, so no such write commits between a league write's credential recheck and its commit.
-	fence func(context.Context) (func(), error)
+	// fence, when set, drains affected league writers right after a credential withdrawal commits,
+	// so any league write that checked credentials before the commit finishes before revocation returns.
+	fence func(context.Context, FenceScope) error
 }
 
-// SetCommitFence installs the league writer reservation; the desktop's shared file needs none.
-func (s *Store) SetCommitFence(fence func(context.Context) (func(), error)) { s.fence = fence }
+// SetCommitFence installs the post-commit league writer drain; the desktop's shared file needs none.
+func (s *Store) SetCommitFence(fence func(context.Context, FenceScope) error) { s.fence = fence }
 
-func (s *Store) fenced(ctx context.Context) (func(), error) {
+func (s *Store) drain(ctx context.Context, scope FenceScope) error {
 	if s.fence == nil {
-		return func() {}, nil
+		return nil
 	}
-	release, err := s.fence(ctx)
+	if err := s.fence(ctx, scope); err != nil {
+		return fmt.Errorf("accounts: wait for league writes: %w", err)
+	}
+	return nil
+}
+
+func accountPrincipalsTx(ctx context.Context, tx *sql.Tx, accountIDs ...string) ([]string, error) {
+	var principals []string
+	for _, id := range accountIDs {
+		principals = append(principals, "acct."+id)
+		aliases, err := readAccountAliasesTx(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		principals = append(principals, aliases...)
+	}
+	slices.Sort(principals)
+	return slices.Compact(principals), nil
+}
+
+func readAccountAliasesTx(ctx context.Context, tx *sql.Tx, accountID string) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT alias FROM account_aliases WHERE account_id = ? ORDER BY alias`, accountID)
 	if err != nil {
-		return nil, fmt.Errorf("accounts: wait for league writes: %w", err)
+		return nil, fmt.Errorf("accounts: read linked aliases: %w", err)
 	}
-	return release, nil
+	defer func() { _ = rows.Close() }()
+	var aliases []string
+	for rows.Next() {
+		var alias string
+		if err := rows.Scan(&alias); err != nil {
+			return nil, fmt.Errorf("accounts: scan linked alias: %w", err)
+		}
+		aliases = append(aliases, alias)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("accounts: read linked aliases: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("accounts: close linked aliases: %w", err)
+	}
+	return aliases, nil
 }
 
 func New(pools *db.Pools) *Store { return &Store{pools: pools, now: time.Now} }

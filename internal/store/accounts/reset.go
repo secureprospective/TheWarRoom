@@ -28,11 +28,6 @@ func (s *Store) ResetAfterRestore(ctx context.Context, reason string) (int, erro
 }
 
 func (s *Store) resetAuth(ctx context.Context, reason, operation string, restored bool) (int, error) {
-	release, err := s.fenced(ctx)
-	if err != nil {
-		return 0, err
-	}
-	defer release()
 	if reason == "" || len(reason) > 256 || strings.IndexFunc(reason, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
 		return 0, fmt.Errorf("accounts: a printable reason of up to 256 characters is required")
 	}
@@ -73,6 +68,9 @@ func (s *Store) resetAuth(ctx context.Context, reason, operation string, restore
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("accounts: commit sign-in reset: %w", err)
 	}
+	if err := s.drain(ctx, FenceScope{All: true}); err != nil {
+		return 0, err
+	}
 	return len(ids), nil
 }
 
@@ -80,11 +78,6 @@ func (s *Store) resetAuth(ctx context.Context, reason, operation string, restore
 // owners): their sessions, helper tokens and authenticator proofs stop working; every other account is
 // untouched. Each sign-out is recorded in the sign-in history. It returns how many accounts it reached.
 func (s *Store) SignOutPrincipals(ctx context.Context, principals []string, reason string) (int, error) {
-	release, err := s.fenced(ctx)
-	if err != nil {
-		return 0, err
-	}
-	defer release()
 	if reason == "" || len(reason) > 256 || strings.IndexFunc(reason, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
 		return 0, fmt.Errorf("accounts: a printable reason of up to 256 characters is required")
 	}
@@ -102,27 +95,39 @@ func (s *Store) SignOutPrincipals(ctx context.Context, principals []string, reas
 		return 0, err
 	}
 	now := s.now().UTC().UnixNano()
-	reached := 0
+	var matchedIDs []string
 	for _, id := range ids {
 		principal, err := governance.AccountPrincipal(id)
 		if err != nil || !named[string(principal)] {
 			continue
 		}
-		for _, statement := range []string{`INSERT INTO account_auth_generation(account_id, generation) VALUES (?, 1)
- ON CONFLICT(account_id) DO UPDATE SET generation = generation + 1`, `UPDATE account_totp SET proof_hash = '', authenticated_at = 0 WHERE account_id = ?`} {
-			if _, err := tx.ExecContext(ctx, statement, id); err != nil {
-				return 0, fmt.Errorf("accounts: sign out: %w", err)
-			}
-		}
-		if err := recoveryAudit(ctx, tx, id, "league_restored_sign_out", reason, now); err != nil {
+		if err := signOutAccountTx(ctx, tx, id, reason, now); err != nil {
 			return 0, err
 		}
-		reached++
+		matchedIDs = append(matchedIDs, id)
 	}
+	scopePrincipals, err := accountPrincipalsTx(ctx, tx, matchedIDs...)
+	if err != nil {
+		return 0, err
+	}
+	scopePrincipals = append(scopePrincipals, principals...)
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("accounts: commit sign-out: %w", err)
 	}
-	return reached, nil
+	if err := s.drain(ctx, FenceScope{Principals: scopePrincipals}); err != nil {
+		return 0, err
+	}
+	return len(matchedIDs), nil
+}
+
+func signOutAccountTx(ctx context.Context, tx *sql.Tx, id, reason string, now int64) error {
+	for _, statement := range []string{`INSERT INTO account_auth_generation(account_id, generation) VALUES (?, 1)
+ ON CONFLICT(account_id) DO UPDATE SET generation = generation + 1`, `UPDATE account_totp SET proof_hash = '', authenticated_at = 0 WHERE account_id = ?`} {
+		if _, err := tx.ExecContext(ctx, statement, id); err != nil {
+			return fmt.Errorf("accounts: sign out: %w", err)
+		}
+	}
+	return recoveryAudit(ctx, tx, id, "league_restored_sign_out", reason, now)
 }
 
 func accountIDs(ctx context.Context, tx *sql.Tx) ([]string, error) {
@@ -184,11 +189,6 @@ func (s *Store) lastReset(ctx context.Context, operation string) (Reset, error) 
 // ChangePassword replaces one account's hash and moves its credential generation. Sessions,
 // helper tokens and recent-auth proofs issued before the move no longer resolve.
 func (s *Store) ChangePassword(ctx context.Context, accountID, passwordHash string) error {
-	release, err := s.fenced(ctx)
-	if err != nil {
-		return err
-	}
-	defer release()
 	if _, _, err := identity.DecodePasswordHash(passwordHash); err != nil {
 		return fmt.Errorf("accounts: change password: %w", err)
 	}
@@ -197,6 +197,10 @@ func (s *Store) ChangePassword(ctx context.Context, accountID, passwordHash stri
 		return fmt.Errorf("accounts: begin password change: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	principals, err := accountPrincipalsTx(ctx, tx, accountID)
+	if err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, `UPDATE accounts SET password_hash = ? WHERE id = ?`, passwordHash, accountID)
 	if err != nil {
 		return fmt.Errorf("accounts: change password: %w", err)
@@ -218,5 +222,5 @@ func (s *Store) ChangePassword(ctx context.Context, accountID, passwordHash stri
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("accounts: commit password change: %w", err)
 	}
-	return nil
+	return s.drain(ctx, FenceScope{Principals: principals})
 }
