@@ -98,7 +98,8 @@ func (s *Store) cachedCommissionerEvents(ctx context.Context, league string) ([]
 	}
 	entry, err := s.cachedTransactionEntry(ctx, tx, league)
 	_ = tx.Rollback()
-	if errors.Is(err, errNonCommissionerEvent) {
+	var cacheErr commissionerCacheError
+	if errors.As(err, &cacheErr) {
 		return s.eventsAfter(ctx, league, commissioner.Stream, 0)
 	}
 	if err != nil {
@@ -127,16 +128,21 @@ func (s *Store) cachedCommissionerEvents(ctx context.Context, league string) ([]
 		}
 		rec := deepclone.Of(clean)
 		out[i] = LeagueEvent{
-			ID:            rec.Receipt.Entry,
-			League:        rec.Command.League,
-			Stream:        commissioner.Stream,
-			Revision:      rec.Receipt.Revision,
-			EffectiveAt:   m.effectiveAt,
-			RecordedAt:    rec.Receipt.RecordedAt,
-			Actor:         rec.Principal,
-			Scope:         rec.Command.Visibility,
-			Kind:          m.kind,
-			Payload:       EventPayload{Version: m.version, Commissioner: &rec},
+			ID:          rec.Receipt.Entry,
+			League:      rec.Command.League,
+			Stream:      commissioner.Stream,
+			Revision:    rec.Receipt.Revision,
+			EffectiveAt: m.effectiveAt,
+			RecordedAt:  rec.Receipt.RecordedAt,
+			Actor:       rec.Principal,
+			Scope:       rec.Command.Visibility,
+			Kind:        m.kind,
+			Payload: EventPayload{
+				Version:      m.version,
+				Commissioner: &rec,
+				MoneyCents:   deepclone.Of(m.moneyCents),
+				Details:      deepclone.Of(m.details),
+			},
 			InputHash:     m.inputHash,
 			CorrelationID: m.correlationID,
 			Supersedes:    m.supersedes,

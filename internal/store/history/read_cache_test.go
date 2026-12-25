@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -619,5 +620,102 @@ func TestNativeLeaguesConcurrentReadersAndWriters(t *testing.T) {
 		if !slices.ContainsFunc(final, func(l commissioner.NativeLeague) bool { return l.ID == wantID }) {
 			t.Fatalf("final NativeLeagues missing %s: %+v", wantID, final)
 		}
+	}
+}
+
+func TestCommissionerEventsPreservePayloadEnvelopeAndFallback(t *testing.T) {
+	t.Parallel()
+	s, _, _ := newStore(t)
+	receipt, err := s.ExecuteCommissioner(t.Context(), createCommand(), "creator", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _, _ := newStore(t)
+	other.SetClock(s.now)
+	if _, err := other.ExecuteCommissioner(t.Context(), createCommand(), "creator", nil); err != nil {
+		t.Fatal(err)
+	}
+	note := commissioner.RawCommand{
+		League: receipt.League, Command: commissioner.NotePost,
+		Args:     commissioner.RawArgs{Note: &commissioner.RawNote{Text: "envelope"}},
+		Expected: receipt.Revision, Request: "note-envelope",
+		Reason: "Envelope test", Effective: "now", Visibility: "league",
+	}
+	if _, err := other.ExecuteCommissioner(t.Context(), note, "creator", nil); err != nil {
+		t.Fatal(err)
+	}
+	built, err := other.eventsAfter(t.Context(), receipt.League, commissioner.Stream, receipt.Revision)
+	if err != nil || len(built) != 1 {
+		t.Fatalf("build commissioner event: len=%d err=%v", len(built), err)
+	}
+	cents := int64(12345)
+	ev2 := built[0]
+	ev2.Payload.MoneyCents = &cents
+	ev2.Payload.Details = map[string]string{"note": "kept"}
+	if _, err := s.AppendEvent(t.Context(), ev2, receipt.Revision); err != nil {
+		t.Fatal(err)
+	}
+
+	events, err := s.Events(t.Context(), receipt.League, commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct, err := s.eventsAfter(t.Context(), receipt.League, commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(events, direct) {
+		t.Fatalf("Events mismatch vs eventsAfter:\ngot:  %+v\nwant: %+v", events, direct)
+	}
+	if len(events) != 2 || events[1].Payload.MoneyCents == nil || *events[1].Payload.MoneyCents != 12345 || events[1].Payload.Details["note"] != "kept" {
+		t.Fatalf("envelope not preserved: %+v", events)
+	}
+
+	*events[1].Payload.MoneyCents = 99999
+	events[1].Payload.Details["note"] = "mutated"
+	second, err := s.Events(t.Context(), receipt.League, commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(second, direct) {
+		t.Fatalf("mutating returned payload corrupted cache:\ngot:  %+v\nwant: %+v", second, direct)
+	}
+
+	syn := eventFixture("synthetic-non-commissioner")
+	syn.League = receipt.League
+	syn.Stream = commissioner.Stream
+	if _, err := s.AppendEvent(t.Context(), syn, 2); err != nil {
+		t.Fatal(err)
+	}
+	fallback, err := s.Events(t.Context(), receipt.League, commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fallbackDirect, err := s.eventsAfter(t.Context(), receipt.League, commissioner.Stream, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(fallback, fallbackDirect) {
+		t.Fatalf("fallback Events mismatch vs eventsAfter:\ngot:  %+v\nwant: %+v", fallback, fallbackDirect)
+	}
+
+	badStore, _, _ := newStore(t)
+	badEvent := ev2
+	badRec := *ev2.Payload.Commissioner
+	badRec.CommandVersion = 2
+	badEvent.Payload.Commissioner = &badRec
+	tx, err := badStore.pools.Write().BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := badStore.insertEvent(t.Context(), tx, badEvent, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := badStore.Events(t.Context(), receipt.League, commissioner.Stream, 0); err == nil || !strings.Contains(err.Error(), "version") {
+		t.Fatalf("unsupported CommandVersion should error from Events, got: %v", err)
 	}
 }

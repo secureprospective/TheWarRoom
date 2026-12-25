@@ -41,6 +41,11 @@ func commissionerRecords(events []LeagueEvent) ([]commissioner.Record, error) {
 	return records, nil
 }
 
+type commissionerCacheError struct{ err error }
+
+func (e commissionerCacheError) Error() string { return e.err.Error() }
+func (e commissionerCacheError) Unwrap() error { return e.err }
+
 type recordMeta struct {
 	effectiveAt   time.Time
 	inputHash     string
@@ -48,6 +53,8 @@ type recordMeta struct {
 	supersedes    string
 	kind          string
 	version       int
+	moneyCents    *int64
+	details       map[string]string
 }
 
 func commissionerRecordMeta(events []LeagueEvent) []recordMeta {
@@ -60,6 +67,8 @@ func commissionerRecordMeta(events []LeagueEvent) []recordMeta {
 			supersedes:    e.Supersedes,
 			kind:          e.Kind,
 			version:       e.Payload.Version,
+			moneyCents:    deepclone.Of(e.Payload.MoneyCents),
+			details:       deepclone.Of(e.Payload.Details),
 		}
 	}
 	return meta
@@ -223,14 +232,14 @@ func loadTransactionRecords(ctx context.Context, tx *sql.Tx, league string, base
 	}
 	tail, err := commissionerRecords(events)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, commissionerCacheError{err: err}
 	}
 	records := append(slices.Clone(baseRecords), tail...)
 	meta := append(slices.Clone(baseMeta), commissionerRecordMeta(events)...)
 	if baseRev == 0 || slices.ContainsFunc(tail, func(r commissioner.Record) bool { return r.Command.Command == commissioner.SeasonRollover }) {
 		records, err = loadClosedBooks(ctx, tx, league, records)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, commissionerCacheError{err: err}
 		}
 	}
 	return records, meta, nil
