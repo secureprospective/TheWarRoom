@@ -106,6 +106,7 @@ type Store struct {
 	// batchFault, set only by tests, fails a batch after the given step to prove nothing is kept.
 	batchFault     func(step int) error
 	recordReadHook func()
+	leagueScanHook func()
 }
 
 // New returns an unprepared store over history.db's pools, using reg as the registry.

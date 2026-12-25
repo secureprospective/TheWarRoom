@@ -497,3 +497,127 @@ func TestCommissionerEventsAndRecordsShareOneCache(t *testing.T) {
 		t.Fatalf("final s.events len = %d, want 1", finalEvCount)
 	}
 }
+
+func TestNativeLeaguesReleasesLockDuringScan(t *testing.T) {
+	t.Parallel()
+	s, _, _ := newStore(t)
+	if _, err := s.ExecuteCommissioner(t.Context(), createCommand(), "creator", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var enterOnce, releaseOnce sync.Once
+	unlockHook := func() { releaseOnce.Do(func() { close(release) }) }
+	s.leagueScanHook = func() {
+		enterOnce.Do(func() { close(entered) })
+		<-release
+	}
+
+	type leaguesResult struct {
+		leagues []commissioner.NativeLeague
+		err     error
+	}
+	done := make(chan leaguesResult, 1)
+	go func() {
+		leagues, err := s.NativeLeagues(t.Context())
+		done <- leaguesResult{leagues: leagues, err: err}
+	}()
+	var drained bool
+	defer func() {
+		unlockHook()
+		if !drained {
+			<-done
+		}
+	}()
+
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for NativeLeagues to enter SQLite scan")
+	}
+
+	if !s.leaguesMu.TryLock() {
+		t.Fatal("leaguesMu remained locked during SQLite scan")
+	}
+	s.leaguesMu.Unlock()
+
+	unlockHook()
+	res := <-done
+	drained = true
+	if res.err != nil || len(res.leagues) != 1 {
+		t.Fatalf("NativeLeagues: len=%d err=%v", len(res.leagues), res.err)
+	}
+}
+
+func TestNativeLeaguesConcurrentReadersAndWriters(t *testing.T) {
+	t.Parallel()
+	s, _, _ := newStore(t)
+	seed := createCommand()
+	seed.League = "native.seed"
+	seed.Request = "create-seed"
+	if _, err := s.ExecuteCommissioner(t.Context(), seed, "creator", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	const extraLeagues = 5
+	expectedIDs := make([]string, 0, 1+extraLeagues)
+	expectedIDs = append(expectedIDs, seed.League)
+	for i := range extraLeagues {
+		expectedIDs = append(expectedIDs, fmt.Sprintf("native.conc-%02d", i))
+	}
+
+	var wg sync.WaitGroup
+	for g := range 6 {
+		wg.Go(func() {
+			for range 25 {
+				leagues, err := s.NativeLeagues(t.Context())
+				if err != nil {
+					t.Errorf("reader %d NativeLeagues: %v", g, err)
+					return
+				}
+				if len(leagues) == 0 {
+					t.Errorf("reader %d saw empty NativeLeagues", g)
+					return
+				}
+			}
+		})
+	}
+	wg.Go(func() {
+		for i := range extraLeagues {
+			id := fmt.Sprintf("native.conc-%02d", i)
+			cmd := createCommand()
+			cmd.League = id
+			cmd.Request = fmt.Sprintf("create-%02d", i)
+			receipt, err := s.ExecuteCommissioner(t.Context(), cmd, "creator", nil)
+			if err != nil {
+				t.Errorf("create %s: %v", id, err)
+				return
+			}
+			note := commissioner.RawCommand{
+				League: id, Command: commissioner.NotePost,
+				Args:     commissioner.RawArgs{Note: &commissioner.RawNote{Text: fmt.Sprintf("note %d", i)}},
+				Expected: receipt.Revision, Request: fmt.Sprintf("note-%02d", i),
+				Reason: "Concurrent note", Effective: "now", Visibility: "league",
+			}
+			if _, err := s.ExecuteCommissioner(t.Context(), note, "creator", nil); err != nil {
+				t.Errorf("note %s: %v", id, err)
+				return
+			}
+		}
+	})
+	wg.Wait()
+
+	final, err := s.NativeLeagues(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(final) != len(expectedIDs) {
+		t.Fatalf("final NativeLeagues len = %d, want %d (%+v)", len(final), len(expectedIDs), final)
+	}
+	for _, wantID := range expectedIDs {
+		if !slices.ContainsFunc(final, func(l commissioner.NativeLeague) bool { return l.ID == wantID }) {
+			t.Fatalf("final NativeLeagues missing %s: %+v", wantID, final)
+		}
+	}
+}

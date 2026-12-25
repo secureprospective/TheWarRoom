@@ -734,9 +734,14 @@ func (s *Store) NativeLeagues(ctx context.Context) ([]commissioner.NativeLeague,
 		return nil, fmt.Errorf("read app league revision: %w", err)
 	}
 	s.leaguesMu.Lock()
-	defer s.leaguesMu.Unlock()
 	if s.leagues.loaded && s.leagues.revision == revision {
-		return slices.Clone(s.leagues.names), nil
+		names := slices.Clone(s.leagues.names)
+		s.leaguesMu.Unlock()
+		return names, nil
+	}
+	s.leaguesMu.Unlock()
+	if s.leagueScanHook != nil {
+		s.leagueScanHook()
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT league,json_extract(payload,'$.commissioner.command.args.name') FROM league_event WHERE stream=? AND kind=? AND NOT EXISTS(SELECT 1 FROM transfer_current WHERE league=league_event.league AND state!='active') AND (NOT EXISTS(SELECT 1 FROM league_import WHERE league=league_event.league) OR EXISTS(SELECT 1 FROM transfer_current WHERE league=league_event.league AND state='active')) ORDER BY league`, commissioner.Stream, commissioner.Create)
 	if err != nil {
@@ -754,7 +759,11 @@ func (s *Store) NativeLeagues(ctx context.Context) ([]commissioner.NativeLeague,
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read app leagues: %w", err)
 	}
-	s.leagues = nativeLeagueRevision{revision: revision, names: out, loaded: true}
+	s.leaguesMu.Lock()
+	if !s.leagues.loaded || revision > s.leagues.revision {
+		s.leagues = nativeLeagueRevision{revision: revision, names: out, loaded: true}
+	}
+	s.leaguesMu.Unlock()
 	return slices.Clone(out), nil
 }
 
