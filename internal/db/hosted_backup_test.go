@@ -155,3 +155,46 @@ func TestEnsureMoveTablesSkipsWriterOnceCreated(t *testing.T) {
 		t.Fatalf("ensure waited on the busy writer: %v", err)
 	}
 }
+
+func TestWithWriteTxRollsBackOnCancelAndPanic(t *testing.T) {
+	pools, err := Open(t.Context(), filepath.Join(t.TempDir(), "tx.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pools.Close() }()
+	if _, err := pools.Write().ExecContext(t.Context(), `CREATE TABLE items(k TEXT PRIMARY KEY, v TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	if err := pools.WithWriteTx(ctx, func(tx *WriteTx) error {
+		if err := tx.Exec(ctx, `INSERT INTO items VALUES('a', '1')`); err != nil {
+			return err
+		}
+		cancel()
+		return tx.Exec(ctx, `INSERT INTO items VALUES('b', '2')`)
+	}); err == nil {
+		t.Fatal("cancelled WithWriteTx committed")
+	}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("expected panic to propagate")
+			}
+		}()
+		_ = pools.WithWriteTx(t.Context(), func(tx *WriteTx) error {
+			if err := tx.Exec(t.Context(), `INSERT INTO items VALUES('c', '3')`); err != nil {
+				return err
+			}
+			panic("boom")
+		})
+	}()
+	var count int
+	if err := pools.Read().QueryRowContext(t.Context(), `SELECT count(*) FROM items`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("rows leaked after rollback/panic: count=%d err=%v", count, err)
+	}
+	if err := pools.WithWriteTx(t.Context(), func(tx *WriteTx) error {
+		return tx.Exec(t.Context(), `INSERT INTO items VALUES('ok', 'yes')`)
+	}); err != nil {
+		t.Fatalf("writer wedged after panic: %v", err)
+	}
+}

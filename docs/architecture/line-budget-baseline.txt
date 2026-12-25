@@ -4,7 +4,7 @@ docs	57056
 frontend-generated	5272
 frontend-src	68218
 frontend-tests	45341
-go-prod	142427
+go-prod	142454
 go-prod/cmd/twr	1142
 go-prod/cmd/twr-canary	673
 go-prod/cmd/twr-check	508
@@ -16,7 +16,7 @@ go-prod/internal/appvalue	1074
 go-prod/internal/archive	314
 go-prod/internal/commandcatalog	2547
 go-prod/internal/commissioner	33803
-go-prod/internal/db	2800
+go-prod/internal/db	2831
 go-prod/internal/deepclone	103
 go-prod/internal/domain	318
 go-prod/internal/engine	4486
@@ -39,7 +39,7 @@ go-prod/internal/m2service	575
 go-prod/internal/measures	718
 go-prod/internal/mfl	577
 go-prod/internal/mflkey	138
-go-prod/internal/mflmirror	1652
+go-prod/internal/mflmirror	1648
 go-prod/internal/mflref	1035
 go-prod/internal/model	2437
 go-prod/internal/modelrun	685
@@ -64,6 +64,6 @@ go-prod/internal/tradelens	559
 go-prod/internal/transactions	2046
 go-prod/scripts	56
 go-prod/tools	1769
-go-test	107702
+go-test	107822
 go-testdata	40987
 other	22384

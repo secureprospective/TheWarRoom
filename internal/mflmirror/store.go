@@ -230,28 +230,36 @@ func (s *Store) Refresh(ctx context.Context, f Source, mflLeague string) (Result
 
 func (s *Store) holdRefresh(ctx context.Context, mflLeague string, season int, now time.Time,
 	ids []string, franchises []Franchise, data LeagueData) error {
-	if err := s.holdLeague(ctx, mflLeague, data); err != nil {
-		return err
+	lbody, err := json.Marshal(data)
+	if err != nil {
+		return fmt.Errorf("mflmirror: encode league data: %w", err)
 	}
 	fbody, err := json.Marshal(franchises)
 	if err != nil {
 		return fmt.Errorf("mflmirror: encode franchises: %w", err)
 	}
-	if _, err := s.pools.Write().ExecContext(ctx, `INSERT INTO mfl_mirror_franchises(mfl_league,body) VALUES(?,?)
-ON CONFLICT(mfl_league) DO UPDATE SET body=excluded.body`, mflLeague, string(fbody)); err != nil {
-		return fmt.Errorf("mflmirror: hold franchises: %w", err)
-	}
 	body, err := json.Marshal(ids)
 	if err != nil {
 		return fmt.Errorf("mflmirror: encode free agents: %w", err)
 	}
-	if _, err := s.pools.Write().ExecContext(ctx, `INSERT INTO mfl_mirror_hold(mfl_league,season,last_fetched_at,free_agents)
+	stamp := now.UTC().Format(time.RFC3339Nano)
+	return s.pools.WithWriteTx(ctx, func(tx *db.WriteTx) error { //nolint:wrapcheck // errors name the failing mirror step
+		if err := tx.Exec(ctx, `INSERT INTO mfl_mirror_league(mfl_league,body) VALUES(?,?)
+ON CONFLICT(mfl_league) DO UPDATE SET body=excluded.body`, mflLeague, string(lbody)); err != nil {
+			return fmt.Errorf("mflmirror: hold league data: %w", err)
+		}
+		if err := tx.Exec(ctx, `INSERT INTO mfl_mirror_franchises(mfl_league,body) VALUES(?,?)
+ON CONFLICT(mfl_league) DO UPDATE SET body=excluded.body`, mflLeague, string(fbody)); err != nil {
+			return fmt.Errorf("mflmirror: hold franchises: %w", err)
+		}
+		if err := tx.Exec(ctx, `INSERT INTO mfl_mirror_hold(mfl_league,season,last_fetched_at,free_agents)
 VALUES(?,?,?,?) ON CONFLICT(mfl_league) DO UPDATE SET season=excluded.season,
 last_fetched_at=excluded.last_fetched_at, free_agents=excluded.free_agents`,
-		mflLeague, season, now.UTC().Format(time.RFC3339Nano), string(body)); err != nil {
-		return fmt.Errorf("mflmirror: hold free agents: %w", err)
-	}
-	return nil
+			mflLeague, season, stamp, string(body)); err != nil {
+			return fmt.Errorf("mflmirror: hold free agents: %w", err)
+		}
+		return nil
+	})
 }
 
 // refreshSource lets a Source share one MFL client across a refresh so `TYPE=league` is fetched once.
@@ -279,18 +287,6 @@ func (*Store) fetchAll(ctx context.Context, f Source, mflLeague string, season i
 		return nil, nil, LeagueData{}, nil, fmt.Errorf("mflmirror: league data: %w", err)
 	}
 	return ids, data.Franchises, data, nil, nil
-}
-
-func (s *Store) holdLeague(ctx context.Context, mflLeague string, data LeagueData) error {
-	body, err := json.Marshal(data)
-	if err != nil {
-		return fmt.Errorf("mflmirror: encode league data: %w", err)
-	}
-	if _, err := s.pools.Write().ExecContext(ctx, `INSERT INTO mfl_mirror_league(mfl_league,body) VALUES(?,?)
-ON CONFLICT(mfl_league) DO UPDATE SET body=excluded.body`, mflLeague, string(body)); err != nil {
-		return fmt.Errorf("mflmirror: hold league data: %w", err)
-	}
-	return nil
 }
 
 func (s *Store) playersStale(ctx context.Context, season int, now time.Time) (bool, error) {

@@ -145,3 +145,80 @@ func TestMirrorReadSkipsWriterOnceTablesExist(t *testing.T) {
 		t.Fatalf("team read waited on the busy writer: %v", err)
 	}
 }
+
+type scriptedMFL struct {
+	freeAgents []string
+	league     LeagueData
+}
+
+func (s *scriptedMFL) FetchFreeAgents(context.Context, string, int) ([]string, error) {
+	return s.freeAgents, nil
+}
+
+func (s *scriptedMFL) FetchPlayers(context.Context, string, int) ([]byte, error) {
+	return []byte(`[{"ID":"0531","Name":"Doe, John","Position":"WR","Team":"BUF"}]`), nil
+}
+
+func (s *scriptedMFL) FetchLeagueData(context.Context, string, int) (LeagueData, error) {
+	return s.league, nil
+}
+
+func (s *scriptedMFL) Directory([]byte) (Directory, error) { return nil, nil }
+
+func TestHoldRefreshAtomicity(t *testing.T) {
+	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	store := newTestStore(t, &now)
+	ctx := context.Background()
+
+	firstSrc := &scriptedMFL{
+		freeAgents: []string{"0531"},
+		league:     LeagueData{Franchises: []Franchise{{ID: "0001", Name: "Original"}}},
+	}
+	if _, err := store.Refresh(ctx, firstSrc, "14432"); err != nil {
+		t.Fatalf("initial refresh failed: %v", err)
+	}
+
+	var origLeague, origFranchises, origHold string
+	if err := store.Pools().Read().QueryRowContext(ctx, `SELECT body FROM mfl_mirror_league WHERE mfl_league='14432'`).Scan(&origLeague); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Pools().Read().QueryRowContext(ctx, `SELECT body FROM mfl_mirror_franchises WHERE mfl_league='14432'`).Scan(&origFranchises); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Pools().Read().QueryRowContext(ctx, `SELECT free_agents FROM mfl_mirror_hold WHERE mfl_league='14432'`).Scan(&origHold); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := store.Pools().Write().ExecContext(ctx, `CREATE TRIGGER fail_hold_update BEFORE UPDATE ON mfl_mirror_hold BEGIN SELECT RAISE(ABORT, 'injected hold failure'); END;`); err != nil {
+		t.Fatal(err)
+	}
+
+	now = now.Add(Window + time.Minute)
+	secondSrc := &scriptedMFL{
+		freeAgents: []string{"9999"},
+		league:     LeagueData{Franchises: []Franchise{{ID: "0001", Name: "Mutated"}}},
+	}
+	if _, err := store.Refresh(ctx, secondSrc, "14432"); err == nil {
+		t.Fatal("expected second refresh to fail on injected trigger error")
+	}
+
+	var gotLeague, gotFranchises, gotHold string
+	if err := store.Pools().Read().QueryRowContext(ctx, `SELECT body FROM mfl_mirror_league WHERE mfl_league='14432'`).Scan(&gotLeague); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Pools().Read().QueryRowContext(ctx, `SELECT body FROM mfl_mirror_franchises WHERE mfl_league='14432'`).Scan(&gotFranchises); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Pools().Read().QueryRowContext(ctx, `SELECT free_agents FROM mfl_mirror_hold WHERE mfl_league='14432'`).Scan(&gotHold); err != nil {
+		t.Fatal(err)
+	}
+	if gotLeague != origLeague {
+		t.Errorf("mfl_mirror_league mutated on failed refresh:\n got=%s\nwant=%s", gotLeague, origLeague)
+	}
+	if gotFranchises != origFranchises {
+		t.Errorf("mfl_mirror_franchises mutated on failed refresh:\n got=%s\nwant=%s", gotFranchises, origFranchises)
+	}
+	if gotHold != origHold {
+		t.Errorf("mfl_mirror_hold mutated on failed refresh:\n got=%s\nwant=%s", gotHold, origHold)
+	}
+}
