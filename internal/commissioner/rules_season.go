@@ -470,8 +470,14 @@ func NewRulesMemo() *RulesMemo {
 }
 
 func foldLedger(records []Record) ledgerFold {
+	var scores *scoreIndex
+	if memo := memoFor(records); memo != nil {
+		scores = memo.scores.load(records)
+	} else {
+		scores = newScoreIndex(records)
+	}
 	f := ledgerFold{active: Replay(records).Active, position: make(map[string]int, len(records)),
-		latest: latestRecorded(records), scores: newScoreIndex(records)}
+		latest: latestRecorded(records), scores: scores}
 	for i, r := range records {
 		f.position[r.Receipt.Entry] = i
 	}

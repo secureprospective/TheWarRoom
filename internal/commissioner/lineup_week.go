@@ -93,6 +93,18 @@ func isSyncedLineupRequest(request string) bool {
 // RecordedLineupFor folds the active lineup commands of a franchise's week: the latest one stands, and
 // a reversed one stands for nothing, so compensation restores the lineup before it.
 func RecordedLineupFor(records []Record, franchise string, season, week int) (RecordedLineup, bool, error) {
+	if memo := memoFor(records); memo != nil {
+		by, err := memo.lineups.load(records, memo)
+		if err != nil {
+			return RecordedLineup{}, false, err
+		}
+		hit, ok := by[lineupScopeKey{franchise, season, week}]
+		if !ok {
+			return RecordedLineup{}, false, nil
+		}
+		hit.Starters = slices.Clone(hit.Starters)
+		return hit, true, nil
+	}
 	var out RecordedLineup
 	found := false
 	var active map[string]bool

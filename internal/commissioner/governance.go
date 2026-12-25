@@ -36,17 +36,42 @@ func GovernanceState(records []Record) (governance.State, error) {
 	return cachedGovernance(records, governanceFold)
 }
 
-// GovernanceStateAt folds governance using only records recorded at or before at.
+// governanceMutatingRecord reports whether r can alter governance roles, seats, or their active state.
+func governanceMutatingRecord(r Record) bool {
+	if r.Command.Command == Create || r.Command.Command == Revert ||
+		r.Command.Command == CorrectTransaction || r.Command.Args.People != nil {
+		return true
+	}
+	_, ok := teamCount(r)
+	return ok
+}
+
+// GovernanceStateAt returns the roles and seats in force at at, reusing the cached fold when no
+// governance-mutating record follows at (activity timestamps from later non-people commands do not
+// change roles or seats).
 func GovernanceStateAt(records []Record, at time.Time) (governance.State, error) {
-	cut := false
-	for _, r := range records {
+	firstCut := -1
+	mutated := false
+	monotonic := true
+	for i, r := range records {
 		if r.Receipt.RecordedAt.After(at) {
-			cut = true
-			break
+			if firstCut == -1 {
+				firstCut = i
+			}
+			if !mutated && governanceMutatingRecord(r) {
+				mutated = true
+			}
+		} else if firstCut != -1 {
+			monotonic = false
 		}
 	}
-	if !cut {
+	if !mutated {
 		return GovernanceState(records)
+	}
+	if monotonic {
+		if memo := memoFor(records); memo != nil {
+			return cachedGovernanceAt(records, firstCut, memo, governanceFold)
+		}
 	}
 	atRecords := make([]Record, 0, len(records))
 	for _, r := range records {

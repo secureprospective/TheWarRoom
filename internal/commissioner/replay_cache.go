@@ -44,13 +44,16 @@ type governanceCache struct {
 	keys      []replayKey
 	canonical []string
 
-	mu    sync.Mutex
-	views map[governanceMemoKey]governanceMemo
+	mu      sync.Mutex
+	views   map[governanceMemoKey]*governanceEntry
+	atViews map[governanceAtKey]*governanceEntry
 
-	assets assetsCache
-	epochs readingEpochs
-	rules  rulesCache
-	names  namesCache
+	assets  assetsCache
+	epochs  readingEpochs
+	rules   rulesCache
+	names   namesCache
+	lineups lineupsCache
+	scores  scoresCache
 }
 
 // governanceMemoKey separates policy views: verified identities and closed books change the fold.
@@ -59,12 +62,82 @@ type governanceMemoKey struct {
 	books      *closedBooks
 }
 
+type governanceAtKey struct {
+	principals string
+	books      *closedBooks
+	cut        int
+}
+
 // maxGovernanceViews bounds the policy views held per revision; a held revision rarely sees more than two.
 const maxGovernanceViews = 8
 
-type governanceMemo struct {
+type governanceEntry struct {
+	once  sync.Once
 	state governance.State
 	err   error
+}
+
+type lineupScopeKey struct {
+	franchise string
+	season    int
+	week      int
+}
+
+type lineupsCache struct {
+	once sync.Once
+	by   map[lineupScopeKey]RecordedLineup
+	err  error
+}
+
+type scoresCache struct {
+	once  sync.Once
+	index *scoreIndex
+}
+
+func readOnlyActive(records []Record, memo *governanceCache) map[string]bool {
+	if len(records) > 0 && records[0].replay != nil &&
+		len(records[0].replay.keys) == len(memo.keys) &&
+		&records[0].replay.keys[0] == &memo.keys[0] {
+		return records[0].replay.projection.Active
+	}
+	return Replay(records).Active
+}
+
+func (c *lineupsCache) load(records []Record, memo *governanceCache) (map[lineupScopeKey]RecordedLineup, error) {
+	c.once.Do(func() {
+		active := readOnlyActive(records, memo)
+		by := map[lineupScopeKey]RecordedLineup{}
+		for _, r := range records {
+			if !isLineupCommand(r.Command.Command) {
+				continue
+			}
+			change, err := DecodeLineupChange(r.Command.Args, r.Command.Command)
+			if err != nil {
+				c.err = err
+				return
+			}
+			if !active[r.Receipt.Entry] {
+				continue
+			}
+			corrected := r.Command.Command == LineupCorrect
+			by[lineupScopeKey{change.Franchise, change.Season, change.Week}] = RecordedLineup{
+				Starters:  slices.Clone(change.Starters),
+				Entry:     r.Receipt.Entry,
+				By:        r.Principal,
+				Corrected: corrected,
+				Synced:    corrected && isSyncedLineupRequest(r.Command.Request),
+				Reason:    r.Command.Reason,
+				At:        r.Receipt.RecordedAt,
+			}
+		}
+		c.by = by
+	})
+	return c.by, c.err
+}
+
+func (c *scoresCache) load(records []Record) *scoreIndex {
+	c.once.Do(func() { c.index = newScoreIndex(records) })
+	return c.index
 }
 
 // WithReplayCache attaches a memory-only projection to an independently owned outer slice.
@@ -147,17 +220,32 @@ func cachedGovernance(records []Record, fold func([]Record) (governance.State, e
 	}
 	key := governanceMemoKey{principals: records[0].principals.Key(), books: records[0].books}
 	memo.mu.Lock()
-	defer memo.mu.Unlock()
-	if hit, ok := memo.views[key]; ok {
-		return hit.state, hit.err
+	entry, ok := memo.views[key]
+	if !ok {
+		if memo.views == nil || len(memo.views) >= maxGovernanceViews {
+			memo.views = map[governanceMemoKey]*governanceEntry{}
+		}
+		entry = &governanceEntry{}
+		memo.views[key] = entry
 	}
-	state, err := fold(records)
-	if memo.views == nil {
-		memo.views = map[governanceMemoKey]governanceMemo{}
+	memo.mu.Unlock()
+	entry.once.Do(func() { entry.state, entry.err = fold(records) })
+	return entry.state, entry.err
+}
+
+func cachedGovernanceAt(records []Record, cut int, memo *governanceCache, fold func([]Record) (governance.State, error)) (governance.State, error) {
+	key := governanceAtKey{principals: records[0].principals.Key(), books: records[0].books, cut: cut}
+	memo.mu.Lock()
+	entry, ok := memo.atViews[key]
+	if !ok {
+		if memo.atViews == nil || len(memo.atViews) >= maxGovernanceViews {
+			memo.atViews = map[governanceAtKey]*governanceEntry{}
+		}
+		entry = &governanceEntry{}
+		memo.atViews[key] = entry
 	}
-	if len(memo.views) >= maxGovernanceViews {
-		clear(memo.views)
-	}
-	memo.views[key] = governanceMemo{state: state, err: err}
-	return state, err
+	memo.mu.Unlock()
+	prefix := records[:cut:cut]
+	entry.once.Do(func() { entry.state, entry.err = fold(prefix) })
+	return entry.state, entry.err
 }
