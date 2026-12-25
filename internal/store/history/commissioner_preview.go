@@ -161,11 +161,15 @@ func (s *Store) describePreparedChange(ctx context.Context, raw commissioner.Raw
 	records []commissioner.Record, catalogue commissioner.PreviewCatalogue, facts appendFacts,
 	before *commissioner.RolloverBefore, plan *commissioner.RolloverPlan, accepted bool) (commissioner.Preview, error) {
 	// One trial ledger for the whole preview, so the change's own description and the owner readings
-	// share its folds (TestPreviewReadingsIgnoreTheTrialIdentity). When it cannot be built, the
-	// description reports why, before any reading needs it.
+	// share its folds (TestPreviewReadingsIgnoreTheTrialIdentity). Errors building it fail fast
+	// before description or readings run.
 	var trial []commissioner.Record
 	if accepted && plan == nil {
-		trial, _ = commissioner.PreviewTrialAs(raw, records, s.now(), principal)
+		var err error
+		trial, err = commissioner.PreviewTrialAs(raw, records, s.now(), principal)
+		if err != nil {
+			return commissioner.Preview{}, fmt.Errorf("build preview trial: %w", err)
+		}
 	}
 	preview, err := s.describeChange(raw, records, trial, catalogue, facts)
 	if err != nil {
