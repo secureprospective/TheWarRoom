@@ -391,7 +391,13 @@ func (x *waiverExecution) chooseAward(raw *commissioner.RawCommand, w *commissio
 				return p.ID == w.Player.ID && seed.SideOf(p.Franchise) == w.Side
 			})
 	}
-	eligible, claims := x.eligibleClaims(w)
+	var eligible []string
+	var claims []commissioner.WaiverClaimResult
+	if raw.Command == commissioner.WaiverOverride {
+		eligible, claims = x.overrideClaims(w)
+	} else {
+		eligible, claims = x.eligibleClaims(w)
+	}
 	order, source, err := x.awardPriority(raw.League, w, raw.Command)
 	if err != nil && len(eligible) != 0 {
 		return err
@@ -444,6 +450,32 @@ func (x *waiverExecution) eligibleClaims(w *commissioner.WaiverWindow) ([]string
 		switch {
 		case govErr == nil && !x.claimHoldsSeat(gov, c):
 			result.Refusal = "the owner who placed this claim no longer holds the franchise seat"
+		case slices.Contains(eligible, c.Franchise):
+			result.Refusal = "another claim for this franchise was already considered"
+		default:
+			if err := waiverClaimAllows(x.assets.Snapshot, x.rules, w, c.Franchise, x.facts, x.zone, commissioner.ScopedDecisionExceptions(x.records, commissioner.ExceptionScope{Franchise: c.Franchise, Player: w.Player.ID, Transaction: c.ID}, x.now)...); err != nil {
+				result.Refusal = err.Error()
+			} else {
+				eligible = append(eligible, c.Franchise)
+			}
+		}
+		results = append(results, result)
+	}
+	return eligible, results
+}
+
+func (x *waiverExecution) overrideClaims(w *commissioner.WaiverWindow) ([]string, []commissioner.WaiverClaimResult) {
+	priorRefusal := make(map[string]string, len(w.Results))
+	for _, r := range w.Results {
+		priorRefusal[r.ID] = r.Refusal
+	}
+	eligible := []string{}
+	results := []commissioner.WaiverClaimResult{}
+	for _, c := range w.Claims {
+		result := commissioner.WaiverClaimResult{ID: c.ID}
+		switch {
+		case priorRefusal[c.ID] != "":
+			result.Refusal = priorRefusal[c.ID]
 		case slices.Contains(eligible, c.Franchise):
 			result.Refusal = "another claim for this franchise was already considered"
 		default:

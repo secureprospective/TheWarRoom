@@ -311,6 +311,83 @@ func TestSeatReplacementClearsDepartingOwnersPendingWaiverClaim(t *testing.T) {
 	}
 }
 
+func TestWaiverOverrideAfterLaterSeatChange(t *testing.T) {
+	f := newMarketFixture(t)
+	f.b.records[1].Command.Args.Native.Players = append(f.b.records[1].Command.Args.Native.Players,
+		commissioner.NativePlayer{ID: "0004", Name: "Cut One", Franchise: "franchise.01", Status: domain.RosterActive, Salary: 300, ExpirationYear: 2027})
+	f.facts["0004"] = nativecheck.PlayerFacts{Name: "Cut One"}
+	f.setup = true
+	seat := func(franchise, owner string) {
+		f.b.add(commissioner.RawCommand{League: rolloverLeague, Command: "commish.seat.replace",
+			Args:    commissioner.RawArgs{People: &commissioner.RawPeople{Franchise: franchise, Principal: owner}},
+			Request: "seat." + franchise + "." + owner, Reason: "Seat owner", Effective: "now", Visibility: "league"}, f.now)
+	}
+	seat("franchise.01", "owner.one")
+	seat("franchise.02", "owner.two")
+	seat("franchise.03", "owner.three")
+	order := make([]string, 32)
+	for i := range order {
+		order[i] = fmt.Sprintf("franchise.%02d", i+1)
+	}
+	f.act(t, commissioner.WaiverOrderSet, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Order: order}}, "creator")
+	window := f.act(t, commissioner.RosterCut, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Player: "0004", Franchise: "franchise.01"}}, "owner.one")
+	claim2 := f.act(t, commissioner.WaiverClaim, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: window, Franchise: "franchise.02"}}, "owner.two")
+	claim3 := f.act(t, commissioner.WaiverClaim, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: window, Franchise: "franchise.03"}}, "owner.three")
+	f.now = f.now.Add(7 * 24 * time.Hour)
+	f.act(t, commissioner.WaiverProcess, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: window}}, "creator")
+	f.now = f.now.Add(30 * 24 * time.Hour)
+	seat("franchise.03", "owner.three.next")
+	raw := commissioner.RawCommand{League: rolloverLeague, Command: commissioner.WaiverOverride,
+		Args:    commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Claim: claim3, Franchise: "franchise.03"}},
+		Request: "override", Reason: "Correct award", Effective: "now", Visibility: "league"}
+	if err := PrepareWaiverAppend(&raw, "creator", f.b.records, f.now, f.facts, time.UTC); err != nil {
+		t.Fatalf("correction refused after a later seat change: %v", err)
+	}
+	f.b.add(raw, f.now)
+	f.now = f.now.Add(15 * 24 * time.Hour)
+	seat("franchise.02", "owner.two.next")
+	raw2 := commissioner.RawCommand{League: rolloverLeague, Command: commissioner.WaiverOverride,
+		Args:    commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Claim: claim2, Franchise: "franchise.02"}},
+		Request: "override.back", Reason: "Correct award back", Effective: "now", Visibility: "league"}
+	if err := PrepareWaiverAppend(&raw2, "creator", f.b.records, f.now, f.facts, time.UTC); err != nil {
+		t.Fatalf("second correction back to franchise.02 refused after seat change: %v", err)
+	}
+}
+
+func TestWaiverOverrideRefusesClaimVoidedAtProcess(t *testing.T) {
+	f := newMarketFixture(t)
+	f.b.records[1].Command.Args.Native.Players = append(f.b.records[1].Command.Args.Native.Players,
+		commissioner.NativePlayer{ID: "0004", Name: "Cut One", Franchise: "franchise.01", Status: domain.RosterActive, Salary: 300, ExpirationYear: 2027})
+	f.facts["0004"] = nativecheck.PlayerFacts{Name: "Cut One"}
+	f.setup = true
+	seat := func(franchise, owner string) {
+		f.b.add(commissioner.RawCommand{League: rolloverLeague, Command: "commish.seat.replace",
+			Args:    commissioner.RawArgs{People: &commissioner.RawPeople{Franchise: franchise, Principal: owner}},
+			Request: "seat." + franchise + "." + owner, Reason: "Seat owner", Effective: "now", Visibility: "league"}, f.now)
+	}
+	seat("franchise.01", "owner.one")
+	seat("franchise.02", "owner.two")
+	seat("franchise.03", "owner.three")
+	order := make([]string, 32)
+	for i := range order {
+		order[i] = fmt.Sprintf("franchise.%02d", i+1)
+	}
+	f.act(t, commissioner.WaiverOrderSet, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Order: order}}, "creator")
+	window := f.act(t, commissioner.RosterCut, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Player: "0004", Franchise: "franchise.01"}}, "owner.one")
+	claim2 := f.act(t, commissioner.WaiverClaim, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: window, Franchise: "franchise.02"}}, "owner.two")
+	f.act(t, commissioner.WaiverClaim, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: window, Franchise: "franchise.03"}}, "owner.three")
+	seat("franchise.02", "owner.two.next")
+	f.now = f.now.Add(7 * 24 * time.Hour)
+	f.act(t, commissioner.WaiverProcess, commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Window: window}}, "creator")
+	raw := commissioner.RawCommand{League: rolloverLeague, Command: commissioner.WaiverOverride,
+		Args:    commissioner.RawArgs{Waiver: &commissioner.RawWaiverArgs{Claim: claim2, Franchise: "franchise.02"}},
+		Request: "override.voided", Reason: "Attempt voided claim", Effective: "now", Visibility: "league"}
+	err := PrepareWaiverAppend(&raw, "creator", f.b.records, f.now, f.facts, time.UTC)
+	if err == nil || !strings.Contains(err.Error(), "the corrected winner must have a legal recorded claim") {
+		t.Fatalf("expected voided claim refusal, got: %v", err)
+	}
+}
+
 // marketBodiesLedger plays every market command once, checking each appended body against its golden.
 func marketBodiesLedger(t *testing.T) *marketFixture {
 	t.Helper()
