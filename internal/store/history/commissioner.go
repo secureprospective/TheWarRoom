@@ -76,12 +76,14 @@ func commissionerRecordMeta(events []LeagueEvent) []recordMeta {
 
 // Decoded records are cached read-only; each caller gets a deep copy it may change freely.
 type recordRevision struct {
-	revision int64
-	lastID   string
-	used     uint64
-	records  []commissioner.Record
-	meta     []recordMeta
-	lineups  *commissioner.LineupLedger
+	revision             int64
+	lastID               string
+	used                 uint64
+	records              []commissioner.Record
+	meta                 []recordMeta
+	lineups              *commissioner.LineupLedger
+	hasScopedCorrelation bool
+	customCorrelation    bool
 }
 
 // nextRecordUse returns a monotonic access counter for s.records; caller holds recordsMu.
@@ -179,7 +181,7 @@ func (s *Store) cachedTransactionEntry(ctx context.Context, tx *sql.Tx, league s
 	if s.recordReadHook != nil {
 		s.recordReadHook()
 	}
-	records, meta, err := loadTransactionRecords(ctx, tx, league, base.revision, base.records, base.meta)
+	records, meta, hasScoped, custom, err := loadTransactionRecords(ctx, tx, league, base)
 	if err != nil {
 		return recordRevision{}, err
 	}
@@ -189,11 +191,13 @@ func (s *Store) cachedTransactionEntry(ctx context.Context, tx *sql.Tx, league s
 		lineups = commissioner.NewLineupLedger(records)
 	}
 	return s.commitRecordRevision(league, recordRevision{
-		revision: revision,
-		lastID:   lastID,
-		records:  records,
-		meta:     meta,
-		lineups:  lineups,
+		revision:             revision,
+		lastID:               lastID,
+		records:              records,
+		meta:                 meta,
+		lineups:              lineups,
+		hasScopedCorrelation: hasScoped,
+		customCorrelation:    custom,
 	}), nil
 }
 
@@ -221,28 +225,37 @@ func prefixMatchesInTx(ctx context.Context, tx *sql.Tx, league string, revision 
 	return err == nil && stored == lastID
 }
 
-func loadTransactionRecords(ctx context.Context, tx *sql.Tx, league string, baseRev int64, baseRecords []commissioner.Record, baseMeta []recordMeta) ([]commissioner.Record, []recordMeta, error) {
-	rows, err := tx.QueryContext(ctx, eventsQuery, league, commissioner.Stream, baseRev)
+func loadTransactionRecords(ctx context.Context, tx *sql.Tx, league string, base recordRevision) ([]commissioner.Record, []recordMeta, bool, bool, error) {
+	rows, err := tx.QueryContext(ctx, eventsQuery, league, commissioner.Stream, base.revision)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read league ledger: %w", err)
+		return nil, nil, false, false, fmt.Errorf("read league ledger: %w", err)
 	}
 	events, err := scanEvents(rows)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, false, err
 	}
 	tail, err := commissionerRecords(events)
 	if err != nil {
-		return nil, nil, commissionerCacheError{err: err}
+		return nil, nil, false, false, commissionerCacheError{err: err}
 	}
-	records := append(slices.Clone(baseRecords), tail...)
-	meta := append(slices.Clone(baseMeta), commissionerRecordMeta(events)...)
-	if baseRev == 0 || slices.ContainsFunc(tail, func(r commissioner.Record) bool { return r.Command.Command == commissioner.SeasonRollover }) {
-		records, err = loadClosedBooks(ctx, tx, league, records)
-		if err != nil {
-			return nil, nil, commissionerCacheError{err: err}
+	hasScoped, custom := base.hasScopedCorrelation, base.customCorrelation
+	for i, e := range events {
+		if strings.HasPrefix(e.CorrelationID, "recipient.") {
+			hasScoped = true
+		}
+		if e.CorrelationID != tail[i].Command.Request && e.CorrelationID != recipientRequestKey(tail[i].Principal, tail[i].Command.Request) {
+			custom = true
 		}
 	}
-	return records, meta, nil
+	records := append(slices.Clone(base.records), tail...)
+	meta := append(slices.Clone(base.meta), commissionerRecordMeta(events)...)
+	if base.revision == 0 || slices.ContainsFunc(tail, func(r commissioner.Record) bool { return r.Command.Command == commissioner.SeasonRollover }) {
+		records, err = loadClosedBooks(ctx, tx, league, records)
+		if err != nil {
+			return nil, nil, false, false, commissionerCacheError{err: err}
+		}
+	}
+	return records, meta, hasScoped, custom, nil
 }
 
 // ExecuteCommissioner performs authorization, retry lookup and append in one
@@ -359,7 +372,7 @@ func (s *Store) checkCommissionerCommand(ctx context.Context, tx *sql.Tx, raw co
 	if err != nil {
 		return "", nil, fmt.Errorf("authorize league change: %w", commissioner.Denied(err))
 	}
-	prior, retried, err := retriedReceipt(ctx, tx, raw, principal, records)
+	prior, retried, err := s.checkRetriedReceipt(ctx, tx, raw, principal, records)
 	if err != nil {
 		return "", nil, err
 	}
@@ -375,11 +388,37 @@ func (s *Store) checkCommissionerCommand(ctx context.Context, tx *sql.Tx, raw co
 	return role, nil, nil
 }
 
+func (s *Store) canUseRetryIndex(ctx context.Context, league string, recordCount int) bool {
+	if commissioner.HasPrincipals(ctx) {
+		return false
+	}
+	s.recordsMu.Lock()
+	hit, ok := s.records[league]
+	s.recordsMu.Unlock()
+	if !ok || len(hit.records) != recordCount || hit.customCorrelation {
+		return false
+	}
+	if !commissioner.HasRecipient(ctx) && hit.hasScopedCorrelation {
+		return false
+	}
+	return true
+}
+
+func (s *Store) checkRetriedReceipt(ctx context.Context, tx *sql.Tx, raw commissioner.RawCommand, principal string,
+	records []commissioner.Record) (commissioner.Receipt, bool, error) {
+	return retriedReceiptWithMode(ctx, tx, raw, principal, records, s.canUseRetryIndex(ctx, raw.League, len(records)))
+}
+
 // retriedReceipt returns the stored receipt when this request was already recorded, and refuses a
 // request key reused for a different change.
 func retriedReceipt(ctx context.Context, tx *sql.Tx, raw commissioner.RawCommand, principal string,
 	records []commissioner.Record) (commissioner.Receipt, bool, error) {
-	if tx == nil {
+	return retriedReceiptWithMode(ctx, tx, raw, principal, records, true)
+}
+
+func retriedReceiptWithMode(ctx context.Context, tx *sql.Tx, raw commissioner.RawCommand, principal string,
+	records []commissioner.Record, useIndex bool) (commissioner.Receipt, bool, error) {
+	if tx == nil || !useIndex || commissioner.HasPrincipals(ctx) {
 		return retriedReceiptScan(ctx, raw, principal, records)
 	}
 	resolved := commissioner.PrincipalFor(records, principal)
@@ -388,28 +427,42 @@ func retriedReceipt(ctx context.Context, tx *sql.Tx, raw commissioner.RawCommand
 	if commissioner.HasRecipient(ctx) {
 		keys = []string{scoped, raw.Request}
 	}
+	var minRev int64
 	for _, key := range keys {
-		var revision int64
-		// Literal stream='commissioner' lets SQLite select the commissioner_request partial index at prepare time.
-		err := tx.QueryRowContext(ctx, `SELECT revision FROM league_event WHERE league=? AND stream='commissioner' AND correlation_id=?`, raw.League, key).Scan(&revision)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue
-		}
+		revision, ok, err := lookupRetryRevision(ctx, tx, raw, principal, records, key)
 		if err != nil {
-			return commissioner.Receipt{}, false, fmt.Errorf("lookup league retry: %w", err)
+			return commissioner.Receipt{}, false, err
 		}
-		if revision >= 1 && revision <= int64(len(records)) {
-			r := records[revision-1]
-			if r.Receipt.Revision == revision && r.Command.Request == raw.Request &&
-				(!commissioner.HasRecipient(ctx) || commissioner.SamePrincipal(records, principal, r.Principal)) {
-				return matchRetriedRecord(raw, principal, r, records)
-			}
+		if ok && (minRev == 0 || revision < minRev) {
+			minRev = revision
 		}
 	}
-	if commissioner.HasPrincipals(ctx) {
-		return retriedReceiptScan(ctx, raw, principal, records)
+	if minRev > 0 {
+		return matchRetriedRecord(raw, principal, records[minRev-1], records)
 	}
 	return commissioner.Receipt{}, false, nil
+}
+
+func lookupRetryRevision(ctx context.Context, tx *sql.Tx, raw commissioner.RawCommand, principal string,
+	records []commissioner.Record, key string) (int64, bool, error) {
+	var revision int64
+	// Literal stream='commissioner' lets SQLite select the commissioner_request partial index at prepare time.
+	err := tx.QueryRowContext(ctx, `SELECT revision FROM league_event WHERE league=? AND stream='commissioner' AND correlation_id=?`, raw.League, key).Scan(&revision)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("lookup league retry: %w", err)
+	}
+	if revision < 1 || revision > int64(len(records)) {
+		return 0, false, nil
+	}
+	r := records[revision-1]
+	if r.Receipt.Revision != revision || r.Command.Request != raw.Request ||
+		(commissioner.HasRecipient(ctx) && !commissioner.SamePrincipal(records, principal, r.Principal)) {
+		return 0, false, nil
+	}
+	return revision, true, nil
 }
 
 func retriedReceiptScan(ctx context.Context, raw commissioner.RawCommand, principal string,

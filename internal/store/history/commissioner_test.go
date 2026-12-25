@@ -1,6 +1,8 @@
 package history
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -409,4 +411,216 @@ func testRetriedReceiptIndexVsScan(t *testing.T, s *Store, pools *db.Pools) {
 	if got, ok, err := retriedReceipt(t.Context(), tx, records[0].Command, records[0].Principal, withSynthetic); err != nil || !ok || got != records[0].Receipt {
 		t.Fatalf("real indexed record did not match: got=%+v ok=%v err=%v", got, ok, err)
 	}
+}
+
+func insertDirectCommissionerEvent(t *testing.T, s *Store, pools *db.Pools, raw commissioner.RawCommand, principal, entry, correlationID string, expectedRev int64) commissioner.Receipt {
+	t.Helper()
+	prepared, canonical, err := preparedCommand(raw, principal, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	definition, err := prepared.EffectiveDefinition()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared.Gravity = definition.Gravity
+	now := s.now().UTC()
+	receipt := commissioner.Receipt{
+		Entry:      entry,
+		League:     prepared.League,
+		Revision:   expectedRev + 1,
+		RecordedAt: now,
+		Message:    "Recorded in the league ledger.",
+	}
+	record := commissioner.Record{
+		CommandVersion: commissioner.DurableCommandVersion,
+		Command:        prepared,
+		Principal:      principal,
+		Role:           "commissioner",
+		Gravity:        definition.Gravity,
+		Canonical:      canonical,
+		Receipt:        receipt,
+	}
+	hash := sha256.Sum256([]byte(canonical))
+	event := LeagueEvent{
+		ID:            entry,
+		League:        prepared.League,
+		Stream:        commissioner.Stream,
+		EffectiveAt:   now,
+		RecordedAt:    now,
+		Actor:         principal,
+		Scope:         prepared.Visibility,
+		Kind:          prepared.Command,
+		Payload:       EventPayload{Version: eventPayloadVersion, Commissioner: &record},
+		InputHash:     hex.EncodeToString(hash[:]),
+		CorrelationID: correlationID,
+	}
+	tx, err := pools.BeginWrite(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := s.insertEvent(t.Context(), tx, event, expectedRev); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	return receipt
+}
+
+func TestRetriedReceiptEarliestMatchAndTransferCompatibility(t *testing.T) {
+	t.Parallel()
+
+	t.Run("bare before scoped returns earliest", func(t *testing.T) {
+		t.Parallel()
+		s, _, pools := newStore(t)
+		if _, err := s.ExecuteCommissioner(t.Context(), createCommand(), "creator", nil); err != nil {
+			t.Fatal(err)
+		}
+		cmd := peopleCommand("commish.franchise.edit", commissioner.RawPeople{Franchise: "franchise.01", Name: "Falcons", Abbreviation: "FAL"}, 1)
+		cmd.Request = "bare-before-scoped"
+		bareReceipt, err := s.ExecuteCommissioner(t.Context(), cmd, "creator", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		scopedReceipt := insertDirectCommissionerEvent(t, s, pools, cmd, "creator", "act.scoped-rev3", recipientRequestKey("creator", cmd.Request), 2)
+
+		ctx := commissioner.WithRecipient(t.Context(), "creator", s.now().UTC())
+		records, err := s.nativeRecords(t.Context(), "native.test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := pools.Read().BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if got, ok, err := retriedReceipt(ctx, tx, cmd, "creator", records); err != nil || !ok || got != bareReceipt {
+			t.Fatalf("retriedReceipt bare+scoped: got=%+v ok=%v err=%v; want rev 2 %+v (not rev 3 %+v)", got, ok, err, bareReceipt, scopedReceipt)
+		}
+		_ = tx.Rollback()
+
+		retry, err := s.ExecuteCommissioner(ctx, cmd, "creator", nil)
+		if err != nil || retry.Entry != bareReceipt.Entry || retry.Entry == scopedReceipt.Entry {
+			t.Fatalf("ExecuteCommissioner bare+scoped: got=%+v err=%v; want entry=%s", retry, err, bareReceipt.Entry)
+		}
+		if events, err := s.Events(t.Context(), "native.test", commissioner.Stream, 0); err != nil || len(events) != 3 {
+			t.Fatalf("retry appended duplicate: len=%d err=%v", len(events), err)
+		}
+	})
+
+	t.Run("earlier alias scoped row and later account bare row", func(t *testing.T) {
+		t.Parallel()
+		s, _, pools := newStore(t)
+		if _, err := s.ExecuteCommissioner(t.Context(), createCommand(), "legacy-owner", nil); err != nil {
+			t.Fatal(err)
+		}
+		now := s.now().UTC()
+		legacyCtx := commissioner.WithRecipient(t.Context(), "legacy-owner", now)
+		ledger, err := s.CommissionerLedger(legacyCtx, "native.test", "legacy-owner", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := peopleCommand("commish.franchise.edit", commissioner.RawPeople{Franchise: "franchise.01", Name: "Hawks", Abbreviation: "HWK"}, ledger.Revision)
+		cmd.Request = "alias-before-account"
+		orig, err := s.ExecuteCommissioner(legacyCtx, cmd, "legacy-owner", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		const account = "acct.12345678-1234-4234-8234-123456789abc"
+		later := insertDirectCommissionerEvent(t, s, pools, cmd, account, "act.acct-bare-rev3", cmd.Request, 2)
+
+		acctCtx := commissioner.WithRecipient(aliasContext(t, "native.test", account, "legacy-owner"), account, now)
+		records, err := s.nativeRecords(acctCtx, "native.test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := pools.Read().BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if got, ok, err := retriedReceipt(acctCtx, tx, cmd, account, records); err != nil || !ok || got.Revision != 2 || got.Entry != orig.Entry {
+			t.Fatalf("retriedReceipt alias+bare: got=%+v ok=%v err=%v; want rev 2 entry=%s (not %s)", got, ok, err, orig.Entry, later.Entry)
+		}
+		_ = tx.Rollback()
+
+		retry, err := s.ExecuteCommissioner(acctCtx, cmd, account, nil)
+		if err != nil || retry.Entry != orig.Entry || retry.Entry == later.Entry {
+			t.Fatalf("ExecuteCommissioner alias+bare: got=%+v err=%v; want entry=%s", retry, err, orig.Entry)
+		}
+		if events, err := s.Events(t.Context(), "native.test", commissioner.Stream, 0); err != nil || len(events) != 3 {
+			t.Fatalf("retry appended duplicate: len=%d err=%v", len(events), err)
+		}
+	})
+
+	t.Run("custom transfer correlation ID", func(t *testing.T) {
+		t.Parallel()
+		s, _, pools := newStore(t)
+		if _, err := s.ExecuteCommissioner(t.Context(), createCommand(), "creator", nil); err != nil {
+			t.Fatal(err)
+		}
+		cmd := peopleCommand("commish.franchise.edit", commissioner.RawPeople{Franchise: "franchise.01", Name: "Bears", Abbreviation: "CHI"}, 1)
+		cmd.Request = "transfer-req"
+		transferReceipt := insertDirectCommissionerEvent(t, s, pools, cmd, "creator", "act.transfer-rev2", "custom-transfer-corr", 1)
+
+		retry, err := s.ExecuteCommissioner(t.Context(), cmd, "creator", nil)
+		if err != nil || retry != transferReceipt {
+			t.Fatalf("ExecuteCommissioner custom transfer retry: got=%+v err=%v; want %+v", retry, err, transferReceipt)
+		}
+		if events, err := s.Events(t.Context(), "native.test", commissioner.Stream, 0); err != nil || len(events) != 2 {
+			t.Fatalf("transfer retry appended duplicate: len=%d err=%v", len(events), err)
+		}
+
+		tx, err := pools.Read().BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		records, err := s.transactionRecords(t.Context(), tx, "native.test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		prepared, _, err := preparedCommand(cmd, "creator", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, checkedRetry, err := s.checkCommissionerCommand(t.Context(), tx, prepared, "creator", nil, records, appendFacts{}, s.now().UTC())
+		if err != nil || checkedRetry == nil || *checkedRetry != transferReceipt {
+			t.Fatalf("checkCommissionerCommand custom transfer retry: retry=%+v err=%v; want %+v", checkedRetry, err, transferReceipt)
+		}
+	})
+
+	t.Run("local request colliding with another principal scoped row", func(t *testing.T) {
+		t.Parallel()
+		s, _, _ := newStore(t)
+		if _, err := s.ExecuteCommissioner(t.Context(), createCommand(), "creator", nil); err != nil {
+			t.Fatal(err)
+		}
+		executePeople(t, s, "creator", "commish.role.grant", commissioner.RawPeople{Principal: "owner-1", Role: governance.CoCommissioner}, 1)
+		executePeople(t, s, "creator", "commish.role.grant", commissioner.RawPeople{Principal: "owner-2", Role: governance.CoCommissioner}, 2)
+
+		ctx1 := commissioner.WithRecipient(t.Context(), "owner-1", s.now().UTC())
+		ledger1, err := s.CommissionerLedger(ctx1, "native.test", "owner-1", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd1 := peopleCommand("commish.franchise.edit", commissioner.RawPeople{Franchise: "franchise.01", Name: "Falcons", Abbreviation: "FAL"}, ledger1.Revision)
+		cmd1.Request = "local-vs-scoped-collision"
+		if _, err := s.ExecuteCommissioner(ctx1, cmd1, "owner-1", nil); err != nil {
+			t.Fatal(err)
+		}
+
+		cmd2 := peopleCommand("commish.franchise.edit", commissioner.RawPeople{Franchise: "franchise.02", Name: "Ravens", Abbreviation: "RAV"}, 4)
+		cmd2.Request = "local-vs-scoped-collision"
+		var refusal *commissioner.Refusal
+		if _, err := s.ExecuteCommissioner(t.Context(), cmd2, "owner-2", nil); !errors.As(err, &refusal) ||
+			!strings.Contains(err.Error(), "this request was already used for a different change") {
+			t.Fatalf("expected request reuse refusal, got %v", err)
+		}
+		if events, err := s.Events(t.Context(), "native.test", commissioner.Stream, 0); err != nil || len(events) != 4 {
+			t.Fatalf("collision appended event: len=%d err=%v", len(events), err)
+		}
+	})
 }
