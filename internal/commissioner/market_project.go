@@ -327,7 +327,7 @@ func projectOtherWaiver(seed *RawNativeSnapshot, state *MarketBook, r Record, re
 		if err != nil {
 			return err
 		}
-		if claim.Franchise != args.Franchise || !SamePrincipal(records, claim.Principal, r.Principal) || w.Processed {
+		if !claim.OwnedBy(records, args.Franchise, r.Principal) || w.Processed {
 			return fmt.Errorf("cancel only your own unprocessed waiver claim")
 		}
 		w.Claims = slices.DeleteFunc(w.Claims, func(c WaiverBookClaim) bool { return c.ID == args.Claim })

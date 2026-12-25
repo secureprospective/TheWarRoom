@@ -148,6 +148,11 @@ type WaiverWindow struct {
 
 type WaiverBookClaim struct{ ID, Franchise, Principal string }
 
+// OwnedBy reports whether c is a claim for franchise placed by principal (or a verified alias).
+func (c WaiverBookClaim) OwnedBy(records []Record, franchise, principal string) bool {
+	return c.Franchise == franchise && SamePrincipal(records, c.Principal, principal)
+}
+
 type MarketBook struct {
 	OLine       *OLineOutcome `json:",omitempty"`
 	Windows     []WaiverWindow
@@ -217,7 +222,7 @@ func (s *MarketBook) PendingClaimIDsFor(franchise, principal string, records []R
 	pending := []string{}
 	for _, id := range s.PendingClaimIDs(franchise) {
 		_, claim, err := s.Claim(id)
-		if err == nil && SamePrincipal(records, claim.Principal, principal) {
+		if err == nil && claim.OwnedBy(records, franchise, principal) {
 			pending = append(pending, id)
 		}
 	}

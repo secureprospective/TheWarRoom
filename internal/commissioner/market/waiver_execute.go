@@ -7,7 +7,6 @@ import (
 
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
 	"github.com/secureprospective/TheWarRoom/internal/domain"
-	"github.com/secureprospective/TheWarRoom/internal/governance"
 	"github.com/secureprospective/TheWarRoom/internal/leaguerules"
 	"github.com/secureprospective/TheWarRoom/internal/nativecheck"
 )
@@ -301,7 +300,7 @@ func (x *waiverExecution) claim(raw *commissioner.RawCommand) error {
 		return fmt.Errorf("players stay on their own side of the league: claim only players cut on your side")
 	}
 	for _, c := range w.Claims {
-		if c.Franchise == franchise && commissioner.SamePrincipal(x.records, c.Principal, x.principal) {
+		if c.OwnedBy(x.records, franchise, x.principal) {
 			return fmt.Errorf("you already claimed this player")
 		}
 	}
@@ -375,14 +374,14 @@ func (x *waiverExecution) award(raw *commissioner.RawCommand) error {
 	if x.rules.Contracts.ClaimClearsDeadCap.State != leaguerules.IsKnown {
 		return fmt.Errorf("waiver dead money relief needs a ruling")
 	}
-	if err := x.chooseAward(raw, w, policy); err != nil {
+	if err := x.chooseAward(raw, w, policy, closeAt); err != nil {
 		return err
 	}
 	raw.Args.WaiverOutcome.CloseAt = closeAt
 	return nil
 }
 
-func (x *waiverExecution) chooseAward(raw *commissioner.RawCommand, w *commissioner.WaiverWindow, policy nativecheck.WaiverPolicy) error {
+func (x *waiverExecution) chooseAward(raw *commissioner.RawCommand, w *commissioner.WaiverWindow, policy nativecheck.WaiverPolicy, closeAt time.Time) error {
 	// A correction tests the incoming contract without counting the previous winner twice.
 	if w.Winner != "" {
 		seed := x.assets.Snapshot
@@ -396,7 +395,7 @@ func (x *waiverExecution) chooseAward(raw *commissioner.RawCommand, w *commissio
 	if raw.Command == commissioner.WaiverOverride {
 		eligible, claims = x.overrideClaims(w)
 	} else {
-		eligible, claims = x.eligibleClaims(w)
+		eligible, claims = x.eligibleClaims(w, closeAt)
 	}
 	order, source, err := x.awardPriority(raw.League, w, raw.Command)
 	if err != nil && len(eligible) != 0 {
@@ -441,14 +440,14 @@ func (x *waiverExecution) awardPriority(league string, w *commissioner.WaiverWin
 	return x.priority(league)
 }
 
-func (x *waiverExecution) eligibleClaims(w *commissioner.WaiverWindow) ([]string, []commissioner.WaiverClaimResult) {
-	gov, govErr := commissioner.GovernanceState(x.records)
+func (x *waiverExecution) eligibleClaims(w *commissioner.WaiverWindow, closeAt time.Time) ([]string, []commissioner.WaiverClaimResult) {
+	gov, govErr := commissioner.GovernanceStateAt(x.records, closeAt)
 	eligible := []string{}
 	results := []commissioner.WaiverClaimResult{}
 	for _, c := range w.Claims {
 		result := commissioner.WaiverClaimResult{ID: c.ID}
 		switch {
-		case govErr == nil && !x.claimHoldsSeat(gov, c):
+		case govErr == nil && !commissioner.WaiverClaimHoldsSeatAt(x.records, gov, c):
 			result.Refusal = "the owner who placed this claim no longer holds the franchise seat"
 		case slices.Contains(eligible, c.Franchise):
 			result.Refusal = "another claim for this franchise was already considered"
@@ -488,18 +487,4 @@ func (x *waiverExecution) overrideClaims(w *commissioner.WaiverWindow) ([]string
 		results = append(results, result)
 	}
 	return eligible, results
-}
-
-func (x *waiverExecution) claimHoldsSeat(gov governance.State, c commissioner.WaiverBookClaim) bool {
-	f, ok := gov.Franchise(governance.FranchiseID(c.Franchise))
-	if !ok {
-		return true
-	}
-	if f.Seat != "" {
-		return commissioner.SamePrincipal(x.records, c.Principal, string(f.Seat))
-	}
-	if f.Caretaker != "" && gov.HasRole(f.Caretaker, governance.Commissioner) {
-		return commissioner.SamePrincipal(x.records, c.Principal, string(f.Caretaker))
-	}
-	return true
 }
