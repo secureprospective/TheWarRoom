@@ -649,30 +649,39 @@ func (s *Store) appendAdmittedCommissionerWithStamp(ctx context.Context, tx *sql
 	if _, err := s.insertEvent(ctx, tx, event, int64(len(req.records))); err != nil {
 		return commissioner.Receipt{}, restoreLinkStamp{}, false, err
 	}
-	var stamp restoreLinkStamp
-	var hasStamp bool
-	if !req.deferRosterRestore {
-		if commissioner.RosterRestoreInvariant(raw) {
-			stamp, hasStamp, err = readRestoreLinkStamp(ctx, tx)
-			if err != nil {
-				return commissioner.Receipt{}, restoreLinkStamp{}, false, err
-			}
-			if hasStamp && !s.restoreLinkStampMatches(raw.League, stamp) {
-				if err := refreshRosterRestoreIdentities(ctx, tx, raw.League); err != nil {
-					return commissioner.Receipt{}, restoreLinkStamp{}, false, err
-				}
-			}
-		} else {
-			if err := saveRosterRestorePoint(ctx, tx, raw.League, append(slices.Clone(req.records), record)); err != nil {
-				return commissioner.Receipt{}, restoreLinkStamp{}, false, err
-			}
-			stamp, hasStamp, err = readRestoreLinkStamp(ctx, tx)
-			if err != nil {
-				return commissioner.Receipt{}, restoreLinkStamp{}, false, err
-			}
-		}
+	stamp, hasStamp, err := s.maintainRosterRestore(ctx, tx, req, record)
+	if err != nil {
+		return commissioner.Receipt{}, restoreLinkStamp{}, false, err
 	}
 	return receipt, stamp, hasStamp, nil
+}
+
+func (s *Store) maintainRosterRestore(ctx context.Context, tx *sql.Tx, req appendRequest, record commissioner.Record) (restoreLinkStamp, bool, error) {
+	if req.deferRosterRestore {
+		return restoreLinkStamp{}, false, nil
+	}
+	raw := req.raw
+	if !commissioner.RosterRestoreInvariant(raw) {
+		if err := saveRosterRestorePoint(ctx, tx, raw.League, append(slices.Clone(req.records), record)); err != nil {
+			return restoreLinkStamp{}, false, err
+		}
+		return readRestoreLinkStamp(ctx, tx)
+	}
+	stamp, hasStamp, err := readRestoreLinkStamp(ctx, tx)
+	if err != nil {
+		return restoreLinkStamp{}, false, err
+	}
+	if hasStamp && !s.restoreLinkStampMatches(raw.League, stamp) {
+		if err := refreshRosterRestoreIdentities(ctx, tx, raw.League); err != nil {
+			return restoreLinkStamp{}, false, err
+		}
+	}
+	if s.verifyRestoreSkip {
+		if err := verifySkippedRosterRestore(ctx, tx, raw, append(slices.Clone(req.records), record)); err != nil {
+			return restoreLinkStamp{}, false, err
+		}
+	}
+	return stamp, hasStamp, nil
 }
 
 func (s *Store) CommissionerLedger(ctx context.Context, league, principal string,

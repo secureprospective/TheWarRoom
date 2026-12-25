@@ -30,7 +30,7 @@ func TestRosterRestoreInvariantAllowlistAndDefaults(t *testing.T) {
 			t.Errorf("non-stat command %q unexpectedly matched IsStatCommand", cmd)
 		}
 	}
-	sideOrRosterFields := map[string]bool{
+	rosterAffectingRuleFields := map[string]bool{
 		poolsField:       true,
 		alignmentField:   true,
 		conferencesField: true,
@@ -46,9 +46,15 @@ func TestRosterRestoreInvariantAllowlistAndDefaults(t *testing.T) {
 	}
 	for _, f := range leaguerules.Catalogue() {
 		path := string(f.Path)
-		want := !sideOrRosterFields[path]
-		if got := RosterRestoreInvariant(RawCommand{Command: RulesSet, Args: RawArgs{Field: path}}); got != want {
-			t.Errorf("RulesSet(%q): RosterRestoreInvariant=%v, want %v", path, got, want)
+		invariant := RosterRestoreInvariant(RawCommand{Command: RulesSet, Args: RawArgs{Field: path}})
+		if rosterAffectingRuleFields[path] {
+			if invariant {
+				t.Errorf("RulesSet(%q) is listed as roster-affecting and must save a restore point", path)
+			}
+			continue
+		}
+		if !invariant {
+			t.Errorf("classify catalogue rule field %q: keep it saving restore points (add to rosterAffectingRuleFields) or add to rosterInvariantRuleField only after proving invariance with TWR_VERIFY_RESTORE_SKIP=1", path)
 		}
 	}
 	statCommands := []string{StatApprove, StatReject, StatCorrect}

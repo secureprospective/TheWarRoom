@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
@@ -294,5 +295,69 @@ func TestRosterRestoreRefreshesIdentitiesAfterLinkPlayerIDsWithoutReplay(t *test
 		Visibility: "league",
 	}, "creator", nil); err != nil {
 		t.Fatalf("second invariant command rewrote restore point instead of hitting stamp cache: %v", err)
+	}
+}
+
+func TestRosterRestoreSkipVerificationHook(t *testing.T) {
+	t.Setenv("TWR_VERIFY_RESTORE_SKIP", "1")
+	s, seed := seededRecoveryStore(t)
+	if !s.verifyRestoreSkip {
+		t.Fatal("expected verifyRestoreSkip enabled when TWR_VERIFY_RESTORE_SKIP=1")
+	}
+	invariants := []commissioner.RawCommand{
+		{League: seed.League, Command: commissioner.RulesSet,
+			Args:     commissioner.RawArgs{Field: "cap.amount", Value: []byte("25000000000000")},
+			Expected: 2, Request: "hook-rule", Reason: "Rule change", Effective: "now", Visibility: "league"},
+		{League: seed.League, Command: commissioner.NotePost,
+			Args:     commissioner.RawArgs{Note: &commissioner.RawNote{Text: "Hook note"}},
+			Expected: 3, Request: "hook-note", Reason: "Post note", Effective: "now", Visibility: "league"},
+		{League: seed.League, Command: commissioner.NoticePublish,
+			Args:     commissioner.RawArgs{Note: &commissioner.RawNote{Text: "Hook notice"}},
+			Expected: 4, Request: "hook-notice", Reason: "Post notice", Effective: "now", Visibility: "league"},
+		{League: seed.League, Command: "commish.seat.replace",
+			Args:     commissioner.RawArgs{People: &commissioner.RawPeople{Franchise: "franchise.01", Principal: "owner.one"}},
+			Expected: 5, Request: "hook-seat", Reason: "Seat owner", Effective: "now", Visibility: "league"},
+	}
+	for _, cmd := range invariants {
+		if _, err := s.ExecuteCommissioner(t.Context(), cmd, "creator", nil); err != nil {
+			t.Fatalf("invariant command %s failed restore skip verification: %v", cmd.Command, err)
+		}
+	}
+
+	records, err := s.nativeRecords(t.Context(), seed.League)
+	if err != nil {
+		t.Fatal(err)
+	}
+	years, salary := 3, domain.Money(99999999)
+	edit := commissioner.RawCommand{League: seed.League, Command: commissioner.ContractEdit,
+		Args:     commissioner.RawArgs{Override: &commissioner.RawNativeOverride{Player: "0099", Years: &years, Salary: &salary}},
+		Expected: int64(len(records)), Request: "hook-mut-contract", Reason: "Edit contract", Effective: "now", Visibility: "league"}
+	prepared, canonical, err := preparedCommand(edit, "creator", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := commissioner.Record{
+		CommandVersion: commissioner.DurableCommandVersion,
+		Command:        prepared,
+		Principal:      "creator",
+		Role:           "commissioner",
+		Gravity:        "G3",
+		Canonical:      canonical,
+		Receipt: commissioner.Receipt{
+			Entry:      "act.hook-mut-contract",
+			League:     seed.League,
+			Revision:   int64(len(records)) + 1,
+			RecordedAt: s.now().UTC(),
+			Message:    "Recorded in the league ledger.",
+		},
+	}
+	tx, err := s.pools.BeginWrite(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	err = verifySkippedRosterRestore(t.Context(), tx, prepared, append(records, rec))
+	if err == nil || !strings.Contains(err.Error(), "would have changed") {
+		t.Fatalf("expected verifySkippedRosterRestore to reject mutating ContractEdit, got: %v", err)
 	}
 }

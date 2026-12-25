@@ -84,6 +84,59 @@ func refreshRosterRestoreIdentities(ctx context.Context, tx *sql.Tx, league stri
 	return nil
 }
 
+func verifySkippedRosterRestore(ctx context.Context, tx *sql.Tx, raw commissioner.RawCommand, records []commissioner.Record) error {
+	point, seeded, err := commissioner.RosterRestorePoint(raw.League, records)
+	if err != nil {
+		return fmt.Errorf("verify skipped roster restore on %s: %w", raw.Command, err)
+	}
+	if !seeded {
+		return nil
+	}
+	var body string
+	err = tx.QueryRowContext(ctx, `SELECT payload FROM league_roster_restore WHERE league=?`, raw.League).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("roster restore skip on %s (field %q) missed initial restore point", raw.Command, raw.Args.Field)
+	}
+	if err != nil {
+		return fmt.Errorf("verify skipped roster restore read on %s: %w", raw.Command, err)
+	}
+	candidate, err := json.Marshal(point)
+	if err != nil {
+		return fmt.Errorf("encode verified roster restore point: %w", err)
+	}
+	var sameSnapshot bool
+	err = tx.QueryRowContext(ctx, `SELECT json_extract(payload,'$.snapshot')=json_extract(?1,'$.snapshot') FROM league_roster_restore WHERE league=?`, string(candidate), raw.League).Scan(&sameSnapshot)
+	if err != nil {
+		return fmt.Errorf("compare verified roster restore snapshot: %w", err)
+	}
+	if !sameSnapshot {
+		return fmt.Errorf("roster restore skip on %s (field %q) would have changed stored restore snapshot", raw.Command, raw.Args.Field)
+	}
+	return verifySkippedRosterIdentities(ctx, tx, raw, body)
+}
+
+func verifySkippedRosterIdentities(ctx context.Context, tx *sql.Tx, raw commissioner.RawCommand, body string) error {
+	var installed bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='player_ownership')`).Scan(&installed); err != nil {
+		return fmt.Errorf("check player identity schema for restore verification: %w", err)
+	}
+	if !installed {
+		return nil
+	}
+	var stored commissioner.RawRosterRestorePoint
+	if err := json.Unmarshal([]byte(body), &stored); err != nil {
+		return fmt.Errorf("decode stored roster restore point: %w", err)
+	}
+	identities, err := db.RosterIdentities(ctx, tx, raw.League)
+	if err != nil {
+		return fmt.Errorf("read roster identities for restore verification: %w", err)
+	}
+	if (len(stored.Identities) != 0 || len(identities) != 0) && !reflect.DeepEqual(stored.Identities, identities) {
+		return fmt.Errorf("roster restore skip on %s (field %q) would have changed stored restore identities", raw.Command, raw.Args.Field)
+	}
+	return nil
+}
+
 func addRosterRestorePoints(ctx context.Context, tx *sql.Tx) error {
 	if err := db.CreateLeagueRecovery(ctx, tx); err != nil {
 		return fmt.Errorf("prepare league roster recovery: %w", err)
