@@ -37,7 +37,7 @@ func (s *Store) RecoveryDigests(ctx context.Context) (RecoveryDigests, error) {
 		return out, err
 	}
 	for _, league := range leagues {
-		records, err := s.leagueRecords(ctx, league.ID)
+		records, err := s.SharedCommissionerRecords(ctx, league.ID)
 		if err != nil {
 			return out, err
 		}

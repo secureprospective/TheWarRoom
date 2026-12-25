@@ -131,6 +131,169 @@ func TestSharedRecordsStayUnchangedByReadings(t *testing.T) {
 	}
 }
 
+func seedCommissionerReadingsLeague(t *testing.T) (*Store, string) {
+	t.Helper()
+	s, _, _ := newStore(t)
+	ctx := t.Context()
+	if _, err := s.TransferIdentity(ctx); err != nil {
+		t.Fatal(err)
+	}
+	const league = "native.test"
+	if _, err := s.ExecuteCommissioner(ctx, createCommand(), "creator", nil); err != nil {
+		t.Fatal(err)
+	}
+	note := commissioner.RawCommand{
+		League: league, Command: commissioner.NotePost,
+		Args:   commissioner.RawArgs{Note: &commissioner.RawNote{Text: "Week 1 note", Pin: true}},
+		Reason: "post note", Expected: 1, Request: "note.1", Effective: "now", Visibility: "league",
+	}
+	if _, err := s.ExecuteCommissioner(ctx, note, "creator", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ExecuteCommissioner(ctx, ruleCommand("roster.limits", `{"min":20,"max":70}`, "next_rollover", "rule edit", 2), "creator", nil); err != nil {
+		t.Fatal(err)
+	}
+	executePeople(t, s, "creator", "commish.seat.replace", commissioner.RawPeople{Franchise: "franchise.01", Principal: "owner"}, 3)
+	return s, league
+}
+
+func assertGovernanceReadingsMatchOwned(t *testing.T, s *Store, league string, owned []commissioner.Record) {
+	t.Helper()
+	ctx := t.Context()
+	people, err := s.CommissionerPeople(ctx, league, "creator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPeople, err := commissioner.PeopleReading(league, "creator", owned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPeople.Revision = commissioner.ViewRevision(ctx, owned, wantPeople.Revision)
+	if !reflect.DeepEqual(people, wantPeople) {
+		t.Fatalf("CommissionerPeople mismatch")
+	}
+	rules, err := s.CommissionerRules(ctx, league)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRules, err := commissioner.RulesReading(league, owned, s.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRules.Revision = commissioner.ViewRevision(ctx, owned, wantRules.Revision)
+	if !reflect.DeepEqual(rules, wantRules) {
+		t.Fatalf("CommissionerRules mismatch")
+	}
+	jobs, err := s.CommissionerJobs(ctx, league)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantJobs, err := commissioner.JobsReading(league, owned, s.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantJobs.Revision = commissioner.ViewRevision(ctx, owned, wantJobs.Revision)
+	if !reflect.DeepEqual(jobs, wantJobs) {
+		t.Fatalf("CommissionerJobs mismatch")
+	}
+}
+
+func assertNoticeAndDigestReadingsMatchOwned(t *testing.T, s *Store, league string, owned []commissioner.Record) {
+	t.Helper()
+	ctx := t.Context()
+	notes, err := s.CommissionerNotes(ctx, league)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantNotes, err := commissioner.NotesReading(league, owned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantNotes.Revision = commissioner.ViewRevision(ctx, owned, wantNotes.Revision)
+	if !reflect.DeepEqual(notes, wantNotes) {
+		t.Fatalf("CommissionerNotes mismatch")
+	}
+	digests, err := s.CommissionerDigests(ctx, league, "creator", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := commissioner.GovernanceState(owned)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantDigests, err := commissioner.DigestsReading(league, "creator", owned, commissioner.GovernanceAuthorizer{State: state})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(digests, wantDigests) {
+		t.Fatalf("CommissionerDigests mismatch")
+	}
+}
+
+func assertConcurrentCommissionerReadings(t *testing.T, s *Store, league string) {
+	t.Helper()
+	ctx := t.Context()
+	calls := []func() error{
+		func() error { _, err := s.CommissionerNotes(ctx, league); return err },
+		func() error { _, err := s.CommissionerPeople(ctx, league, "creator"); return err },
+		func() error { _, err := s.CommissionerRules(ctx, league); return err },
+		func() error { _, err := s.CommissionerJobs(ctx, league); return err },
+		func() error { _, err := s.CommissionerDigests(ctx, league, "creator", nil); return err },
+	}
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, call := range calls {
+		for range 2 {
+			wg.Go(func() {
+				<-start
+				for range 6 {
+					if err := call(); err != nil {
+						t.Error(err)
+						return
+					}
+				}
+			})
+		}
+	}
+	close(start)
+	wg.Wait()
+}
+
+func TestSharedRecordsStayUnchangedByCommissionerReadings(t *testing.T) {
+	t.Parallel()
+	s, league := seedCommissionerReadingsLeague(t)
+	ctx := t.Context()
+	if _, err := s.nativeRecords(ctx, league); err != nil {
+		t.Fatal(err)
+	}
+	s.recordsMu.Lock()
+	held := s.records[league].records
+	s.recordsMu.Unlock()
+	want := ledgerViews(held)
+
+	owned, err := s.HeldCommissionerRecords(ctx, league)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertGovernanceReadingsMatchOwned(t, s, league, owned)
+	assertNoticeAndDigestReadingsMatchOwned(t, s, league, owned)
+
+	recovery, err := s.RecoveryDigests(ctx)
+	if err != nil || len(recovery.Leagues) != 1 || recovery.Leagues[0].Entries != len(owned) {
+		t.Fatalf("RecoveryDigests: %+v, err=%v", recovery, err)
+	}
+	if err := s.CheckTransferCommissioner(ctx, league, "creator"); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(ledgerViews(held), want) {
+		t.Fatal("a commissioner reading wrote into the shared ledger snapshot")
+	}
+	assertConcurrentCommissionerReadings(t, s, league)
+	if !reflect.DeepEqual(ledgerViews(held), want) {
+		t.Fatal("concurrent commissioner readings wrote into the shared ledger snapshot")
+	}
+}
+
 // Joiners of one flight each get their own copy of its result.
 func TestJoinedReadingsCannotChangeEachOther(t *testing.T) {
 	t.Parallel()

@@ -665,7 +665,7 @@ func (s *Store) CommissionerLedgerFiltered(ctx context.Context, league, principa
 }
 
 func (s *Store) CommissionerPeople(ctx context.Context, league, principal string) (commissioner.People, error) {
-	records, err := s.leagueRecords(ctx, league)
+	records, err := s.SharedCommissionerRecords(ctx, league)
 	if err != nil {
 		return commissioner.People{}, err
 	}
@@ -719,7 +719,7 @@ func (s *Store) NativeLeagues(ctx context.Context) ([]commissioner.NativeLeague,
 }
 
 func (s *Store) CommissionerRules(ctx context.Context, league string) (commissioner.Rules, error) {
-	records, err := s.leagueRecords(ctx, league)
+	records, err := s.SharedCommissionerRecords(ctx, league)
 	if err != nil {
 		return commissioner.Rules{}, err
 	}
@@ -733,7 +733,7 @@ func (s *Store) CommissionerRules(ctx context.Context, league string) (commissio
 
 // CommissionerJobs reads the league's jobs as of the store's clock.
 func (s *Store) CommissionerJobs(ctx context.Context, league string) (commissioner.Jobs, error) {
-	records, err := s.leagueRecords(ctx, league)
+	records, err := s.SharedCommissionerRecords(ctx, league)
 	if err != nil {
 		return commissioner.Jobs{}, err
 	}
@@ -747,7 +747,7 @@ func (s *Store) CommissionerJobs(ctx context.Context, league string) (commission
 
 // CommissionerNotes reads the posted notices and league notes from the ledger.
 func (s *Store) CommissionerNotes(ctx context.Context, league string) (commissioner.LeagueNotes, error) {
-	records, err := s.leagueRecords(ctx, league)
+	records, err := s.SharedCommissionerRecords(ctx, league)
 	if err != nil {
 		return commissioner.LeagueNotes{}, err
 	}
@@ -762,7 +762,7 @@ func (s *Store) CommissionerNotes(ctx context.Context, league string) (commissio
 // CommissionerDigests writes the digest sentences for the changes this principal may read about.
 func (s *Store) CommissionerDigests(ctx context.Context, league, principal string,
 	auth commissioner.Authorizer) (commissioner.Digests, error) {
-	records, err := s.leagueRecords(ctx, league)
+	records, err := s.SharedCommissionerRecords(ctx, league)
 	if err != nil {
 		return commissioner.Digests{}, err
 	}
