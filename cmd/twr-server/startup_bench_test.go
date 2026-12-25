@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -16,58 +18,118 @@ import (
 	"github.com/secureprospective/TheWarRoom/internal/store/history"
 )
 
-func seedStartupBenchRoot(b *testing.B, league string, events int) (string, *db.Pools, *history.Store, db.AuditHead) {
+func cachedStartupBenchRoot(b *testing.B, league string, events int) (string, *db.Pools, *history.Store, db.AuditHead) {
 	b.Helper()
 	ctx := b.Context()
-	root := b.TempDir()
 	reg, err := measures.Embedded()
 	if err != nil {
 		b.Fatal(err)
 	}
-	refPools, err := db.Open(ctx, filepath.Join(root, "reference.db"), history.ReferenceSchemaVersion())
+	home, err := os.UserHomeDir()
+	if err != nil {
+		b.Fatal(err)
+	}
+	cacheBase := filepath.Join(home, "logs", "TheWarRoom", "livebench-cache")
+	if err := os.MkdirAll(cacheBase, 0o700); err != nil {
+		b.Fatal(err)
+	}
+	dirName := fmt.Sprintf("startup-%d-v%d", events, history.LeagueSchemaVersion())
+	dir := filepath.Join(cacheBase, dirName)
+	head := db.AuditHead{}
+	if _, err := os.Stat(filepath.Join(dir, "ready")); err != nil {
+		if !os.IsNotExist(err) {
+			b.Fatal(err)
+		}
+		buildStartupBenchCache(b, cacheBase, dirName, league, events, reg, head)
+	}
+	refPools, err := db.Open(ctx, filepath.Join(dir, "reference.db"), history.ReferenceSchemaVersion())
 	if err != nil {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { _ = refPools.Close() })
-	if err := history.PrepareReferenceFile(ctx, refPools); err != nil {
-		b.Fatal(err)
-	}
-	head := db.AuditHead{}
-	leagueDir := filepath.Join(leaguesRoot(root), league)
-	leaguePath, err := leagueFilePath(leaguesRoot(root), league)
+	return leaguesRoot(filepath.Join(dir, "server.db")), refPools, history.New(nil, reg), head
+}
+
+func buildStartupBenchCache(b *testing.B, cacheBase, dirName, league string, events int, reg *measures.Registry, head db.AuditHead) {
+	b.Helper()
+	ctx := b.Context()
+	cacheRoot, err := os.OpenRoot(cacheBase)
 	if err != nil {
 		b.Fatal(err)
 	}
-	if err := os.MkdirAll(leagueDir, 0700); err != nil {
+	defer func() { _ = cacheRoot.Close() }()
+	lockName := dirName + ".lock"
+	lock, err := cacheRoot.OpenFile(lockName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		b.Fatalf("startup cache lock %s: %v", lockName, err)
+	}
+	if err := lock.Close(); err != nil {
+		b.Fatal(err)
+	}
+	defer func() { _ = cacheRoot.Remove(lockName) }()
+	partialName := dirName + ".partial"
+	partial := filepath.Join(cacheBase, partialName)
+	_ = cacheRoot.RemoveAll(partialName)
+	if err := os.MkdirAll(partial, 0o700); err != nil {
+		b.Fatal(err)
+	}
+	refPools, err := db.Open(ctx, filepath.Join(partial, "reference.db"), history.ReferenceSchemaVersion())
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := history.PrepareReferenceFile(ctx, refPools); err != nil {
+		_ = refPools.Close()
+		b.Fatal(err)
+	}
+	leagueDir := filepath.Join(leaguesRoot(filepath.Join(partial, "server.db")), league)
+	leaguePath, err := leagueFilePath(leaguesRoot(filepath.Join(partial, "server.db")), league)
+	if err != nil {
+		_ = refPools.Close()
+		b.Fatal(err)
+	}
+	if err := os.MkdirAll(leagueDir, 0o700); err != nil {
+		_ = refPools.Close()
 		b.Fatal(err)
 	}
 	pools, err := db.OpenWithReference(ctx, leaguePath, history.LeagueSchemaVersion(), refPools)
 	if err != nil {
+		_ = refPools.Close()
 		b.Fatal(err)
 	}
 	if err := history.CreateLeagueFile(ctx, pools, history.LeagueFile{League: league, Shared: head}); err != nil {
 		_ = pools.Close()
+		_ = refPools.Close()
 		b.Fatal(err)
 	}
 	store := history.New(pools, reg)
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	store.SetClock(func() time.Time { return now })
-	raws := make([]commissioner.RawCommand, 0, events)
-	raws = append(raws, commissioner.RawCommand{
-		League: league, Command: commissioner.Create,
-		Args:   commissioner.RawArgs{Name: "Startup Bench", Preset: commissioner.PresetLegacy, Source: commissioner.SourceNative, Season: 2026, FranchiseCount: 32},
-		Reason: "Benchmark setup", Effective: "now", Visibility: "league", Request: "create",
-	})
-	for i := 1; i < events; i++ {
-		raws = append(raws, commissioner.RawCommand{
+	seed := []commissioner.RawCommand{
+		{
+			League: league, Command: commissioner.Create,
+			Args:   commissioner.RawArgs{Name: "Startup Bench", Preset: commissioner.PresetLegacy, Source: commissioner.SourceNative, Season: 2026, FranchiseCount: 32},
+			Reason: "Benchmark setup", Effective: "now", Visibility: "league", Request: "create",
+		},
+		{
 			League: league, Command: commissioner.RulesSet,
-			Args:     commissioner.RawArgs{Field: "cap.amount", Value: json.RawMessage(fmt.Sprintf("%d", 100000000000010+i))},
-			Expected: int64(i), Request: fmt.Sprintf("startup.%06d", i),
+			Args:     commissioner.RawArgs{Field: "cap.amount", Value: json.RawMessage(fmt.Sprintf("%d", 100000000000010+1))},
+			Expected: 1, Request: "startup.000001",
 			Reason: "Startup bench history", Effective: "now", Visibility: "league",
-		})
+		},
 	}
-	if _, err := store.ExecuteCommissionerBatch(ctx, raws, "creator", nil); err != nil {
+	if _, err := store.ExecuteCommissionerBatch(ctx, seed, "creator", nil); err != nil {
 		_ = pools.Close()
+		_ = refPools.Close()
+		b.Fatal(err)
+	}
+	if err := appendStartupRulesFast(ctx, pools, league, events, now); err != nil {
+		_ = pools.Close()
+		_ = refPools.Close()
+		b.Fatal(err)
+	}
+	if _, err := store.VerifyAudit(ctx); err != nil {
+		_ = pools.Close()
+		_ = refPools.Close()
 		b.Fatal(err)
 	}
 	lines := make(map[string]source.PlayerWeek, 64)
@@ -80,20 +142,27 @@ func seedStartupBenchRoot(b *testing.B, league string, events int) (string, *db.
 	}
 	if err := store.SetLiveStats(ctx, 2026, 1, now, source.ESPNLive, nil, lines); err != nil {
 		_ = pools.Close()
+		_ = refPools.Close()
 		b.Fatal(err)
 	}
 	if err := pools.Close(); err != nil {
+		_ = refPools.Close()
 		b.Fatal(err)
 	}
-	return leaguesRoot(root), refPools, history.New(nil, reg), head
+	if err := refPools.Close(); err != nil {
+		b.Fatal(err)
+	}
+	if err := cacheRoot.WriteFile(filepath.Join(partialName, "ready"), []byte("ok\n"), 0o600); err != nil {
+		b.Fatal(err)
+	}
+	if err := os.Rename(partial, filepath.Join(cacheBase, dirName)); err != nil {
+		b.Fatal(err)
+	}
 }
 
-// BenchmarkLiveStartupLargeHistory measures cold startup on a ~1,000-event league file with live stats.
-// Caller trace: cmd/twr-server/hosted.go:259 -> openLeagueFiles (MigrateLeague + checkLeagueFile +
-// VerifyAudit) -> history.Store.RestoreLiveStats (restores held live book and chronology).
-func BenchmarkLiveStartupLargeHistory(b *testing.B) {
+func runStartupBench(b *testing.B, events int) {
 	const league = "native.startup"
-	root, refPools, family, head := seedStartupBenchRoot(b, league, 1000)
+	root, refPools, family, head := cachedStartupBenchRoot(b, league, events)
 	ctx := context.Background()
 	b.ReportAllocs()
 	for b.Loop() {
@@ -112,4 +181,73 @@ func BenchmarkLiveStartupLargeHistory(b *testing.B) {
 		}
 		b.StartTimer()
 	}
+}
+
+func appendStartupRulesFast(ctx context.Context, pools *db.Pools, league string, events int, now time.Time) error {
+	var payloadJSON string
+	var effectiveAt, recordedAt, actor, scope, kind string
+	var maxRev int64
+	if err := pools.Read().QueryRowContext(ctx, `SELECT revision, effective_at, recorded_at, actor, scope, kind, payload FROM league_event WHERE league=? AND stream=? ORDER BY revision DESC LIMIT 1`, league, commissioner.Stream).Scan(&maxRev, &effectiveAt, &recordedAt, &actor, &scope, &kind, &payloadJSON); err != nil {
+		return fmt.Errorf("read template event: %w", err)
+	}
+	if int64(events) <= maxRev {
+		return nil
+	}
+	var template history.EventPayload
+	if err := json.Unmarshal([]byte(payloadJSON), &template); err != nil {
+		return fmt.Errorf("decode template payload: %w", err)
+	}
+	tx, err := pools.BeginWrite(ctx)
+	if err != nil {
+		return fmt.Errorf("begin startup seed tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	const auditCols = `SELECT id,json_array(id,league,stream,revision,effective_at,recorded_at,actor,scope,kind,payload,input_hash,correlation_id,supersedes) FROM league_event WHERE id=?`
+	for rev := maxRev + 1; rev <= int64(events); rev++ {
+		req := fmt.Sprintf("startup.%06d", rev-1)
+		raw := template.Commissioner.Command
+		raw.Expected = rev - 1
+		raw.Request = req
+		raw.Args.Value = json.RawMessage(fmt.Sprintf("%d", 100000000000010+rev-1))
+		canonical, err := raw.Canonical(actor)
+		if err != nil {
+			return fmt.Errorf("canonical startup event %d: %w", rev, err)
+		}
+		hash := sha256.Sum256([]byte(canonical))
+		idSum := sha256.Sum256([]byte(league + "\x00" + req))
+		entry := "act." + hex.EncodeToString(idSum[:])
+		rec := *template.Commissioner
+		rec.Command = raw
+		rec.Canonical = canonical
+		rec.Receipt.Entry = entry
+		rec.Receipt.Revision = rev
+		rec.Receipt.RecordedAt = now
+		body, err := json.Marshal(history.EventPayload{Version: template.Version, Commissioner: &rec})
+		if err != nil {
+			return fmt.Errorf("encode startup event %d: %w", rev, err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO league_event (id,league,stream,revision,effective_at,recorded_at,actor,scope,kind,payload,input_hash,correlation_id,supersedes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NULL)`,
+			entry, league, commissioner.Stream, rev, effectiveAt, recordedAt, actor, scope, kind, string(body), hex.EncodeToString(hash[:]), req); err != nil {
+			return fmt.Errorf("insert startup event %d: %w", rev, err)
+		}
+		var auditKey, auditPayload string
+		if err := tx.QueryRowContext(ctx, auditCols, entry).Scan(&auditKey, &auditPayload); err != nil {
+			return fmt.Errorf("read audit row %d: %w", rev, err)
+		}
+		if err := db.AppendAudit(ctx, tx, "league_event", auditKey, auditPayload); err != nil {
+			return fmt.Errorf("append audit %d: %w", rev, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit startup seed tx: %w", err)
+	}
+	return nil
+}
+
+// BenchmarkLiveStartupLargeHistory measures cold startup on 1,000- and 7,500-event league files with live stats.
+// Caller trace: cmd/twr-server/hosted.go:259 -> openLeagueFiles (MigrateLeague + checkLeagueFile +
+// VerifyAudit) -> history.Store.RestoreLiveStats (restores held live book and chronology).
+func BenchmarkLiveStartupLargeHistory(b *testing.B) {
+	b.Run("Events1000", func(b *testing.B) { runStartupBench(b, 1000) })
+	b.Run("Events7500", func(b *testing.B) { runStartupBench(b, 7500) })
 }

@@ -68,10 +68,16 @@ func TestTeamCountSettingsNeedsReasons(t *testing.T) {
 		baseCount int
 		confWhy   string
 	}{
+		{"default32/1", 1, Default32ForTeams, 32, "Choose the conference of each division."},
+		{"default32/2", 2, Default32ForTeams, 32, "Choose the conference of each division."},
 		{"default32/3", 3, Default32ForTeams, 32, "Choose the conference of each division."},
+		{"default32/4", 4, Default32ForTeams, 32, "Choose the conference of each division."},
 		{"default32/16", 16, Default32ForTeams, 32, "Choose the conference of each division."},
 		{"default32/32", 32, Default32ForTeams, 32, ""},
+		{"mirror16/1", 1, Mirror16ForTeams, 16, "Choose the conference, and so the side, of each division."},
+		{"mirror16/2", 2, Mirror16ForTeams, 16, "Choose the conference, and so the side, of each division."},
 		{"mirror16/3", 3, Mirror16ForTeams, 16, "Choose the conference, and so the side, of each division."},
+		{"mirror16/4", 4, Mirror16ForTeams, 16, "Choose the conference, and so the side, of each division."},
 		{"mirror16/16", 16, Mirror16ForTeams, 16, ""},
 		{"mirror16/32", 32, Mirror16ForTeams, 16, "Choose the conference, and so the side, of each division."},
 	}

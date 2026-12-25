@@ -19,7 +19,7 @@ func benchmarkLeague(b *testing.B, tier string) (*Store, int) {
 	path := filepath.Join(os.Getenv("BENCH_LEAGUE_BINARY_DIR"), tier+".db")
 	copyLeagueFile(b, cache, path)
 	s, _ := openBigLeague(b, path)
-	volumes := thickVolumes()
+	volumes := volumesForTier(b, tier)
 	season := volumes[len(volumes)-1].year
 	assets, err := s.NativeAssets(context.Background(), bigLeagueID)
 	if err != nil {

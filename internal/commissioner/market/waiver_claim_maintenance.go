@@ -33,11 +33,8 @@ func (x *waiverExecution) setClaimOrder(raw *commissioner.RawCommand) error {
 	seen := make(map[string]bool, len(args.Order))
 	for _, id := range args.Order {
 		window, claim, err := x.state.Claim(id)
-		if err != nil {
+		if err != nil || !claim.OwnedBy(x.records, args.Franchise, x.principal) {
 			return fmt.Errorf("choose one of your pending waiver claims")
-		}
-		if claim.Franchise != args.Franchise || !commissioner.SamePrincipal(x.records, claim.Principal, x.principal) {
-			return fmt.Errorf("you may reorder only your own waiver claims")
 		}
 		if window.Processed {
 			return fmt.Errorf("the waiver run has already processed this claim")
@@ -56,11 +53,8 @@ func (x *waiverExecution) setClaimOrder(raw *commissioner.RawCommand) error {
 func (x *waiverExecution) cancelClaim(raw *commissioner.RawCommand) error {
 	args := raw.Args.Waiver
 	window, claim, err := x.state.Claim(args.Claim)
-	if err != nil {
-		return fmt.Errorf("find waiver claim: %w", err)
-	}
-	if claim.Franchise != args.Franchise || !commissioner.SamePrincipal(x.records, claim.Principal, x.principal) {
-		return fmt.Errorf("you may cancel only your own waiver claims")
+	if err != nil || !claim.OwnedBy(x.records, args.Franchise, x.principal) {
+		return fmt.Errorf("choose one of your pending waiver claims")
 	}
 	if window.Processed {
 		return fmt.Errorf("the waiver run has already processed this claim")

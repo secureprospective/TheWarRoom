@@ -153,8 +153,8 @@ func workflowActionRefusal(w http.ResponseWriter, r *http.Request, raw RawWorkfl
 		http.Error(w, leagueservice.BackupInProgressMessage, http.StatusConflict)
 		return
 	}
-	if privateMflMovesOperation(raw.Command) && !errors.Is(err, context.DeadlineExceeded) &&
-		!errors.Is(err, context.Canceled) {
+	if !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) &&
+		!errors.Is(err, accounts.ErrTOTPRequired) {
 		var refusal *commissioner.Refusal
 		if errors.As(err, &refusal) && !refusal.PermissionDenied() && refusal.Reason() != "" {
 			http.Error(w, refusal.Reason(), http.StatusConflict)

@@ -36,6 +36,69 @@ func GovernanceState(records []Record) (governance.State, error) {
 	return cachedGovernance(records, governanceFold)
 }
 
+// GovernanceStateAt folds governance using only records recorded at or before at.
+func GovernanceStateAt(records []Record, at time.Time) (governance.State, error) {
+	cut := false
+	for _, r := range records {
+		if r.Receipt.RecordedAt.After(at) {
+			cut = true
+			break
+		}
+	}
+	if !cut {
+		return GovernanceState(records)
+	}
+	atRecords := make([]Record, 0, len(records))
+	for _, r := range records {
+		if !r.Receipt.RecordedAt.After(at) {
+			atRecords = append(atRecords, r)
+		}
+	}
+	return GovernanceState(atRecords)
+}
+
+// WaiverClaimHoldsSeatAt reports whether c's author still holds c.Franchise in govAtClose.
+// Unseated direct-prepare test fixtures stay eligible when the seat was also vacant at claim time.
+func WaiverClaimHoldsSeatAt(records []Record, govAtClose governance.State, c WaiverBookClaim) bool {
+	id := governance.FranchiseID(c.Franchise)
+	who := governance.Principal(PrincipalFor(records, c.Principal))
+	if govAtClose.HoldsSeat(id, who) {
+		return true
+	}
+	if !seatVacant(govAtClose, id) {
+		return false
+	}
+	claimAt, ok := recordRecordedAt(records, c.ID)
+	if !ok {
+		return true
+	}
+	govAtClaim, err := GovernanceStateAt(records, claimAt)
+	if err != nil {
+		return true
+	}
+	return seatVacant(govAtClaim, id)
+}
+
+func seatVacant(gov governance.State, id governance.FranchiseID) bool {
+	f, ok := gov.Franchise(id)
+	if !ok {
+		return true
+	}
+	if f.Seat != "" {
+		return false
+	}
+	return f.Caretaker == "" || !gov.HasRole(f.Caretaker, governance.Commissioner)
+}
+
+func recordRecordedAt(records []Record, entry string) (time.Time, bool) {
+	for _, r := range records {
+		if r.Receipt.Entry == entry {
+			return r.Receipt.RecordedAt, true
+		}
+	}
+	return time.Time{}, false
+}
+
 // RequireCommissionerOrCo uses the current league roles for actions reserved to its commissioner seats.
 func RequireCommissionerOrCo(records []Record, principal string) error {
 	state, err := GovernanceState(records)

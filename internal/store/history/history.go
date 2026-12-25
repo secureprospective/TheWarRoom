@@ -11,6 +11,7 @@ package history
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -97,32 +98,58 @@ type Store struct {
 	// scores is the season score cache: each franchise-week scored once per revision.
 	scores seasonScoreCache
 	// statPrices keeps statistics queue prices across readings (commissioner.StatPriceCache).
-	poolMu     sync.Mutex
-	poolKey    string
-	poolPoints map[string]leaguerules.Decimal
-	poolWeeks  map[string]int
-	statPrices statPrices
-	wmu        sync.Mutex
+	poolMu            sync.Mutex
+	poolKey           string
+	poolPoints        map[string]leaguerules.Decimal
+	poolWeeks         map[string]int
+	statPrices        statPrices
+	wmu               sync.Mutex
+	restoreLinksMu    sync.Mutex
+	restoreLinksStamp map[string]restoreLinkStamp
 	// batchFault, set only by tests, fails a batch after the given step to prove nothing is kept.
-	batchFault func(step int) error
+	batchFault        func(step int) error
+	recordReadHook    func()
+	leagueScanHook    func()
+	verifyRestoreSkip bool
 }
 
 // New returns an unprepared store over history.db's pools, using reg as the registry.
 func New(pools *db.Pools, reg *measures.Registry) *Store {
-	return &Store{commits: make(chan string, 1), pools: pools, reg: reg, now: time.Now, lineups: ledgerLineups{}}
+	return &Store{
+		commits:           make(chan string, 1),
+		pools:             pools,
+		reg:               reg,
+		now:               time.Now,
+		lineups:           ledgerLineups{},
+		verifyRestoreSkip: os.Getenv("TWR_VERIFY_RESTORE_SKIP") == "1",
+	}
 }
 
 // Sibling is a new store over s's file with s's registry and clock, signalling commits on s's channel.
 // The hosted server serves leagues pinned to different football evidence from siblings: each league is
 // served by exactly one of them, so league caches never overlap.
 func (s *Store) Sibling() *Store {
-	return &Store{commits: s.commits, pools: s.pools, reg: s.reg, now: s.now, lineups: ledgerLineups{}}
+	return &Store{
+		commits:           s.commits,
+		pools:             s.pools,
+		reg:               s.reg,
+		now:               s.now,
+		lineups:           ledgerLineups{},
+		verifyRestoreSkip: s.verifyRestoreSkip,
+	}
 }
 
 // Over is a new store over another file (a hosted league's own file) in s's family: s's registry, s's
 // clock as it is set at the time of each reading, and s's commit signal.
 func (s *Store) Over(pools *db.Pools) *Store {
-	return &Store{commits: s.commits, pools: pools, reg: s.reg, now: func() time.Time { return s.now() }, lineups: ledgerLineups{}}
+	return &Store{
+		commits:           s.commits,
+		pools:             pools,
+		reg:               s.reg,
+		now:               func() time.Time { return s.now() },
+		lineups:           ledgerLineups{},
+		verifyRestoreSkip: s.verifyRestoreSkip,
+	}
 }
 
 // signalCommissionerCommit names the committed league to the due worker through the resolver.

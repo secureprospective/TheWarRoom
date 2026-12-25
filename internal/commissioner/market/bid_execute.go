@@ -56,13 +56,7 @@ func prepareBidFrame(f commissioner.Frame, raw *commissioner.RawCommand, env Bid
 		return err
 	}
 	x := bidExecution{assets: f.Assets, state: f.Book, rules: f.Rules, records: records, now: now, facts: facts, zone: zone, env: env}
-	if action := commissioner.OwnerBidAction(raw.Command); action != "" && !commissioner.StartingCardLot(records, commissioner.BidPlayerOf(commissioner.Record{Command: *raw}, records)) {
-		if err := f.Gate(raw.Args.Bid.Franchise, action); err != nil {
-			//nolint:wrapcheck // Preserve the original refusal text across the package boundary.
-			return err
-		}
-	}
-	if err := x.prepare(raw); err != nil {
+	if err := x.prepare(f, raw); err != nil {
 		return err
 	}
 	if _, err := f.Trial(*raw, "proposed"); err != nil {
@@ -72,19 +66,49 @@ func prepareBidFrame(f commissioner.Frame, raw *commissioner.RawCommand, env Bid
 	return nil
 }
 
-func (x *bidExecution) prepare(raw *commissioner.RawCommand) error {
-	if _, card := nativecheck.LineCardTeam(commissioner.BidPlayerOf(commissioner.Record{Command: *raw}, x.records)); x.state.OLine != nil && card {
-		return fmt.Errorf("the starting O-Line auction is closed")
-	}
+func (x *bidExecution) prepare(f commissioner.Frame, raw *commissioner.RawCommand) error {
 	switch raw.Command {
 	case commissioner.BidPlace:
+		if err := x.gateOwnerBid(f, raw, raw.Args.Bid.Player); err != nil {
+			return err
+		}
+		if err := x.requireOpenCardAuction(raw.Args.Bid.Player); err != nil {
+			return err
+		}
 		return x.place(raw)
 	case commissioner.BidRaise:
-		return x.raise(raw)
+		return x.raise(f, raw)
 	case commissioner.BidWithdraw:
+		if err := x.gateOwnerBid(f, raw, ""); err != nil {
+			return err
+		}
 		return x.withdraw(raw)
+	case commissioner.BidsProcess:
+		if err := x.requireOpenCardAuction(raw.Args.Bid.Player); err != nil {
+			return err
+		}
+		return x.decide(raw)
+	default:
+		return x.decide(raw)
 	}
-	return x.decide(raw)
+}
+
+func (x *bidExecution) gateOwnerBid(f commissioner.Frame, raw *commissioner.RawCommand, player string) error {
+	if player != "" && commissioner.StartingCardLot(x.records, player) {
+		return nil
+	}
+	if err := f.Gate(raw.Args.Bid.Franchise, commissioner.OwnerBidAction(raw.Command)); err != nil {
+		//nolint:wrapcheck // Preserve the original refusal text across the package boundary.
+		return err
+	}
+	return nil
+}
+
+func (x *bidExecution) requireOpenCardAuction(player string) error {
+	if _, card := nativecheck.LineCardTeam(player); x.state.OLine != nil && card {
+		return fmt.Errorf("the starting O-Line auction is closed")
+	}
+	return nil
 }
 
 func (x *bidExecution) name(player string) string {
@@ -119,10 +143,16 @@ func (x *bidExecution) place(raw *commissioner.RawCommand) error {
 	return nil
 }
 
-func (x *bidExecution) raise(raw *commissioner.RawCommand) error {
+func (x *bidExecution) raise(f commissioner.Frame, raw *commissioner.RawCommand) error {
 	args := raw.Args.Bid
 	auction, err := x.standingBid(args)
 	if err != nil {
+		return err
+	}
+	if err := x.gateOwnerBid(f, raw, auction.Player); err != nil {
+		return err
+	}
+	if err := x.requireOpenCardAuction(auction.Player); err != nil {
 		return err
 	}
 	outcome, err := x.judge(auction.Player, args.Franchise, auction, nativecheck.BidProposal{Salary: args.Salary, Years: args.Years})
@@ -141,11 +171,7 @@ func (x *bidExecution) withdraw(_ *commissioner.RawCommand) error {
 
 func (x *bidExecution) standingBid(args *commissioner.RawBidArgs) (*commissioner.BidAuction, error) {
 	a, j, err := x.state.Bids.Find(args.Bid)
-	if err != nil {
-		//nolint:wrapcheck // Preserve the original refusal text across the package boundary.
-		return nil, err
-	}
-	if a.Decided || !a.Bids[j].Live() || a.Bids[j].Franchise != args.Franchise {
+	if err != nil || a.Decided || !a.Bids[j].Live() || a.Bids[j].Franchise != args.Franchise {
 		return nil, fmt.Errorf("choose your own bid that is still standing")
 	}
 	return a, nil
@@ -263,12 +289,12 @@ func (x *bidExecution) decide(raw *commissioner.RawCommand) error {
 		}
 	} else {
 		found, _, err := x.state.Bids.Find(args.Bid)
-		if err != nil {
-			//nolint:wrapcheck // Preserve the original refusal text across the package boundary.
-			return err
-		}
-		if auction = found; !auction.Decided || x.state.Bids.Latest(auction.Side, auction.Player) != auction {
+		if err != nil || !found.Decided || x.state.Bids.Latest(found.Side, found.Player) != found {
 			return fmt.Errorf("correct only the newest decision on a player")
+		}
+		auction = found
+		if err := x.requireOpenCardAuction(auction.Player); err != nil {
+			return err
 		}
 		// The corrected decision is tested without counting the previous winner twice.
 		seed := x.assets.Snapshot

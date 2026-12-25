@@ -66,16 +66,72 @@ func TestMain(m *testing.M) {
 }
 
 type leagueVolume struct {
-	year, trades, adds, drops, assets, picks int
-	proposals, accepts, rejects, revokes     int
+	year, transactions, trades, addRows, ir, taxi, loads, lifecycle, picks int
+	adds, drops, assets                                                    int
+	proposals, accepts, rejects, revokes, expired                          int
 }
 
+func legacyVolumes() []leagueVolume {
+	return []leagueVolume{
+		{2013, 1483, 5, 1451, 24, 0, 0, 0, 1696, 1522, 574, 14, 0, 0, 0, 0, 0},
+		{2014, 1059, 88, 904, 39, 0, 8, 0, 170, 908, 910, 306, 0, 0, 0, 0, 0},
+		{2015, 1192, 209, 949, 34, 0, 0, 0, 170, 817, 686, 649, 0, 0, 0, 0, 0},
+		{2016, 1177, 204, 891, 36, 0, 4, 42, 170, 698, 616, 583, 22, 16, 4, 0, 0},
+		{2017, 1461, 255, 997, 34, 0, 140, 35, 176, 422, 593, 656, 19, 10, 3, 3, 0},
+		{2018, 1145, 151, 864, 26, 0, 84, 20, 200, 374, 521, 658, 11, 2, 3, 4, 0},
+		{2019, 1240, 137, 943, 77, 0, 67, 16, 164, 574, 413, 591, 8, 2, 3, 3, 0},
+		{2020, 1303, 226, 842, 90, 0, 115, 30, 178, 559, 341, 922, 15, 4, 3, 8, 0},
+		{2021, 1276, 206, 633, 109, 94, 160, 74, 166, 374, 334, 973, 37, 13, 12, 9, 3},
+		{2022, 1483, 222, 735, 107, 136, 174, 109, 163, 468, 333, 980, 53, 16, 20, 18, 2},
+		{2023, 1680, 316, 703, 87, 133, 212, 229, 163, 419, 300, 1323, 112, 43, 41, 30, 3},
+		{2024, 1534, 258, 683, 91, 105, 157, 240, 162, 394, 346, 1101, 120, 30, 44, 46, 0},
+		{2025, 1378, 248, 535, 117, 115, 261, 102, 160, 316, 240, 1107, 51, 10, 15, 26, 0},
+		{2026, 809, 109, 458, 45, 42, 112, 43, 160, 287, 224, 453, 22, 4, 8, 9, 0},
+	}
+}
+
+// thickVolumes is the seed-only startup followed by the three busiest real seasons,
+// 2022-2024 (4,697 transactions).
 func thickVolumes() []leagueVolume {
+	legacy := legacyVolumes()
+	out := []leagueVolume{{year: 2021, picks: legacy[0].picks}}
+	return append(out, legacy[9:12]...)
+}
+
+// thinVolumes is the quick smoke tier used when iterating on benchmark wiring.
+func thinVolumes() []leagueVolume {
 	return []leagueVolume{
 		{year: 2021},
 		{year: 2022, picks: 2, adds: 2, drops: 2, trades: 1, assets: 1, proposals: 1, accepts: 1},
 		{year: 2023, picks: 2, adds: 2, drops: 2, trades: 1, assets: 1, proposals: 1, rejects: 1},
 		{year: 2024, picks: 2, adds: 2, drops: 2, trades: 1, assets: 1, proposals: 1, revokes: 1},
+	}
+}
+
+func volumesForTier(t testing.TB, tier string) []leagueVolume {
+	t.Helper()
+	switch tier {
+	case "thick3":
+		return thickVolumes()
+	case "thin3":
+		return thinVolumes()
+	default:
+		t.Fatalf("unknown bigleague tier %q", tier)
+		return nil
+	}
+}
+
+func TestBigLeagueVolumeModel(t *testing.T) {
+	got := thickVolumes()
+	if len(got) != 4 || got[0].picks != 1696 || got[0].adds != 0 || got[0].year != 2021 || got[3].year != 2024 {
+		t.Fatal("thick tier must be one seed-only startup and three seasons")
+	}
+	var transactions int
+	for _, v := range got {
+		transactions += v.transactions
+	}
+	if transactions != 1483+1680+1534 {
+		t.Fatalf("thick tier transactions=%d, want the 2022-2024 total", transactions)
 	}
 }
 
@@ -186,7 +242,7 @@ func (g *bigLeagueBuilder) start(firstYear, lastYear int) {
 		})
 		seed.StandingsOrder = append(seed.StandingsOrder, team)
 	}
-	for n := range 32 * (bigLeagueStarters + 4) {
+	for n := range 1696 {
 		id := g.player(firstYear - 1)
 		seed.Players = append(seed.Players, commissioner.NativePlayer{
 			ID: id, Name: g.facts[id].Name,
@@ -333,7 +389,7 @@ func (g *bigLeagueBuilder) trades(v leagueVolume) {
 			}
 		}
 	}
-	responses := v.accepts + v.rejects + v.revokes
+	responses := v.accepts + v.rejects + v.revokes + v.expired
 	for n := range max(v.proposals, responses) {
 		r, to, receiver := g.offer(1)
 		switch {
@@ -607,7 +663,7 @@ func cachedBigLeague(t testing.TB, tier string) string {
 	}()
 	tmp := filepath.Join(t.TempDir(), "build.db")
 	s, pools := openBigLeague(t, tmp)
-	volumes := thickVolumes()
+	volumes := volumesForTier(t, tier)
 	start := time.Now()
 	fmt.Printf("BUILD tier=%s path=%s\n", tier, path)
 	generateBigLeague(t, s, volumes)

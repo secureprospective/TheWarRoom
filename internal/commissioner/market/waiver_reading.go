@@ -136,7 +136,7 @@ func appendNativeWaiverRows(out *NativeWaivers, f commissioner.Frame, franchise,
 func appendOwnWaiverClaims(out []NativeWaiverClaim, w commissioner.WaiverWindow, franchise, principal string,
 	records []commissioner.Record, positions map[string]int) []NativeWaiverClaim {
 	for _, c := range w.Claims {
-		if c.Franchise != franchise || !commissioner.SamePrincipal(records, c.Principal, principal) {
+		if !c.OwnedBy(records, franchise, principal) {
 			continue
 		}
 		status := "Claim recorded privately"

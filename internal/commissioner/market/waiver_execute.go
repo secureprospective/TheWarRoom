@@ -300,7 +300,7 @@ func (x *waiverExecution) claim(raw *commissioner.RawCommand) error {
 		return fmt.Errorf("players stay on their own side of the league: claim only players cut on your side")
 	}
 	for _, c := range w.Claims {
-		if c.Franchise == franchise {
+		if c.OwnedBy(x.records, franchise, x.principal) {
 			return fmt.Errorf("you already claimed this player")
 		}
 	}
@@ -340,13 +340,19 @@ func (x *waiverExecution) priority(league string) ([]string, string, error) {
 }
 
 func (x *waiverExecution) award(raw *commissioner.RawCommand) error {
-	w, err := x.state.Window(raw.Args.Waiver.Window)
+	var w *commissioner.WaiverWindow
+	var err error
 	if raw.Command == commissioner.WaiverOverride {
 		w, _, err = x.state.Claim(raw.Args.Waiver.Claim)
-	}
-	if err != nil {
-		//nolint:wrapcheck // Preserve the original refusal text across the package boundary.
-		return err
+		if err != nil || !w.Processed {
+			return fmt.Errorf("choose a processed waiver claim to correct")
+		}
+	} else {
+		w, err = x.state.Window(raw.Args.Waiver.Window)
+		if err != nil {
+			//nolint:wrapcheck // Preserve the original refusal text across the package boundary.
+			return err
+		}
 	}
 	policy, err := nativecheck.NewWaiverPolicy(x.rules.Waivers)
 	if err != nil {
@@ -362,20 +368,20 @@ func (x *waiverExecution) award(raw *commissioner.RawCommand) error {
 	if x.now.Before(closeAt) {
 		return fmt.Errorf("wait until this waiver window closes")
 	}
-	if (raw.Command == commissioner.WaiverProcess && w.Processed) || (raw.Command == commissioner.WaiverOverride && !w.Processed) {
+	if raw.Command == commissioner.WaiverProcess && w.Processed {
 		return fmt.Errorf("process an open award only once; use a correction for a processed award")
 	}
 	if x.rules.Contracts.ClaimClearsDeadCap.State != leaguerules.IsKnown {
 		return fmt.Errorf("waiver dead money relief needs a ruling")
 	}
-	if err := x.chooseAward(raw, w, policy); err != nil {
+	if err := x.chooseAward(raw, w, policy, closeAt); err != nil {
 		return err
 	}
 	raw.Args.WaiverOutcome.CloseAt = closeAt
 	return nil
 }
 
-func (x *waiverExecution) chooseAward(raw *commissioner.RawCommand, w *commissioner.WaiverWindow, policy nativecheck.WaiverPolicy) error {
+func (x *waiverExecution) chooseAward(raw *commissioner.RawCommand, w *commissioner.WaiverWindow, policy nativecheck.WaiverPolicy, closeAt time.Time) error {
 	// A correction tests the incoming contract without counting the previous winner twice.
 	if w.Winner != "" {
 		seed := x.assets.Snapshot
@@ -384,7 +390,13 @@ func (x *waiverExecution) chooseAward(raw *commissioner.RawCommand, w *commissio
 				return p.ID == w.Player.ID && seed.SideOf(p.Franchise) == w.Side
 			})
 	}
-	eligible, claims := x.eligibleClaims(w)
+	var eligible []string
+	var claims []commissioner.WaiverClaimResult
+	if raw.Command == commissioner.WaiverOverride {
+		eligible, claims = x.overrideClaims(w)
+	} else {
+		eligible, claims = x.eligibleClaims(w, closeAt)
+	}
 	order, source, err := x.awardPriority(raw.League, w, raw.Command)
 	if err != nil && len(eligible) != 0 {
 		return err
@@ -399,7 +411,8 @@ func (x *waiverExecution) chooseAward(raw *commissioner.RawCommand, w *commissio
 			//nolint:wrapcheck // Preserve the original refusal text across the package boundary.
 			return err
 		}
-		if c.Franchise != raw.Args.Waiver.Franchise || !slices.Contains(eligible, c.Franchise) {
+		if c.Franchise != raw.Args.Waiver.Franchise ||
+			!slices.ContainsFunc(claims, func(r commissioner.WaiverClaimResult) bool { return r.ID == c.ID && r.Refusal == "" }) {
 			return fmt.Errorf("the corrected winner must have a legal recorded claim")
 		}
 		eligible = []string{c.Franchise}
@@ -427,15 +440,49 @@ func (x *waiverExecution) awardPriority(league string, w *commissioner.WaiverWin
 	return x.priority(league)
 }
 
-func (x *waiverExecution) eligibleClaims(w *commissioner.WaiverWindow) ([]string, []commissioner.WaiverClaimResult) {
+func (x *waiverExecution) eligibleClaims(w *commissioner.WaiverWindow, closeAt time.Time) ([]string, []commissioner.WaiverClaimResult) {
+	gov, govErr := commissioner.GovernanceStateAt(x.records, closeAt)
 	eligible := []string{}
 	results := []commissioner.WaiverClaimResult{}
 	for _, c := range w.Claims {
 		result := commissioner.WaiverClaimResult{ID: c.ID}
-		if err := waiverClaimAllows(x.assets.Snapshot, x.rules, w, c.Franchise, x.facts, x.zone, commissioner.ScopedDecisionExceptions(x.records, commissioner.ExceptionScope{Franchise: c.Franchise, Player: w.Player.ID, Transaction: c.ID}, x.now)...); err != nil {
-			result.Refusal = err.Error()
-		} else {
-			eligible = append(eligible, c.Franchise)
+		switch {
+		case govErr == nil && !commissioner.WaiverClaimHoldsSeatAt(x.records, gov, c):
+			result.Refusal = "the owner who placed this claim no longer holds the franchise seat"
+		case slices.Contains(eligible, c.Franchise):
+			result.Refusal = "another claim for this franchise was already considered"
+		default:
+			if err := waiverClaimAllows(x.assets.Snapshot, x.rules, w, c.Franchise, x.facts, x.zone, commissioner.ScopedDecisionExceptions(x.records, commissioner.ExceptionScope{Franchise: c.Franchise, Player: w.Player.ID, Transaction: c.ID}, x.now)...); err != nil {
+				result.Refusal = err.Error()
+			} else {
+				eligible = append(eligible, c.Franchise)
+			}
+		}
+		results = append(results, result)
+	}
+	return eligible, results
+}
+
+func (x *waiverExecution) overrideClaims(w *commissioner.WaiverWindow) ([]string, []commissioner.WaiverClaimResult) {
+	priorRefusal := make(map[string]string, len(w.Results))
+	for _, r := range w.Results {
+		priorRefusal[r.ID] = r.Refusal
+	}
+	eligible := []string{}
+	results := []commissioner.WaiverClaimResult{}
+	for _, c := range w.Claims {
+		result := commissioner.WaiverClaimResult{ID: c.ID}
+		switch {
+		case priorRefusal[c.ID] != "":
+			result.Refusal = priorRefusal[c.ID]
+		case slices.Contains(eligible, c.Franchise):
+			result.Refusal = "another claim for this franchise was already considered"
+		default:
+			if err := waiverClaimAllows(x.assets.Snapshot, x.rules, w, c.Franchise, x.facts, x.zone, commissioner.ScopedDecisionExceptions(x.records, commissioner.ExceptionScope{Franchise: c.Franchise, Player: w.Player.ID, Transaction: c.ID}, x.now)...); err != nil {
+				result.Refusal = err.Error()
+			} else {
+				eligible = append(eligible, c.Franchise)
+			}
 		}
 		results = append(results, result)
 	}

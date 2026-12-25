@@ -199,7 +199,7 @@ func checkSealSource(ctx context.Context, tx *sql.Tx, f, held TransferFence) err
 
 // CheckTransferCommissioner uses the owning store's resolved current policy, not imported claims.
 func (s *Store) CheckTransferCommissioner(ctx context.Context, league, principal string) error {
-	records, err := s.leagueRecords(ctx, league)
+	records, err := s.SharedCommissionerRecords(ctx, league)
 	if err != nil {
 		return err
 	}
