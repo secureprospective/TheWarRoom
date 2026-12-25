@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // tempPools opens a Pools against a fresh database file in a temp dir and
@@ -80,6 +81,45 @@ func TestRevisionObservesOwnAndExternalCommitsButNotRollback(t *testing.T) {
 	}
 	if _, err := pools.Revision(ctx); err == nil {
 		t.Fatal("closed observer reopened")
+	}
+}
+
+func TestRevisionDoesNotConsumeReadPoolSlot(t *testing.T) {
+	t.Parallel()
+	pools := tempPools(t)
+	pools.Read().SetMaxOpenConns(2)
+	pools.Read().SetMaxIdleConns(2)
+	ctx := t.Context()
+	if _, err := pools.Revision(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tx1, err := pools.Read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx1.Rollback() }()
+	short, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	tx2, err := pools.Read().BeginTx(short, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatalf("second reader blocked by Revision observer: %v", err)
+	}
+	defer func() { _ = tx2.Rollback() }()
+	if _, err := pools.Revision(short); err != nil {
+		t.Fatalf("Revision blocked while read pool saturated: %v", err)
+	}
+}
+
+func TestRevisionCancelledFirstCallerDoesNotLeakOrWedge(t *testing.T) {
+	t.Parallel()
+	pools := tempPools(t)
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := pools.Revision(cancelled); err == nil {
+		t.Fatal("cancelled Revision succeeded")
+	}
+	if _, err := pools.Revision(t.Context()); err != nil {
+		t.Fatalf("next Revision after cancelled first caller failed: %v", err)
 	}
 }
 

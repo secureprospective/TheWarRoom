@@ -40,6 +40,7 @@ type Pools struct {
 	checkedVersion   int
 	migrationChecked bool
 	revisionMu       sync.Mutex
+	revisionDB       *sql.DB
 	revisionConn     *sql.Conn
 	revisionClosed   bool
 }
@@ -208,7 +209,8 @@ func (p *Pools) Read() *sql.DB { return p.read }
 func (p *Pools) Write() *sql.DB { return p.write }
 
 // Revision changes after any commit on another connection, including this pool's writer.
-// SQLite's data_version is connection-local, so this observer stays pinned until Close.
+// SQLite's data_version is connection-local, so this observer keeps its own single-connection
+// read-only pool until Close without consuming a slot from p.read.
 func (p *Pools) Revision(ctx context.Context) (int64, error) {
 	p.revisionMu.Lock()
 	defer p.revisionMu.Unlock()
@@ -216,10 +218,20 @@ func (p *Pools) Revision(ctx context.Context) (int64, error) {
 		return 0, fmt.Errorf("db: revision observer is closed")
 	}
 	if p.revisionConn == nil {
-		conn, err := p.read.Conn(ctx)
+		dsn := fmt.Sprintf("%s?_pragma=busy_timeout(%d)&mode=ro", fileURI(p.path), busyTimeoutMS)
+		revDB, err := sql.Open("sqlite", dsn)
 		if err != nil {
+			return 0, fmt.Errorf("db: open revision observer pool: %w", err)
+		}
+		revDB.SetMaxOpenConns(1)
+		revDB.SetMaxIdleConns(1)
+		revDB.SetConnMaxLifetime(0)
+		conn, err := revDB.Conn(ctx)
+		if err != nil {
+			_ = revDB.Close()
 			return 0, fmt.Errorf("db: open revision observer: %w", err)
 		}
+		p.revisionDB = revDB
 		p.revisionConn = conn
 	}
 	var revision int64
@@ -239,6 +251,12 @@ func (p *Pools) Close() error {
 			errs = append(errs, fmt.Errorf("db: close revision observer: %w", err))
 		}
 		p.revisionConn = nil
+	}
+	if p.revisionDB != nil {
+		if err := p.revisionDB.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("db: close revision observer pool: %w", err))
+		}
+		p.revisionDB = nil
 	}
 	p.revisionMu.Unlock()
 	if p.read != nil {
