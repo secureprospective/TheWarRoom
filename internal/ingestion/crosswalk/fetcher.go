@@ -52,42 +52,48 @@ type Map struct {
 // Fetch reads the crosswalk CSV and builds the Map. A row missing either id is skipped; a
 // malformed MFL id fails.
 func Fetch(ctx context.Context, client *http.Client, url string) (Map, error) {
-	records, err := ingestion.FetchCSV(ctx, client, url, ingestion.DefaultMaxCSVBytes)
-	if err != nil {
-		return Map{}, fmt.Errorf("crosswalk: %w", err)
-	}
-	if len(records) == 0 {
-		return Map{}, fmt.Errorf("crosswalk: %q returned no rows (not even a header)", url)
-	}
-
-	// CSVColumns strips the BOM from the header in place, so find the optional columns after it.
-	cols, err := ingestion.CSVColumns(records[0], colMFLID, colGSIS)
-	if err != nil {
-		return Map{}, fmt.Errorf("crosswalk: %w", err)
-	}
-	mflIdx, gsisIdx := cols[colMFLID], cols[colGSIS]
-	idCols := idColumns(records[0])
-	pfrIdx := optionalColumn(records[0], colPFR)   // -1 if the source omits pfr_id
-	nameIdx := optionalColumn(records[0], colName) // -1 if the source omits name
-
+	var (
+		initDone bool
+		mflIdx   int
+		gsisIdx  int
+		pfrIdx   int
+		nameIdx  int
+		idCols   map[string]int
+	)
 	byMFL := make(map[playerid.PlayerID]string)
 	byPFR, poisonedPFR := map[string]string{}, map[string]bool{}
 	entries := make(map[string]Entry)
-	for _, rec := range records[1:] {
+
+	err := ingestion.ScanCSV(ctx, client, url, ingestion.DefaultMaxCSVBytes, func(header, rec []string) error {
+		if !initDone {
+			// CSVColumns strips the BOM from the header in place, so find the optional columns after it.
+			cols, colErr := ingestion.CSVColumns(header, colMFLID, colGSIS)
+			if colErr != nil {
+				return fmt.Errorf("columns: %w", colErr)
+			}
+			mflIdx, gsisIdx = cols[colMFLID], cols[colGSIS]
+			idCols = idColumns(header)
+			pfrIdx = optionalColumn(header, colPFR)   // -1 if the source omits pfr_id
+			nameIdx = optionalColumn(header, colName) // -1 if the source omits name
+			initDone = true
+		}
 		if err := addEntry(entries, rec, mflIdx, nameIdx, idCols); err != nil {
-			return Map{}, err
+			return err
 		}
 		gsis := strings.TrimSpace(rec[gsisIdx])
 		if ingestion.IsMissing(gsis) {
-			continue
+			return nil
 		}
-
 		if err := addMFL(byMFL, strings.TrimSpace(rec[mflIdx]), gsis); err != nil {
-			return Map{}, err
+			return err
 		}
 		if pfrIdx >= 0 {
 			addBridge(byPFR, poisonedPFR, strings.TrimSpace(rec[pfrIdx]), gsis)
 		}
+		return nil
+	})
+	if err != nil {
+		return Map{}, fmt.Errorf("crosswalk: %w", err)
 	}
 
 	if len(byMFL) == 0 {

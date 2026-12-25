@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -60,27 +61,48 @@ func openCappedCSV(ctx context.Context, client *http.Client, url string, maxByte
 	return csv.NewReader(lr), lr, cleanup, nil
 }
 
-// FetchCSV returns every record of an external CSV, header included. It fails over maxBytes
-// rather than silently dropping a tail of players.
-func FetchCSV(ctx context.Context, client *http.Client, url string, maxBytes int64) ([][]string, error) {
-	return fetchCSV(ctx, client, url, maxBytes, false)
-}
-
-func fetchCSV(ctx context.Context, client *http.Client, url string, maxBytes int64, gz bool) ([][]string, error) {
-	r, lr, cleanup, err := openCappedCSV(ctx, client, url, maxBytes, gz)
+// ScanCSV streams an external CSV one data row at a time, passing the header row and each data
+// row to onRow. It fails on an empty body, a ragged row, a non-200 status, or a body over
+// maxBytes rather than silently dropping a tail of players. Returning an error from onRow stops
+// the scan and returns that error.
+func ScanCSV(ctx context.Context, client *http.Client, url string, maxBytes int64,
+	onRow func(header, row []string) error,
+) error {
+	r, lr, cleanup, err := openCappedCSV(ctx, client, url, maxBytes, false)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer cleanup()
 
-	records, err := r.ReadAll()
+	header, err := r.Read()
+	if errors.Is(err, io.EOF) {
+		return fmt.Errorf("ingestion: CSV %s returned no rows (not even a header)", url)
+	}
 	if err != nil {
-		return nil, fmt.Errorf("ingestion: read CSV %s: %w", url, err)
+		return fmt.Errorf("ingestion: read CSV %s: %w", url, err)
 	}
 	if lr.N == 0 {
-		return nil, fmt.Errorf("ingestion: CSV %s exceeds %d-byte cap", url, maxBytes)
+		return fmt.Errorf("ingestion: CSV %s exceeds %d-byte cap", url, maxBytes)
 	}
-	return records, nil
+
+	for {
+		rec, err := r.Read()
+		if errors.Is(err, io.EOF) {
+			if lr.N == 0 {
+				return fmt.Errorf("ingestion: CSV %s exceeds %d-byte cap", url, maxBytes)
+			}
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("ingestion: read CSV %s: %w", url, err)
+		}
+		if lr.N == 0 {
+			return fmt.Errorf("ingestion: CSV %s exceeds %d-byte cap", url, maxBytes)
+		}
+		if err := onRow(header, rec); err != nil {
+			return err
+		}
+	}
 }
 
 // CSVColumns maps each required column name to its header index, stripping a leading UTF-8
