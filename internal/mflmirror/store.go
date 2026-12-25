@@ -221,7 +221,7 @@ func (s *Store) Refresh(ctx context.Context, f Source, mflLeague string) (Result
 		return Result{Held: held, Age: now.Sub(held.FetchedAt)}, nil
 	}
 	season := Season(now)
-	needPlayers, err := s.playersStale(ctx, season, now)
+	needPlayers, legacyPlayers, err := s.playersState(ctx, season, now)
 	if err != nil {
 		return Result{}, err
 	}
@@ -231,6 +231,10 @@ func (s *Store) Refresh(ctx context.Context, f Source, mflLeague string) (Result
 	}
 	if needPlayers {
 		if err := s.holdPlayers(ctx, f, mflLeague, season, now, playersRaw); err != nil {
+			return Result{}, err
+		}
+	} else if legacyPlayers != nil {
+		if err := s.copyPlayersToReference(ctx, season, legacyPlayers.fetchedAt, legacyPlayers.body); err != nil {
 			return Result{}, err
 		}
 	}
@@ -305,18 +309,66 @@ func (*Store) fetchAll(ctx context.Context, f Source, mflLeague string, season i
 	return ids, data.Franchises, data, nil, nil
 }
 
-func (s *Store) playersStale(ctx context.Context, season int, now time.Time) (bool, error) {
-	var at string
-	found, err := s.queryOneOn(ctx, s.playersPools(), `SELECT fetched_at FROM mfl_mirror_players WHERE season=?`, []any{season}, &at)
+type playersRow struct {
+	fetchedAt string
+	body      string
+	legacy    bool
+}
+
+func (s *Store) readPlayersRow(ctx context.Context, season int) (*playersRow, error) {
+	var row playersRow
+	found, err := s.queryOneOn(ctx, s.playersPools(), `SELECT fetched_at, body FROM mfl_mirror_players WHERE season=?`, []any{season}, &row.fetchedAt, &row.body)
 	if err != nil {
-		return false, fmt.Errorf("mflmirror: read player hold: %w", err)
+		return nil, fmt.Errorf("mflmirror: read players: %w", err)
 	}
 	if found {
-		if t, perr := time.Parse(time.RFC3339Nano, at); perr == nil && now.Sub(t) < PlayersTTL {
-			return false, nil
+		return &row, nil
+	}
+	if s.pools.Reference() == "" {
+		return nil, nil
+	}
+	hasLegacy, err := db.HasTable(ctx, s.pools, "mfl_mirror_players")
+	if err != nil {
+		return nil, fmt.Errorf("mflmirror: inspect legacy players: %w", err)
+	}
+	if !hasLegacy {
+		return nil, nil
+	}
+	found, err = s.queryOneOn(ctx, s.pools, `SELECT fetched_at, body FROM main.mfl_mirror_players WHERE season=?`, []any{season}, &row.fetchedAt, &row.body)
+	if err != nil {
+		return nil, fmt.Errorf("mflmirror: read legacy players: %w", err)
+	}
+	if !found {
+		return nil, nil
+	}
+	row.legacy = true
+	return &row, nil
+}
+
+func (s *Store) playersState(ctx context.Context, season int, now time.Time) (bool, *playersRow, error) {
+	row, err := s.readPlayersRow(ctx, season)
+	if err != nil {
+		return false, nil, err
+	}
+	if row != nil {
+		if t, perr := time.Parse(time.RFC3339Nano, row.fetchedAt); perr == nil && now.Sub(t) < PlayersTTL {
+			if row.legacy {
+				return false, row, nil
+			}
+			return false, nil, nil
 		}
 	}
-	return true, nil
+	return true, nil, nil
+}
+
+func (s *Store) copyPlayersToReference(ctx context.Context, season int, stamp, body string) error {
+	return s.playersPools().WithWriteTx(ctx, func(tx *db.WriteTx) error { //nolint:wrapcheck // error names players backfill
+		if err := tx.Exec(ctx, `INSERT INTO mfl_mirror_players(season,fetched_at,body) VALUES(?,?,?)
+ON CONFLICT(season) DO NOTHING`, season, stamp, body); err != nil {
+			return fmt.Errorf("mflmirror: backfill players: %w", err)
+		}
+		return nil
+	})
 }
 
 func (s *Store) holdPlayers(ctx context.Context, f Source, mflLeague string, season int, now time.Time, raw []byte) error {
@@ -385,13 +437,12 @@ func (s *Store) read(ctx context.Context, mflLeague string) (Held, bool, error) 
 			return Held{}, false, fmt.Errorf("mflmirror: held league data: %w", err)
 		}
 	}
-	var body string
-	hasPlayers, err := s.queryOneOn(ctx, s.playersPools(), `SELECT body FROM mfl_mirror_players WHERE season=?`, []any{h.Season}, &body)
+	players, err := s.readPlayersRow(ctx, h.Season)
 	if err != nil {
-		return Held{}, false, fmt.Errorf("mflmirror: read players: %w", err)
+		return Held{}, false, err
 	}
-	if hasPlayers {
-		h.PlayersJSON = []byte(body)
+	if players != nil {
+		h.PlayersJSON = []byte(players.body)
 	}
 	return h, true, nil
 }

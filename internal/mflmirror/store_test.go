@@ -297,3 +297,82 @@ func TestMirrorPlayersRefusesUnmigratedReferenceDB(t *testing.T) {
 		t.Fatalf("refused refresh created mfl_mirror_players in league.db: count=%d err=%v", inLeague, err)
 	}
 }
+
+func TestMirrorReadsLegacyLeaguePlayersWithoutMFLCall(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	leaguePath := filepath.Join(dir, "league.db")
+	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	season := Season(now)
+	legacyPlayers := `{"players":{"player":[{"id":"0001","name":"Legacy Player","position":"QB","team":"BUF"}]}}`
+	stamp := now.Add(-10 * time.Minute).UTC().Format(time.RFC3339Nano)
+
+	// Seed an old-layout league.db holding its own mfl_mirror_players row.
+	legacy, err := db.Open(ctx, leaguePath, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := legacy.Write().ExecContext(ctx, leagueSchema+playersSchema); err != nil {
+		_ = legacy.Close()
+		t.Fatal(err)
+	}
+	if _, err := legacy.Write().ExecContext(ctx, `INSERT INTO mfl_mirror_hold(mfl_league,season,last_fetched_at,free_agents) VALUES('14432',?,?,'["0001"]')`, season, stamp); err != nil {
+		_ = legacy.Close()
+		t.Fatal(err)
+	}
+	if _, err := legacy.Write().ExecContext(ctx, `INSERT INTO mfl_mirror_league(mfl_league,body) VALUES('14432','{"rosters":[],"adjustments":[],"byes":{}}')`); err != nil {
+		_ = legacy.Close()
+		t.Fatal(err)
+	}
+	if _, err := legacy.Write().ExecContext(ctx, `INSERT INTO mfl_mirror_franchises(mfl_league,body) VALUES('14432','[]')`); err != nil {
+		_ = legacy.Close()
+		t.Fatal(err)
+	}
+	if _, err := legacy.Write().ExecContext(ctx, `INSERT INTO mfl_mirror_players(season,fetched_at,body) VALUES(?,?,?)`, season, stamp, legacyPlayers); err != nil {
+		_ = legacy.Close()
+		t.Fatal(err)
+	}
+	if err := legacy.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Attach a freshly migrated reference.db whose mfl_mirror_players table is empty.
+	refPools, err := db.Open(ctx, filepath.Join(dir, "reference.db"), 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = refPools.Close() })
+	if _, err := refPools.Write().ExecContext(ctx, playersSchema); err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err := db.OpenWithReference(ctx, leaguePath, 16, refPools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = upgraded.Close() })
+
+	clock := func() time.Time { return now }
+	store := NewStore(upgraded, clock)
+	held, ok, err := store.Read(ctx, "14432")
+	if err != nil || !ok {
+		t.Fatalf("Read legacy upgraded league failed: ok=%v err=%v", ok, err)
+	}
+	if string(held.PlayersJSON) != legacyPlayers {
+		t.Fatalf("legacy PlayersJSON lost on upgrade: got=%q want=%q", string(held.PlayersJSON), legacyPlayers)
+	}
+	fake := &fakeMFL{calls: map[string]int{}}
+	res, err := store.Refresh(ctx, fake, "14432")
+	if err != nil {
+		t.Fatalf("Refresh after upgrade failed: %v", err)
+	}
+	if fake.calls["players"] != 0 {
+		t.Fatalf("Refresh re-fetched MFL players despite fresh legacy row: calls=%d", fake.calls["players"])
+	}
+	if string(res.Held.PlayersJSON) != legacyPlayers {
+		t.Fatalf("Refresh lost legacy PlayersJSON: got=%q", string(res.Held.PlayersJSON))
+	}
+	var refBody string
+	if err := refPools.Read().QueryRowContext(ctx, `SELECT body FROM mfl_mirror_players WHERE season=?`, season).Scan(&refBody); err != nil || refBody != legacyPlayers {
+		t.Fatalf("reference.db was not backfilled from legacy players row: body=%q err=%v", refBody, err)
+	}
+}
