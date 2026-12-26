@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FailureAlert } from '../data/FailureAlert';
 import { createReadQuery } from '../data/query';
 import { parsePulseBracket, parsePulseDirectory } from '../data/nativePulse';
 import { array, integer, object, text } from '../data/parseValues';
 import { hostedCommandAvailable } from '../commands/native';
-import { HQAct } from '../shell/HQAct';
-import { HostedBackupNow } from './HostedBackupNow';
 import type { HostedPort } from './hostedRoom';
 import { hostedWorkflow } from './api';
 import { actTable, type ActDefinition } from './actTable';
@@ -75,8 +72,7 @@ function createSeasonQuery(league: string, port: HostedPort) {
   });
 }
 
-/** Season calendar, schedule, playoff and rollover reads and action state; shared by the old room and
- *  the desktop v3 Season body. */
+/** Season calendar, schedule, playoff and rollover reads and action state for the Control Room. */
 export function useHostedSeason(
   league: string,
   port: HostedPort = hostedWorkflow,
@@ -96,65 +92,4 @@ export function useHostedSeason(
     if (definition && onTool) onTool(definition);
   };
   return { state, available, open, backingUpForRollover, setBackingUpForRollover };
-}
-
-export function HostedControlRoomSeason({ league, port = hostedWorkflow, onTool }: {
-  league: string; port?: HostedPort; onTool(definition: ActDefinition): void;
-}) {
-  const { state, available, open, backingUpForRollover, setBackingUpForRollover } =
-    useHostedSeason(league, port, onTool);
-  return <div className="cr-col hosted-season" aria-label="Season">
-    {state.error && <FailureAlert
-      message={state.error}
-      code={state.errorCode}
-      league={league}
-      screen="Control Room · Season"
-      route="control/season"
-      port={port}
-    />}
-    {!state.schedule && !state.error && <p role="status">Reading season from the league server…</p>}
-    {state.schedule && <>
-      <section className="cr-panel" aria-label="League calendar">
-        <h3>League calendar</h3>
-        {state.windows?.length ? <ul>{state.windows.map(actionWindow => <li key={actionWindow.id}>
-          {actionWindow.opens.join(', ')} · {actionWindow.start}
-          {actionWindow.live ? ' · Live' : ''}
-          {hostedCommandAvailable('calendar.window.move') && <HQAct
-            onAction={() => open('calendar.window.move')}>Move window</HQAct>}
-        </li>)}</ul> : <p>No action windows in the league calendar.</p>}
-      </section>
-      <section className="cr-panel" aria-label="Schedule">
-        <h3>Schedule · {state.season}</h3>
-        <p>{state.schedule.published} published weeks · {state.schedule.games} games
-          · {state.schedule.draft} draft weeks</p>
-        <div>{available.filter(([command]) => command.startsWith('schedule.')).map(([command, label]) =>
-          <HQAct key={command} onAction={() => open(command)}>{label}</HQAct>)}</div>
-      </section>
-      <section className="cr-panel" aria-label="Playoffs and rollover">
-        <h3>Playoffs & rollover</h3>
-        <p>{state.bracket?.words}</p>
-        <div>{available.filter(([command]) => command.startsWith('bracket.') || command === 'title.set')
-          .map(([command, label]) => (
-            <HQAct key={command} onAction={() => open(command)}>{label}</HQAct>
-          ))}</div>
-      </section>
-      <section className="cr-panel" aria-label="Season rollover">
-        <h3>Rollover</h3>
-        <p>Rollover starts with a fresh verified backup. After it finishes, review the rollover plan
-          and confirm that change separately.</p>
-        {hostedCommandAvailable('season.rollover') && <HQAct disabled={backingUpForRollover}
-          onAction={() => setBackingUpForRollover(true)}>Roll over season</HQAct>}
-        {backingUpForRollover && <>
-          <HQAct onAction={() => setBackingUpForRollover(false)}>Cancel rollover</HQAct>
-          <HostedBackupNow league={league} port={port} autoPreview onDone={() => {
-            setBackingUpForRollover(false); open('season.rollover');
-          }} />
-        </>}
-      </section>
-      <section className="cr-panel" aria-label="Divisions">
-        <h3>Divisions</h3>
-        <p>This part of the Control Room is not on the server app yet.</p>
-      </section>
-    </>}
-  </div>;
 }

@@ -12,7 +12,7 @@ import { hostedWorkflow } from '../control/nativeApi';
 
 const ROOM_TABS = new Set<HostedControlTab>(['rules', 'league', 'picks', 'people', 'fix', 'season']);
 
-/** The Control Room's reads, tab state and actions; the old room and the desktop v3 bodies both use it. */
+/** The Control Room's reads, tab state and actions for ControlRoomV3 (shell-hosted and standalone). */
 export function useHostedControlRoom(
   league: string,
   port?: HostedPort,

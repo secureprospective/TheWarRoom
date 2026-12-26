@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { HQAct } from '../shell/HQAct';
 import { situations, type Situation, type Step } from '../control/room/guide';
 import { resolveSituationStep, type SituationRoute } from '../commissioner/hostedControlRoomData';
-import type { HostedControlRoomState } from '../commissioner/HostedControlRoom';
+import type { HostedControlRoomState } from '../commissioner/useHostedControlRoom';
 import type { ControlBodyProps } from './ControlRoomV3';
 import { Panel, St } from './ctrlLayout';
 

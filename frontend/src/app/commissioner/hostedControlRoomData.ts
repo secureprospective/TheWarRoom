@@ -7,6 +7,7 @@ import { hostedCommandAvailable, type NativeRequest } from '../commands/native';
 import { parsePulseDirectory } from '../data/nativePulse';
 import { actsFor, actTable, type ActDefinition } from './actTable';
 import { parseJobs, type Job, type Jobs } from './jobs';
+import { parsePeople, type People } from './people';
 import { parseLedger, type Ledger } from './proxy';
 import type { HostedPort } from './hostedRoom';
 
@@ -29,6 +30,21 @@ export function createHostedJobsQuery(league: string, port: HostedPort = hostedW
       return jobs;
     },
     accept: (jobs: Jobs) => ({ jobs }),
+  });
+}
+
+export function createHostedPeopleQuery(league: string, port: HostedPort = hostedWorkflow) {
+  return createReadQuery('commissioner.TargetCommissionerPeople', {
+    initial: (): { people?: People } => ({}),
+    read: async (scope: string): Promise<People> => {
+      const response: HostedResponse = await port({ command: 'commish.people.read', mode: 'read',
+        arguments: { league: scope } } as NativeRequest);
+      const people = parsePeople(response.data);
+      if (people.league !== league || scope !== league)
+        throw new Error('People belong to another league.');
+      return people;
+    },
+    accept: (people: People) => ({ people }),
   });
 }
 

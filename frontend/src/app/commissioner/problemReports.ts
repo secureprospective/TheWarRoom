@@ -1,4 +1,7 @@
 import { array, integer, object, requiredText, text, utc } from '../data/parseValues';
+import { useRead } from '../data/useRead';
+import { hostedWorkflow } from '../control/nativeApi';
+import type { HostedPort } from './hostedRoom';
 
 export const ProblemReportCreate = 'feedback.report.create' as const;
 export const ProblemReportsRead = 'commish.feedback.read' as const;
@@ -33,4 +36,17 @@ export function parseProblemReports(value: unknown, league: string): ProblemRepo
       createdAt: utc(row.createdAt, `${path}.createdAt`),
     };
   });
+}
+
+/** The league's problem reports, read again whenever refreshVersion changes. */
+export function useProblemReports(league: string, port: HostedPort = hostedWorkflow, refreshVersion = 0) {
+  const result = useRead<ProblemReport[]>(
+    JSON.stringify(['feedback', league, refreshVersion]),
+    async () => {
+      const response = await port({ command: ProblemReportsRead, mode: 'read', arguments: { league } });
+      return parseProblemReports(response.data, league);
+    },
+    { deps: [port] },
+  );
+  return { reports: result.reading, error: result.error ?? '', errorCode: result.errorCode };
 }

@@ -95,7 +95,9 @@ async function input(selector: string, value: string) {
 async function openRules(port: HostedPort, role = 'Commissioner') {
   await act(async () => root.render(<HostedLeague league={league} franchise="" name=""
     role={role} port={port} />));
-  await settle(); await clickNode('Control Room'); await click('Rules');
+  await settle(); await clickNode('Control Room');
+  await vi.waitFor(() => expect(buttons('Rules')).toHaveLength(1));
+  await click('Rules');
   await click('Change Lineup lock');
 }
 async function preview() {
@@ -198,7 +200,7 @@ it('commissioner previews and confirms a rule through the hosted port, then rere
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 650)); });
   await settle();
   expect(port.mock.calls.find(([r]) => r.mode === 'execute')![0]).toEqual({ ...request, mode: 'execute' });
-  expect(host.querySelector('dd')?.textContent).toContain('first_kickoff');
+  expect(host.querySelector('.row .v')?.textContent).toContain('first_kickoff');
   expect(port.mock.calls.filter(([r]) => r.command === 'commish.rules.read')).toHaveLength(2);
 });
 it.each([

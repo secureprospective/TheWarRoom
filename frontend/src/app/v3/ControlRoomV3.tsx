@@ -1,14 +1,15 @@
-// Desktop v3 Control Room, after TheWarRoom-mock-v3-FINAL.html (screens.js control.*). The v3 shell draws
-// the tab strip and rail leaves; this file draws the body for the chosen tab. Reads and actions are the
-// hosted room's own (useHostedControlRoom), shared with the old room.
+// Control Room powered by useHostedControlRoom and the Ctrl*V3 bodies. Inside V3Shell the shell
+// owns the tab strip; standalone mode (phone / HostedCommissionerLeague) renders its own tab bar.
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { hostedSnapshot, onHostedChange, onHostedTopics } from '../data/hostedReads';
-import type { HostedPort } from '../commissioner/hostedRoom';
+import { HQAct } from '../shell/HQAct';
+import type { HostedLeagueRoom, HostedPort } from '../commissioner/hostedRoom';
 import { useHostedControlRoom, type HostedControlRoomState }
   from '../commissioner/useHostedControlRoom';
-import { createHostedPeopleQuery } from '../commissioner/HostedControlRoomPeople';
 import type { People } from '../commissioner/people';
-import type { HostedControlTab } from '../commissioner/hostedControlRoomData';
+import {
+  createHostedPeopleQuery, hostedControlTabs, type HostedControlTab,
+} from '../commissioner/hostedControlRoomData';
 import { CtrlJobsV3 } from './CtrlJobsV3';
 import { CtrlSituationsV3 } from './CtrlSituationsV3';
 import { CtrlRulesV3 } from './CtrlRulesV3';
@@ -20,7 +21,7 @@ import { CtrlFeedbackV3 } from './CtrlFeedbackV3';
 import { CtrlLeagueV3 } from './CtrlLeagueV3';
 import { CtrlServerV3 } from './CtrlServerV3';
 import '../commissioner/commissioner.css';
-import '../control/room/controlRoom.css';
+import './controlRoomStandalone.css';
 
 export type ControlBodyProps = { c: HostedControlRoomState; league: string; port?: HostedPort;
   badge: ReactNode; people?: People; peoplePending?: boolean; peopleError?: string;
@@ -42,14 +43,22 @@ const BODIES: Record<HostedControlTab, (p: ControlBodyProps) => ReactNode> = {
 
 const PEOPLE_TABS = new Set<HostedControlTab>(['people', 'fix', 'league', 'feedback', 'server']);
 
-export default function ControlRoomV3({ league, port, tab, setTab, badge }: { league: string;
-  port?: HostedPort; tab: HostedControlTab; setTab: (t: HostedControlTab) => void; badge: ReactNode }) {
-  const c = useHostedControlRoom(league, port, undefined, tab);
+export default function ControlRoomV3({ league, port, tab: controlledTab, setTab, badge = null, heldRoom }: {
+  league: string;
+  port?: HostedPort;
+  tab?: HostedControlTab;
+  setTab?: (t: HostedControlTab) => void;
+  badge?: ReactNode;
+  heldRoom?: HostedLeagueRoom;
+}) {
+  const standalone = controlledTab === undefined;
+  const c = useHostedControlRoom(league, port, heldRoom, controlledTab ?? 'jobs');
+  const activeTab = standalone ? c.tab : controlledTab;
   const peopleQuery = useMemo(() => createHostedPeopleQuery(league, port), [league, port]);
   const peopleReading = peopleQuery.use();
   const people = !peopleReading.error ? peopleReading.people : undefined;
-  const tabRef = useRef(tab);
-  tabRef.current = tab;
+  const tabRef = useRef(activeTab);
+  tabRef.current = activeTab;
   const peopleLoadedRef = useRef<{ league: string; identityKey: string }>();
   const refreshPeople = useCallback(() => {
     const snap = hostedSnapshot();
@@ -79,25 +88,47 @@ export default function ControlRoomV3({ league, port, tab, setTab, badge }: { le
     return () => { unsubscribeIdentity(); unsubscribeTopics(); peopleQuery.dispose(); };
   }, [league, peopleQuery, refreshPeople]);
   useEffect(() => {
-    if (!PEOPLE_TABS.has(tab)) return;
+    if (!PEOPLE_TABS.has(activeTab)) return;
     const snap = hostedSnapshot();
     if (snap.blocked) return;
     if (peopleLoadedRef.current?.league === league && peopleLoadedRef.current.identityKey === snap.key) {
       return;
     }
     refreshPeople();
-  }, [league, refreshPeople, tab]);
-  // The shell owns the tab; the room may move it too (a job opens its tool on another tab).
-  // On mount and whenever the shell picks a tab, the room follows the shell.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (c.tab !== tab) c.navigateTo(tab); }, [tab]);
-  // After mount, a move the room makes itself (a job opening its tool on another tab) goes back to the shell.
+  }, [league, refreshPeople, activeTab]);
+  // The shell owns the tab when controlled; the room may move it too (a job opens its tool).
+  useEffect(() => {
+    if (!standalone && controlledTab !== undefined && c.tab !== controlledTab) c.navigateTo(controlledTab);
+  }, [controlledTab, standalone]); // eslint-disable-line react-hooks/exhaustive-deps
+  // After mount, a move the room makes itself (a job opening its tool) syncs back to the shell.
   const settled = useRef(false);
   useEffect(() => {
+    if (standalone || controlledTab === undefined) return;
     if (!settled.current) { settled.current = true; return; }
-    if (c.tab !== tab) setTab(c.tab);
-  }, [c.tab]); // eslint-disable-line react-hooks/exhaustive-deps
-  const Body = BODIES[tab];
-  return <>{Body({ c, league, port, badge, people, peoplePending: peopleReading.pending,
-    peopleError: peopleReading.error, peopleErrorCode: peopleReading.errorCode, refreshPeople })}</>;
+    if (c.tab !== controlledTab) setTab?.(c.tab);
+  }, [c.tab, standalone]); // eslint-disable-line react-hooks/exhaustive-deps
+  const Body = BODIES[activeTab];
+  const body = Body({ c, league, port, badge, people, peoplePending: peopleReading.pending,
+    peopleError: peopleReading.error, peopleErrorCode: peopleReading.errorCode, refreshPeople });
+  if (!standalone) return <>{body}</>;
+  const choose = (next: HostedControlTab) => {
+    c.navigateTo(next);
+    setTab?.(next);
+  };
+  return <section className="crx hosted-control-room cr-standalone" data-testid="hosted-control-room"
+    aria-label="Hosted Control Room">
+    <div className="ws-tabs" role="tablist" aria-label="Control Room">
+      {hostedControlTabs.map(([id, label]) => <HQAct key={id} role="tab" selected={activeTab === id}
+        label={label} onAction={() => choose(id)}>
+        {label}{id === 'jobs' && c.jobCount !== undefined
+          ? <> <span className="cr-st">{c.jobCount}</span></> : null}
+      </HQAct>)}
+      <HQAct className="hosted-control-refresh" disabled={c.roomState.pending || c.jobsState.pending
+        || c.snoozePending !== ''}
+        onAction={c.refreshAll}>
+        Refresh
+      </HQAct>
+    </div>
+    {body}
+  </section>;
 }

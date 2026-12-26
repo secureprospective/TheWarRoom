@@ -7,7 +7,7 @@ import * as hostedReads from '../data/hostedReads';
 import { hostedReads as hostedReadsStore, observeView } from '../data/hostedReads';
 import type { ReadTopic } from '../data/session';
 import { createHostedLeagueRoom, type HostedPort } from '../commissioner/hostedRoom';
-import type { HostedControlRoomState } from '../commissioner/HostedControlRoom';
+import type { HostedControlRoomState } from '../commissioner/useHostedControlRoom';
 import type { People } from '../commissioner/people';
 import ControlRoomV3 from './ControlRoomV3';
 import { CtrlLeagueV3 } from './CtrlLeagueV3';
@@ -430,5 +430,57 @@ describe('ControlRoomV3 rendered tabs', () => {
     });
     await act(async () => { await new Promise(r => setTimeout(r, 10)); });
     expect(host.textContent).not.toContain('2099');
+  });
+
+  it('supports standalone mode with all 10 tabs, on-demand People, switching, and Refresh', async () => {
+    const port = vi.fn<HostedPort>(async (request: NativeRequest) => {
+      if (request.command === 'commish.jobs.read') {
+        return { data: { league, name: 'Test League', revision: 7, jobs: [
+          { id: 'j1', name: 'Rollover', state: 'upcoming', words: 'Open tool.',
+            opens: '', closes: '', controls: ['CM-027'] },
+        ] }, label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'job.snoozes.read') {
+        return { data: { snoozes: [] }, label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'commish.rules.read') {
+        return { data: { league, name: 'Test League', revision: 7, rollover: '', sections: [] },
+          label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'commish.people.read') {
+        return { data: peopleFixture(), label: 'Server', writable: true, football: 'held-pin' };
+      }
+      throw new Error(`Unexpected read ${request.command}`);
+    });
+    const peopleCalls = () => port.mock.calls.filter(([r]) => r.command === 'commish.people.read').length;
+    await act(async () => root.render(<ControlRoomV3 league={league} port={port} />));
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-testid="hosted-control-room"]')).not.toBeNull();
+    });
+    const tabs = [...host.querySelectorAll('[role="tab"]')].map(btn =>
+      btn.textContent?.replace(/\s+\d+$/, '').trim());
+    expect(tabs).toEqual([
+      'Jobs', 'Situations', 'Rules', 'Season', 'Fix', 'Picks', 'People', 'Feedback', 'League', 'Server',
+    ]);
+    await vi.waitFor(() => expect(host.querySelector('.cr-st')?.textContent).toBe('1'));
+    expect(peopleCalls()).toBe(0);
+    const rulesTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+      .find(btn => btn.getAttribute('aria-label') === 'Rules')!;
+    await act(async () => rulesTab.click());
+    await vi.waitFor(() => expect(port.mock.calls.some(([r]) => r.command === 'commish.rules.read'))
+      .toBe(true));
+    expect(rulesTab.getAttribute('aria-selected')).toBe('true');
+    expect(peopleCalls()).toBe(0);
+    const peopleTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+      .find(btn => btn.getAttribute('aria-label') === 'People')!;
+    await act(async () => peopleTab.click());
+    await vi.waitFor(() => expect(peopleCalls()).toBe(1));
+    expect(peopleTab.getAttribute('aria-selected')).toBe('true');
+    const jobsBefore = port.mock.calls.filter(([r]) => r.command === 'commish.jobs.read').length;
+    const refreshBtn = host.querySelector<HTMLButtonElement>('.hosted-control-refresh')!;
+    await act(async () => refreshBtn.click());
+    await vi.waitFor(() =>
+      expect(port.mock.calls.filter(([r]) => r.command === 'commish.jobs.read').length)
+        .toBeGreaterThan(jobsBefore));
   });
 });
