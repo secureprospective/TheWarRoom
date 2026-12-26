@@ -212,7 +212,7 @@ func integrityStatus(results []IntegrityCheck, now time.Time) Check {
 	return Check{
 		Name:   "Database integrity",
 		State:  OK,
-		Detail: fmt.Sprintf("%d database file(s) passed the weekly integrity check (newest %s).", checked, when(newest, now)),
+		Detail: fmt.Sprintf("%d of %d database file(s) passed the weekly integrity check (newest %s).", checked, len(results), when(newest, now)),
 	}
 }
 
