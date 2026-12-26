@@ -349,4 +349,86 @@ describe('ControlRoomV3 rendered tabs', () => {
     await act(async () => { emit([{ league, kind: 'league', version: '3' }]); });
     await vi.waitFor(() => expect(peopleCalls()).toBe(2));
   });
+
+  it('loads only jobs and snoozes when opened on Jobs, and zero reads on Situations', async () => {
+    const seen: string[] = [];
+    const port = vi.fn<HostedPort>(async (request: NativeRequest) => {
+      seen.push(request.command);
+      if (request.command === 'commish.jobs.read') {
+        return { data: { league, name: 'Test League', revision: 7, jobs: [] },
+          label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'job.snoozes.read') {
+        return { data: { snoozes: [] }, label: 'Server', writable: true, football: 'held-pin' };
+      }
+      throw new Error(`Unexpected eager read ${request.command}`);
+    });
+    await act(async () => root.render(
+      <ControlRoomV3 league={league} port={port} tab="jobs" setTab={vi.fn()} badge={null} />,
+    ));
+    await vi.waitFor(() => expect(seen).toContain('commish.jobs.read'));
+    await vi.waitFor(() => expect(seen).toContain('job.snoozes.read'));
+    expect([...new Set(seen)].sort()).toEqual(['commish.jobs.read', 'job.snoozes.read']);
+
+    seen.length = 0;
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await act(async () => root.render(
+      <ControlRoomV3 league={league} port={port} tab="situations" setTab={vi.fn()} badge={null} />,
+    ));
+    await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+    expect(seen).toEqual([]);
+  });
+
+  it('ignores scores topics for jobs refresh and discards stale league snooze writes', async () => {
+    const listeners: ((topics: ReadTopic[]) => void)[] = [];
+    vi.spyOn(hostedReads, 'onHostedTopics').mockImplementation(listener => {
+      listeners.push(listener);
+      return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
+    });
+    const emit = (topics: ReadTopic[]) => { for (const fn of [...listeners]) fn(topics); };
+    let resolveSnooze!: (value: { data: unknown; label: string; writable: boolean;
+      football: string }) => void;
+    const job = { id: 'j1', name: 'Job 1', state: 'live', words: 'Do it',
+      opens: '', closes: '', controls: [] };
+    const port = vi.fn<HostedPort>(async (request: NativeRequest) => {
+      if (request.command === 'commish.jobs.read') {
+        const lg = String((request.arguments as { league: string }).league);
+        return { data: { league: lg, name: 'Test League', revision: 7, jobs: [job] },
+          label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'job.snoozes.read') {
+        return { data: { snoozes: [] }, label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'job.snooze.set') {
+        return new Promise(resolve => { resolveSnooze = resolve; });
+      }
+      throw new Error(`Unexpected read ${request.command}`);
+    });
+    const jobsCalls = () => port.mock.calls.filter(([req]) => req.command === 'commish.jobs.read').length;
+    await act(async () => root.render(
+      <ControlRoomV3 league={league} port={port} tab="jobs" setTab={vi.fn()} badge={null} />,
+    ));
+    await vi.waitFor(() => expect(jobsCalls()).toBe(1));
+    await act(async () => { emit([{ league, kind: 'scores', version: '2' }]); });
+    await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+    expect(jobsCalls()).toBe(1);
+
+    const summary = host.querySelector<HTMLElement>('summary[aria-label="Snooze Job 1"]');
+    expect(summary).not.toBeNull();
+    await act(async () => { summary!.click(); });
+    const snoozeBtn = host.querySelector<HTMLButtonElement>('details.hosted-job-snooze button');
+    expect(snoozeBtn).not.toBeNull();
+    await act(async () => { snoozeBtn!.click(); });
+    await vi.waitFor(() => expect(resolveSnooze).toBeTypeOf('function'));
+    await act(async () => root.render(
+      <ControlRoomV3 league="native.other" port={port} tab="jobs" setTab={vi.fn()} badge={null} />,
+    ));
+    await act(async () => {
+      resolveSnooze({ data: { snoozes: [{ league, jobId: 'j1', until: '2099-01-01T00:00:00Z' }] },
+        label: 'Server', writable: true, football: 'held-pin' });
+    });
+    await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+    expect(host.textContent).not.toContain('2099');
+  });
 });

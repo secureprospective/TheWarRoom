@@ -40,30 +40,53 @@ const BODIES: Record<HostedControlTab, (p: ControlBodyProps) => ReactNode> = {
   server: p => <CtrlServerV3 {...p} />,
 };
 
+const PEOPLE_TABS = new Set<HostedControlTab>(['people', 'fix', 'league', 'feedback', 'server']);
+
 export default function ControlRoomV3({ league, port, tab, setTab, badge }: { league: string;
   port?: HostedPort; tab: HostedControlTab; setTab: (t: HostedControlTab) => void; badge: ReactNode }) {
-  const c = useHostedControlRoom(league, port);
+  const c = useHostedControlRoom(league, port, undefined, tab);
   const peopleQuery = useMemo(() => createHostedPeopleQuery(league, port), [league, port]);
   const peopleReading = peopleQuery.use();
   const people = !peopleReading.error ? peopleReading.people : undefined;
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const peopleLoadedRef = useRef<{ league: string; identityKey: string }>();
   const refreshPeople = useCallback(() => {
+    const snap = hostedSnapshot();
+    peopleLoadedRef.current = { league, identityKey: snap.key };
     peopleQuery.invalidate();
     void peopleQuery.load([league], { overlap: 'after' });
   }, [league, peopleQuery]);
   useEffect(() => {
-    refreshPeople();
+    peopleLoadedRef.current = undefined;
     let identity = hostedSnapshot();
     const unsubscribeIdentity = onHostedChange(() => {
       const next = hostedSnapshot();
-      if (next.blocked) peopleQuery.reset();
-      else if (identity.blocked || next.key !== identity.key) { peopleQuery.reset(); refreshPeople(); }
+      if (next.blocked) {
+        peopleLoadedRef.current = undefined;
+        peopleQuery.reset();
+      } else if (identity.blocked || next.key !== identity.key) {
+        peopleLoadedRef.current = undefined;
+        peopleQuery.reset();
+        if (PEOPLE_TABS.has(tabRef.current)) refreshPeople();
+      }
       identity = next;
     });
     const unsubscribeTopics = onHostedTopics(topics => {
-      if (topics.some(topic => topic.league === league && topic.kind === 'league')) refreshPeople();
+      if (!topics.some(topic => topic.league === league && topic.kind === 'league')) return;
+      if (PEOPLE_TABS.has(tabRef.current) || peopleQuery.peek().people) refreshPeople();
     });
     return () => { unsubscribeIdentity(); unsubscribeTopics(); peopleQuery.dispose(); };
   }, [league, peopleQuery, refreshPeople]);
+  useEffect(() => {
+    if (!PEOPLE_TABS.has(tab)) return;
+    const snap = hostedSnapshot();
+    if (snap.blocked) return;
+    if (peopleLoadedRef.current?.league === league && peopleLoadedRef.current.identityKey === snap.key) {
+      return;
+    }
+    refreshPeople();
+  }, [league, refreshPeople, tab]);
   // The shell owns the tab; the room may move it too (a job opens its tool on another tab).
   // On mount and whenever the shell picks a tab, the room follows the shell.
   // eslint-disable-next-line react-hooks/exhaustive-deps
