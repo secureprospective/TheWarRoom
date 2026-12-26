@@ -82,6 +82,8 @@ export function useHostedControlRoom(
     roomLoadedRef.current = '';
     jobsLoadedRef.current = '';
     fixLoadedRef.current = '';
+    snoozeTurnRef.current++;
+    setSnoozePending('');
     const unsubscribe = onHostedTopics(topics => {
       if (!topics.some(topic => topic.league === league && topic.kind !== 'scores')) return;
       if (tabRef.current === 'jobs' || jobsQuery.peek().jobs) {

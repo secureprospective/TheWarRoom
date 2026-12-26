@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -289,27 +290,51 @@ func (f *leagueFiles) stores() []*history.Store {
 
 // fence reserves the writer of every league affected by a credential-withdrawing sign-in write,
 // in league order, before the sign-in transaction commits. If checking governance membership fails
-// it fails closed (reserves the league). On any error it releases already-reserved writers.
+// it fails closed (reserves the league). If a new target league appears while reserving writers,
+// it releases, unions and sorts the target set, and retries up to maxFenceRounds.
 func (f *leagueFiles) fence(ctx context.Context, scope accountstore.FenceScope) (func(), error) {
-	var conns []interface{ Close() error }
-	release := func() {
-		for i := len(conns) - 1; i >= 0; i-- {
-			_ = conns[i].Close()
+	const maxFenceRounds = 4
+	held := make(map[string]bool)
+	for range maxFenceRounds {
+		for _, league := range f.fenceTargets(ctx, scope) {
+			held[league] = true
 		}
+		if len(held) == 0 {
+			return func() {}, nil
+		}
+		ordered := slices.Sorted(maps.Keys(held))
+		var conns []interface{ Close() error }
+		release := func() {
+			for i := len(conns) - 1; i >= 0; i-- {
+				_ = conns[i].Close()
+			}
+		}
+		for _, league := range ordered {
+			pools, ok := f.pools(league)
+			if !ok {
+				continue
+			}
+			conn, err := pools.Write().Conn(ctx)
+			if err != nil {
+				release()
+				return nil, fmt.Errorf("reserve league %s's writer: %w", league, err)
+			}
+			conns = append(conns, conn)
+		}
+		after := f.fenceTargets(ctx, scope)
+		complete := true
+		for _, league := range after {
+			if !held[league] {
+				held[league] = true
+				complete = false
+			}
+		}
+		if complete {
+			return release, nil
+		}
+		release()
 	}
-	for _, league := range f.fenceTargets(ctx, scope) {
-		pools, ok := f.pools(league)
-		if !ok {
-			continue
-		}
-		conn, err := pools.Write().Conn(ctx)
-		if err != nil {
-			release()
-			return nil, fmt.Errorf("reserve league %s's writer: %w", league, err)
-		}
-		conns = append(conns, conn)
-	}
-	return release, nil
+	return nil, fmt.Errorf("reserve league writers: targets kept changing during reservation")
 }
 
 func (f *leagueFiles) fenceTargets(ctx context.Context, scope accountstore.FenceScope) []string {

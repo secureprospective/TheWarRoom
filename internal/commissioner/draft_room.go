@@ -60,8 +60,6 @@ func playerNamed(id string, facts nativecheck.Facts) DraftPlayer {
 // pickTradable says whether a pick can be traded: it has not been used.
 func pickTradable(p NativePick) bool { return p.Player == "" && !p.Skipped }
 
-// addRoom adds what the draft room shows beside the order: the names, the class still to be drafted, the
-// closed draft's outcome and the points the draft may be restored to.
 func roomAssets(league string, basis draftBasis, records []Record) (NativeAssets, error) {
 	if basis.assets != nil {
 		return *basis.assets, nil
@@ -69,6 +67,8 @@ func roomAssets(league string, basis draftBasis, records []Record) (NativeAssets
 	return NativeAssetsReading(league, records)
 }
 
+// addRoom adds what the draft room shows beside the order: the names, the class still to be drafted, the
+// closed draft's outcome and the points the draft may be restored to.
 func (d *NativeDraft) addRoom(basis draftBasis, records []Record, facts nativecheck.Facts) error {
 	taken := map[string]bool{}
 	for _, pick := range d.Draft.Picks {

@@ -23,5 +23,5 @@ mapfile -t pkgs < <(printf '%s\n' "$assignments" | awk -v shard="$shard" '$3 == 
 predicted=$(printf '%s\n' "$assignments" | awk -v shard="$shard" '$3 == shard {sum+=$2} END {printf "%.3f", sum}')
 echo "shard $shard/$total: ${#pkgs[@]} packages, predicted ${predicted}s"
 if (( ${#pkgs[@]} > 0 )); then
-  ${DRY:+echo} go test -race -timeout 60m "${pkgs[@]}"
+  ${DRY:+echo} go test -race -timeout 50m "${pkgs[@]}"
 fi

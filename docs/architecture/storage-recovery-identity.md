@@ -41,11 +41,14 @@ The hosted server keeps football reference data in a third file, `reference.db`
 (`cmd/twr-server/reference_file.go`, `history.ReferenceTables`): the raw archive,
 fetch log, loads and observations, scoring and model runs, compiled inputs, live
 lines, `canonical_player`, `player_external_id`, `player_record` and the measure
-mirror. Its own reference migration list starts at v1 and creates no league tables,
+mirror. Its own reference migration list starts at v1 (currently v3: v2 adds `mfl_mirror_players`,
+v3 adds reference read indexes `fetch_log_url` and `live_board_evidence`) and creates no league tables,
 not even a destination `transfer_identity`. The hosted league has a separate list,
 continuing its version numbering at v14, and creates no reference tables. Each
 file owns its `user_version` and refuses newer versions before migrating. Combined
 desktop and pre-conversion files keep their original history list.
+Hosted startup also schedules weekly `Pools.CheckDue` integrity checks (deferred while a live NFL
+game is in progress or its feed is stale within the grace window).
 The league file attaches it read-only on every connection as schema `reference`
 (`db.OpenWithReference`): a table the league file no longer holds resolves there by
 name, so the stores' queries are unchanged, and no code looks for a reference table in

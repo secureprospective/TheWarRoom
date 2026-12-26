@@ -67,8 +67,9 @@ func MoneyText(m domain.Money) string {
 	return strings.TrimSuffix(m.String(), ".00")
 }
 
-// MinimumSalary is the §6 minimum by years of NFL experience (season minus draft year). With
-// no real draft year the caller passes 0, the rookie minimum (Christopher's ruling).
+// MinimumSalary is the MFL §6 fixed minimum by years of NFL experience (season minus draft year).
+// With no real draft year the caller passes 0, the rookie minimum (Christopher's ruling).
+// Native leagues read their own rule table via nativecheck.MinimumSalary instead.
 func MinimumSalary(experienceYears int) domain.Money {
 	dollars := int64(630_000)
 	switch {

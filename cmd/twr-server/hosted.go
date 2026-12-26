@@ -505,13 +505,13 @@ func recoverPlayers(ctx context.Context, files stateFiles, output io.Writer) err
 	return nil
 }
 
-// startHostedBackground starts the hosted timers (NFL injury refresh, nflverse reference refresh,
-// ESPN news refresh, due-job worker, archive purge, weekly integrity checks) and returns one stop
-// that ends them in reverse start order.
-func startHostedBackground(
-	ctx context.Context, files stateFiles, worker *leagueservice.DueWorker, news *leagueservice.NewsService,
-	liveGames *leagueservice.LiveGames, pins *leaguePins, refreshSchedule bool,
-) func() {
+type hostedBackgroundOptions struct {
+	routineInitialDelay time.Duration
+	routineCadence      time.Duration
+	startExternalFeeds  func(context.Context, stateFiles, *leagueservice.NewsService, *leaguePins, bool) func()
+}
+
+func startHostedExternalFeeds(ctx context.Context, files stateFiles, news *leagueservice.NewsService, pins *leaguePins, refreshSchedule bool) func() {
 	refStore := files.leagues.family.Over(files.reference)
 	stopInjuries := startHostedInjuryRefresh(ctx, refStore)
 	stopReference := startHostedReferenceRefresh(ctx, refStore)
@@ -520,18 +520,48 @@ func startHostedBackground(
 		stopSchedule = startHostedNFLScheduleRefresh(ctx, pins, signInStore(files), refStore)
 	}
 	stopNews := news.StartLeagueRefresh(ctx)
-	stopDue := startHostedDueWorker(ctx, worker)
-	stopPurge := startArchivePurge(ctx, files.leagues.root, time.Now, func(line string) { log.Print(line) })
-	stopChecks := startHostedRoutineChecks(ctx, files, liveGames, time.Now, routineCheckInitialDelay, routineCheckCadence)
 	return func() {
-		stopChecks()
-		stopPurge()
-		stopDue()
 		stopNews()
 		news.Close()
 		stopSchedule()
 		stopReference()
 		stopInjuries()
+	}
+}
+
+// startHostedBackground starts the hosted timers (NFL injury refresh, nflverse reference refresh,
+// ESPN news refresh, due-job worker, archive purge, weekly integrity checks) and returns one stop
+// that ends them in reverse start order.
+func startHostedBackground(
+	ctx context.Context, files stateFiles, worker *leagueservice.DueWorker, news *leagueservice.NewsService,
+	liveGames *leagueservice.LiveGames, pins *leaguePins, refreshSchedule bool,
+) func() {
+	return startHostedBackgroundWith(ctx, files, worker, news, liveGames, pins, refreshSchedule, hostedBackgroundOptions{
+		routineInitialDelay: routineCheckInitialDelay,
+		routineCadence:      routineCheckCadence,
+		startExternalFeeds:  startHostedExternalFeeds,
+	})
+}
+
+func startHostedBackgroundWith(
+	ctx context.Context, files stateFiles, worker *leagueservice.DueWorker, news *leagueservice.NewsService,
+	liveGames *leagueservice.LiveGames, pins *leaguePins, refreshSchedule bool, opts hostedBackgroundOptions,
+) func() {
+	stopFeeds := func() {}
+	if opts.startExternalFeeds != nil {
+		stopFeeds = opts.startExternalFeeds(ctx, files, news, pins, refreshSchedule)
+	}
+	stopDue := func() {}
+	if worker != nil {
+		stopDue = startHostedDueWorker(ctx, worker)
+	}
+	stopPurge := startArchivePurge(ctx, files.leagues.root, time.Now, func(line string) { log.Print(line) })
+	stopChecks := startHostedRoutineChecks(ctx, files, liveGames, time.Now, opts.routineInitialDelay, opts.routineCadence)
+	return func() {
+		stopChecks()
+		stopPurge()
+		stopDue()
+		stopFeeds()
 	}
 }
 

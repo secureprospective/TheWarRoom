@@ -208,7 +208,7 @@ func (e env) change(ctx context.Context, raw commissioner.RawCommand, mode, conf
 		if out.ConfirmRequest, err = serverclient.EncodeConfirmRequest(c.Helper, raw); err != nil {
 			return out, err //nolint:wrapcheck // plain message
 		}
-		out.Next = "This change needs the commissioner's confirmation. Ask them to paste confirmRequest into The War Room under AI helpers, then run execute with the code they give you."
+		out.Next = "This change needs the commissioner's confirmation. Have an authenticated commissioner post this command and tokenId with a fresh authenticator code to POST /v1/native/confirm, then run execute with the five-minute code they return."
 	}
 	return out, nil
 }

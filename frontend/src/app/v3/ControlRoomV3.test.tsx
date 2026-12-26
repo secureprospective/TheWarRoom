@@ -387,8 +387,9 @@ describe('ControlRoomV3 rendered tabs', () => {
       return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
     });
     const emit = (topics: ReadTopic[]) => { for (const fn of [...listeners]) fn(topics); };
-    let resolveSnooze!: (value: { data: unknown; label: string; writable: boolean;
-      football: string }) => void;
+    const snoozeRequests: string[] = [];
+    const resolvers = new Map<string, (value: { data: unknown; label: string; writable: boolean;
+      football: string }) => void>();
     const job = { id: 'j1', name: 'Job 1', state: 'live', words: 'Do it',
       opens: '', closes: '', controls: [] };
     const port = vi.fn<HostedPort>(async (request: NativeRequest) => {
@@ -401,7 +402,9 @@ describe('ControlRoomV3 rendered tabs', () => {
         return { data: { snoozes: [] }, label: 'Server', writable: true, football: 'held-pin' };
       }
       if (request.command === 'job.snooze.set') {
-        return new Promise(resolve => { resolveSnooze = resolve; });
+        const lg = String((request.arguments as { league: string }).league);
+        snoozeRequests.push(lg);
+        return new Promise(resolve => { resolvers.set(lg, resolve); });
       }
       throw new Error(`Unexpected read ${request.command}`);
     });
@@ -414,22 +417,37 @@ describe('ControlRoomV3 rendered tabs', () => {
     await act(async () => { await new Promise(r => setTimeout(r, 10)); });
     expect(jobsCalls()).toBe(1);
 
-    const summary = host.querySelector<HTMLElement>('summary[aria-label="Snooze Job 1"]');
-    expect(summary).not.toBeNull();
-    await act(async () => { summary!.click(); });
-    const snoozeBtn = host.querySelector<HTMLButtonElement>('details.hosted-job-snooze button');
-    expect(snoozeBtn).not.toBeNull();
-    await act(async () => { snoozeBtn!.click(); });
-    await vi.waitFor(() => expect(resolveSnooze).toBeTypeOf('function'));
+    const clickSnooze = async () => {
+      const summary = host.querySelector<HTMLElement>('summary[aria-label="Snooze Job 1"]');
+      expect(summary).not.toBeNull();
+      await act(async () => { summary!.click(); });
+      const snoozeBtn = host.querySelector<HTMLButtonElement>('details.hosted-job-snooze button');
+      expect(snoozeBtn).not.toBeNull();
+      await act(async () => { snoozeBtn!.click(); });
+    };
+    await clickSnooze();
+    await vi.waitFor(() => expect(resolvers.has(league)).toBe(true));
     await act(async () => root.render(
       <ControlRoomV3 league="native.other" port={port} tab="jobs" setTab={vi.fn()} badge={null} />,
     ));
+    await vi.waitFor(() => expect(jobsCalls()).toBe(2));
+    // Switching leagues mid-write clears snoozePending so the new league can snooze immediately.
+    await clickSnooze();
+    await vi.waitFor(() => expect(resolvers.has('native.other')).toBe(true));
+    expect(snoozeRequests).toEqual([league, 'native.other']);
     await act(async () => {
-      resolveSnooze({ data: { snoozes: [{ league, jobId: 'j1', until: '2099-01-01T00:00:00Z' }] },
-        label: 'Server', writable: true, football: 'held-pin' });
+      await new Promise(r => setTimeout(r, 15));
+      resolvers.get(league)!({
+        data: { snoozes: [{ league, jobId: 'j1', until: '2099-01-01T00:00:00Z' }] },
+        label: 'Server', writable: true, football: 'held-pin',
+      });
     });
     await act(async () => { await new Promise(r => setTimeout(r, 10)); });
     expect(host.textContent).not.toContain('2099');
+    await act(async () => {
+      resolvers.get('native.other')!({ data: { snoozes: [] },
+        label: 'Server', writable: true, football: 'held-pin' });
+    });
   });
 
   it('reads the rules again on a league topic after the first rules read failed', async () => {

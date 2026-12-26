@@ -11,7 +11,7 @@ contract schedules. Wails models were regenerated; no new bound method was intro
 | Route | Responsibility, state and failure boundary |
 |---|---|
 | Feature `api.ts` adapters → existing reads → parsers → HQ presentation | No new endpoint, external refresh, scoring or cap business rule. Unknown values stay absent. MFL signed adjustments are never relabelled dead money. |
-| `useHQRead` / existing `useContractRead` | Complete argument keys, current-scope checks, late-response fencing, season/move subscriptions and cleanup. Failed or pending reads do not borrow another selection's facts. |
+| `useHQRead` / existing `useRead` | Complete argument keys, current-scope checks, late-response fencing, season/move subscriptions and cleanup. Failed or pending reads do not borrow another selection's facts. |
 | `LineupRoster` → `LineupEditor` → `HQBoard` | Existing command-registry draft owns membership; existing Go check owns legality. HQ supplies presentation, settings-derived counts and selected-player interaction. Pending draft checks do not claim the saved verdict is current. |
 | `HQAct` → `Act` → existing `commissioner.surface` | Scoped local view callbacks; handlers unregister on unmount. Actual guarded team actions retain their existing Acts. No callback is serialized into a command argument. |
 | Inspector → notes read/change → notes reread | The backend owns count, text and dated-note identity. Removing one note sends its read timestamp. No invented local note count or successful-write fallback. Native hosted seats never borrow local MFL private lists. |

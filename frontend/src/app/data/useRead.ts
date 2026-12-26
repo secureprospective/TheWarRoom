@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorCodeFor, errorMessage } from './errorCodes';
-import { hostedSnapshot, onHostedChange } from './hostedReads';
 
 // Infer T from the returned promise, not from the progress callback.
 export type ReadPublish<T> = (reading: [T][T extends unknown ? 0 : never]) => void;
@@ -16,7 +15,6 @@ export type UseReadOptions<T> = {
   enabled?: boolean;
   subscribe?: (reload: () => void) => () => void;
   keepPrevious?: boolean;
-  hostedIdentity?: boolean;
   formatError?: (cause: unknown) => string;
   deps?: readonly unknown[];
   // Prevent React effect re-runs when callers pass inline options objects.
@@ -26,7 +24,7 @@ export type UseReadOptions<T> = {
 type State<T> = { key: string; reading?: T; error?: string; errorCode?: string; pending: boolean };
 
 /** useRead unifies async React reads with abort, generation fencing, trailing coalesced reloads,
- *  optional progressive publish, and optional hosted-identity suspension fencing. */
+ *  and optional progressive publish. */
 export function useRead<T>(
   key: string,
   read: (ctx: ReadContext<T>) => Promise<T>,
@@ -35,7 +33,6 @@ export function useRead<T>(
   const enabled = options?.enabled ?? true;
   const subscribe = options?.subscribe;
   const keepPrevious = options?.keepPrevious ?? false;
-  const hostedIdentity = options?.hostedIdentity ?? false;
   const deps = options?.deps;
   const readRef = useRef(read);
   readRef.current = read;
@@ -58,15 +55,8 @@ export function useRead<T>(
     let filled = false;
     let generation = 0;
     let controller: AbortController | undefined;
-    let identity = hostedIdentity ? hostedSnapshot() : undefined;
-    let identityKey = identity && !identity.blocked ? identity.key : '';
-    const canRead = () => !hostedIdentity || (!!identity && !identity.blocked);
-    const isCurrent = (turn: number, signal: AbortSignal) => {
-      if (!active || turn !== generation || signal.aborted) return false;
-      if (!hostedIdentity) return true;
-      const now = hostedSnapshot();
-      return !now.blocked && now.key === identityKey;
-    };
+    const isCurrent = (turn: number, signal: AbortSignal) =>
+      active && turn === generation && !signal.aborted;
     const stopFlight = () => {
       generation++;
       controller?.abort();
@@ -75,7 +65,7 @@ export function useRead<T>(
       again = false;
     };
     const run = () => {
-      if (!active || !canRead()) return;
+      if (!active) return;
       if (running) { again = true; return; }
       running = true;
       const turn = ++generation;
@@ -132,35 +122,16 @@ export function useRead<T>(
       );
     };
     refreshRef.current = run;
-    if (canRead()) run();
-    else setResult({ key, pending: false });
+    run();
     const unsub = subscribe?.(run);
-    const unsubIdentity = hostedIdentity ? onHostedChange(() => {
-      const next = hostedSnapshot();
-      const prevBlocked = identity?.blocked ?? true;
-      const prevKey = identityKey;
-      identity = next;
-      if (next.blocked) {
-        identityKey = '';
-        stopFlight();
-        filled = false;
-        setResult({ key, pending: false });
-      } else if (prevBlocked || next.key !== prevKey) {
-        identityKey = next.key;
-        stopFlight();
-        filled = false;
-        run();
-      }
-    }) : undefined;
     return () => {
       active = false;
       refreshRef.current = () => undefined;
       stopFlight();
       unsub?.();
-      unsubIdentity?.();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, enabled, subscribe, hostedIdentity, ...(deps ?? [])]);
+  }, [key, enabled, subscribe, ...(deps ?? [])]);
 
   if (!enabled) return { pending: false, refresh };
   if (result.key === key) {

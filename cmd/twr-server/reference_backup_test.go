@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -361,16 +360,6 @@ func TestRestoreThreeFilesReportsMissingPin(t *testing.T) {
 				t.Fatalf("restored raw archive %+v, want %+v", got.Archive, want.Archive)
 			}
 		})
-	}
-}
-
-// A due round captures league first, reference next, sign-ins last.
-func TestBackupRoundOrderIsLeagueReferenceSignIns(t *testing.T) {
-	a, b, reference, signIns := &offsite.Manager{}, &offsite.Manager{}, &offsite.Manager{}, &offsite.Manager{}
-	managers := backupManagers{mu: &sync.Mutex{}, leagues: map[string]*offsite.Manager{"native.b": b, "native.a": a}, reference: reference, signIns: signIns}
-	got := managers.inOrder()
-	if len(got) != 4 || got[0] != a || got[1] != b || got[2] != reference || got[3] != signIns {
-		t.Fatal("capture order is not every league, then reference, then sign-ins")
 	}
 }
 

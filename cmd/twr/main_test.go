@@ -195,6 +195,24 @@ func TestTwrConnectsPreviewsByDefaultAndNeverPrintsTheToken(t *testing.T) {
 	}
 }
 
+func TestTwrPreviewG2ShowsConfirmEndpointGuidance(t *testing.T) {
+	e, _, out, address := newTestEnv(t)
+	if err := e.runTwr(t, testLink, "connect", "--address", address, "--league", "native.test"); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	change := filepath.Join(t.TempDir(), "g2.json")
+	if err := os.WriteFile(change, []byte(`{"command":"commish.lineup.set","reason":"fix","args":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.runTwr(t, "", "preview", change); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "POST /v1/native/confirm") || !strings.Contains(out.String(), "fresh authenticator code") || strings.Contains(out.String(), "AI helpers") {
+		t.Fatalf("preview confirmation guidance = %q", out.String())
+	}
+}
+
 func TestTwrMCPOffersLedgerPreviewAndExecute(t *testing.T) {
 	e, league, _, address := newTestEnv(t)
 	if err := e.runTwr(t, testLink, "connect", "--address", address, "--league", "native.test"); err != nil {

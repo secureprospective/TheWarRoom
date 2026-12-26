@@ -361,9 +361,14 @@ func (s *Store) ReplaceDraftQueue(ctx context.Context, franchiseID string, playe
 		return fmt.Errorf("personal: clear draft queue: %w", err)
 	}
 	stamp := at.UTC().Format(time.RFC3339Nano)
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO private_entries(franchise_id,mine,kind,entity,entity_id,text,at,ordinal)
+VALUES(?,?,'draft','player',?,'',?,?)`)
+	if err != nil {
+		return fmt.Errorf("personal: prepare draft queue insert: %w", err)
+	}
+	defer func() { _ = stmt.Close() }()
 	for ordinal, id := range players {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO private_entries(franchise_id,mine,kind,entity,entity_id,text,at,ordinal)
-VALUES(?,?,'draft','player',?,'',?,?)`, franchiseID, franchiseID, id, stamp, ordinal+1); err != nil {
+		if _, err := stmt.ExecContext(ctx, franchiseID, franchiseID, id, stamp, ordinal+1); err != nil {
 			return fmt.Errorf("personal: write draft queue: %w", err)
 		}
 	}

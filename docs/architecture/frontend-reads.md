@@ -279,9 +279,9 @@ only `enter` with an assigned franchise reopens). Mutants rejected, each restore
 - `mflKey.ts`: one status written by read, connect and forget under one `pending` guard that serializes
   them; the read is the keyring check, not a held reading. Splitting would break that serialization.
 
-**Command bar flags (brief step 3).** The bar's IDs are already generated from the registry
-(`commandbar.gen.ts`, `Browser.Searchable`, no args); none are reads. The 37-adapter hand list in
-`frontend/scripts/nativegen/reads.go` was replaced in Part 10 by registry read modes (above).
+**Command bar flags (brief step 3).** The bar's IDs are generated from the registry (`Browser.Searchable`,
+no args); none are reads. The 37-adapter hand list in `frontend/scripts/nativegen/reads.go` was replaced
+in Part 10 by registry read modes (above).
 
 Gates: `tsc --noEmit` passes. Full frontend suite once (vitest, 2 threads): 141 files / 1,706 tests, 1
 failure: the readability gate (`controls.test.ts`, >110-char lines) caught two new test lines. Both were

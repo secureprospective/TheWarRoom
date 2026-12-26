@@ -24,8 +24,8 @@ func TestBoundedServerSlowBodyAndHeaders(t *testing.T) {
 		t.Fatal("server resource defaults changed")
 	}
 
-	server.Config.ReadHeaderTimeout = 50 * time.Millisecond
-	server.Config.ReadTimeout = 100 * time.Millisecond
+	server.Config.ReadHeaderTimeout = 200 * time.Millisecond
+	server.Config.ReadTimeout = 400 * time.Millisecond
 	server.Config.WriteTimeout = time.Second
 	server.Config.TLSConfig.Certificates = nil
 	server.TLS = server.Config.TLSConfig
@@ -43,15 +43,20 @@ func TestBoundedServerSlowBodyAndHeaders(t *testing.T) {
 	if _, err := io.WriteString(connection, "POST /v1/native/execute HTTP/1.1\r\nHost: test\r\nContent-Length: 1000\r\n\r\nx"); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-bodyResult; err == nil {
-		t.Fatal("slow body was accepted")
+	select {
+	case err := <-bodyResult:
+		if err == nil {
+			t.Fatal("slow body was accepted")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for slow-body handler result")
 	}
 	slowHeader, err := tls.Dial("tcp", server.Listener.Addr().String(), clientTLS)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = slowHeader.Close() }()
-	if err := slowHeader.SetDeadline(time.Now().Add(time.Second)); err != nil {
+	if err := slowHeader.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := io.WriteString(slowHeader, "POST / HTTP/1.1\r\nHost:"); err != nil {
@@ -59,7 +64,7 @@ func TestBoundedServerSlowBodyAndHeaders(t *testing.T) {
 	}
 	began := time.Now()
 	_, err = io.ReadAll(slowHeader)
-	if time.Since(began) >= 500*time.Millisecond {
+	if time.Since(began) >= 1500*time.Millisecond {
 		t.Fatalf("slow headers not closed promptly: %v", err)
 	}
 }

@@ -80,7 +80,8 @@ func TestIntegrityStatusStates(t *testing.T) {
 		want  string
 	}{
 		{name: "pending", items: []IntegrityCheck{{Name: "server.db"}}, state: Note, want: "has not run yet"},
-		{name: "healthy", items: []IntegrityCheck{{Name: "server.db", Check: db.RoutineCheck{At: now.Add(-time.Hour), Findings: db.CheckFindings{Integrity: []string{"ok"}}}}}, state: OK, want: "1 database file(s) passed"},
+		{name: "healthy", items: []IntegrityCheck{{Name: "server.db", Check: db.RoutineCheck{At: now.Add(-time.Hour), Findings: db.CheckFindings{Integrity: []string{"ok"}}}}}, state: OK, want: "1 of 1 database file(s) passed"},
+		{name: "partial", items: []IntegrityCheck{{Name: "server.db", Check: db.RoutineCheck{At: now.Add(-time.Hour), Findings: db.CheckFindings{Integrity: []string{"ok"}}}}, {Name: "league.b"}}, state: OK, want: "1 of 2 database file(s) passed"},
 		{name: "corrupt", items: []IntegrityCheck{{Name: "league.a", Check: db.RoutineCheck{At: now, Findings: db.CheckFindings{Integrity: []string{"row 2 missing"}}}}}, state: Problem, want: "league.a (row 2 missing)"},
 		{name: "fk", items: []IntegrityCheck{{Name: "league.b", Check: db.RoutineCheck{At: now, Findings: db.CheckFindings{Integrity: []string{"ok"}, ForeignKeys: []db.ForeignKeyFinding{{Table: "child"}}}}}}, state: Problem, want: "league.b (1 foreign-key issue(s))"},
 		{name: "error", items: []IntegrityCheck{{Name: "reference.db", Check: db.RoutineCheck{At: now, Error: "disk I/O error"}}}, state: Problem, want: "reference.db (disk I/O error)"},
