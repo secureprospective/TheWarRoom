@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { useContractRead } from '../contracts/Contracts';
+import { useRead } from '../data/useRead';
 import { hqEvents } from './hqReads';
 import { hostedWorkflow } from '../commissioner/api';
 import type { HostedPort } from '../commissioner/hostedRoom';
@@ -64,15 +64,15 @@ export function usePulseRead<T>(key: string, read: (publish: (value: T) => void)
   const changes: { onChange: (load: () => void) => () => void;
     onLeagueChange?: (load: () => void) => () => void;
     onOddsChange?: (load: () => void) => () => void } = useContext(PulseChanges);
-  const provider = useMemo(() => ({ onChange: follows === 'odds' && changes.onOddsChange
+  const subscribe = follows === 'odds' && changes.onOddsChange
     ? changes.onOddsChange : follows === 'league' && changes.onLeagueChange
-      ? changes.onLeagueChange : changes.onChange }), [changes, follows]);
-  return useContractRead<T>(key, async publish => {
+      ? changes.onLeagueChange : changes.onChange;
+  return useRead<T>(key, async ({ publish }) => {
     try { return await read(publish); } catch (error) {
       if (!(error instanceof PulseWaiting)) console.warn('League Pulse read failed:', error);
       throw error;
     }
-  }, provider);
+  }, { subscribe });
 }
 
 export async function readNativePulse(league: string, mine: string, port: HostedPort = hostedWorkflow,

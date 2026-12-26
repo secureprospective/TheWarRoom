@@ -28,7 +28,7 @@ import { HQHeader } from './HQHeader';
 import { capFromReads, lineupCheck, settingsFromReport, unavailable } from './hqModel';
 import { readHQRace, readHQSettings, useHQRead } from './hqReads';
 import { contractsProvider } from '../contracts/provider';
-import { useContractRead } from '../contracts/Contracts';
+import { useRead } from '../data/useRead';
 import { readRosterReports } from '../personal/RosterReports';
 import { parseNow } from '../now/contract';
 import './hq.css';
@@ -67,12 +67,12 @@ function HQFranchise({ snapshot, mine, roster }: { snapshot: Snapshot; mine: str
   const week = clock?.value.week ?? heldLineup.reading?.week ?? 0;
   const settings = useHQRead('control.TargetLeagueSettings', [], readHQSettings);
   const provider = useMemo(contractsProvider, []);
-  const contracts = useContractRead(mine, () => provider.contracts({ mine, team: mine, position: '', sort:
-    'salary', desc: true }), provider);
+  const contracts = useRead(mine, () => provider.contracts({ mine, team: mine, position: '', sort:
+    'salary', desc: true }), { subscribe: provider.onChange });
   const race = useHQRead('race.TargetRace', [week, mine, mine, ''], readHQRace);
   const now = useHQRead('now.TargetNow', [week, 0, mine], readHQNow);
-  const reports = useContractRead(mine, () => readRosterReports(mine), hqEvents);
-  const injuries = useContractRead(mine, readHQInjuries, hqEvents);
+  const reports = useRead(mine, () => readRosterReports(mine), { subscribe: hqEvents.onChange });
+  const injuries = useRead(mine, () => readHQInjuries(), { subscribe: hqEvents.onChange });
   const moves = commands.useMoves(s => s.moves.filter(r => r.spec.franchiseId === mine));
   const lineupError = commands.useMoves(state => state.draftErrors[`lineup:${mine}`]);
   const plans = useHQMovePlans(mine, commands.providerKind !== 'fixture');
@@ -80,7 +80,8 @@ function HQFranchise({ snapshot, mine, roster }: { snapshot: Snapshot; mine: str
   const assets = useHQRead('market.TargetAssetBoard', [], readHQAssets);
   const market = useHQRead('market.TargetMarketReports', [], readHQMarket);
   const ids = snapshot.rosters.value.find(r => r.franchiseId === mine)?.players.map(p => p.id) ?? [];
-  const facts = useContractRead(JSON.stringify([mine, ids]), () => readRosterFacts(ids), hqEvents);
+  const facts = useRead(JSON.stringify([mine, ids]), () => readRosterFacts(ids),
+    { subscribe: hqEvents.onChange });
   const rules = settingsFromReport(settings.value);
   const franchise = snapshot.franchises.value.find(f => f.id === mine)!;
   const lock = clock?.value.deadlines.find(d => /lineup|lock/i.test(d.id + d.label));

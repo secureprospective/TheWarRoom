@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
 import { ProblemReportsRead, parseProblemReports, type ProblemReport } from './problemReports';
 import { FailureAlert } from '../data/FailureAlert';
-import { errorCodeFor } from '../data/errorCodes';
+import { useRead } from '../data/useRead';
 import type { HostedPort } from './hostedRoom';
 import { hostedWorkflow } from '../control/nativeApi';
 import './problemReports.css';
@@ -9,27 +8,15 @@ import './problemReports.css';
 /** The league's problem reports, read again whenever refreshVersion changes; shared by the old room
  *  and the desktop v3 Feedback body. */
 export function useProblemReports(league: string, port: HostedPort = hostedWorkflow, refreshVersion = 0) {
-  const [reports, setReports] = useState<ProblemReport[]>();
-  const [error, setError] = useState('');
-  const [errorCode, setErrorCode] = useState<string>();
-  useEffect(() => {
-    let active = true;
-    setReports(undefined);
-    setError('');
-    setErrorCode(undefined);
-    void port({ command: ProblemReportsRead, mode: 'read', arguments: { league } })
-      .then(response => {
-        const result = parseProblemReports(response.data, league);
-        if (active) setReports(result);
-      }).catch(cause => {
-        if (active) {
-          setError(cause instanceof Error ? cause.message : String(cause));
-          setErrorCode(errorCodeFor(cause));
-        }
-      });
-    return () => { active = false; };
-  }, [league, port, refreshVersion]);
-  return { reports, error, errorCode };
+  const result = useRead<ProblemReport[]>(
+    JSON.stringify(['feedback', league, refreshVersion]),
+    async () => {
+      const response = await port({ command: ProblemReportsRead, mode: 'read', arguments: { league } });
+      return parseProblemReports(response.data, league);
+    },
+    { deps: [port] },
+  );
+  return { reports: result.reading, error: result.error ?? '', errorCode: result.errorCode };
 }
 
 export function HostedControlRoomFeedback({ league, port = hostedWorkflow, refreshVersion = 0 }: {

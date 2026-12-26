@@ -73,7 +73,7 @@ Christopher's order for the real app (tracker, 11-17): **Franchise HQ → War Ro
 | `lineup` | Hosted | Done in thin HQ (LineupEditor, hqPlacement, hqNativeLineup). Owner save is commish.lineup.set through the hosted workflow (the v3 'editor.save, name not identified' note is resolved). |
 | `roster` | Hosted | Done in thin HQ (HQPanels, HQRelease G3 hold). Reuse; do not rebuild the taxi/IR drawers. |
 | `caprun` | Hosted | Done: native.cap.check runway (native_runway.go). Reuse HQ runway renderer. |
-| `contracts` | Partly | Hosted HQPanels has the cap/contract grid; contracts/Contracts.tsx is the local version. Extension/tag/let-walk need contract.action.set on a screen (exists server side). Port, don't fork. |
+| `contracts` | Partly | Hosted HQPanels has the cap/contract grid; contracts/ContractPanel.tsx renders individual contract years. Extension/tag/let-walk need contract.action.set on a screen (exists server side). Port, don't fork. |
 | `expiring` | Server only | Wire contract.action.set into HQ Decisions due (HQ map: project calendar.read events into the decisions list). Same form as cmGo, G3 hold. |
 | `deadcap` | Partly | Dead rows come from native.cap.check; verify the hosted payload carries row-level dead money (HQ map row). Render in HQ runway, not a new read. |
 | `whatif` | Partly | Hosted What-if is single-cut (HQNativeWhatIf). Stacked moves need a server stacked-quote read (deadcap + runway engines); one what-if drawer only (F71 merged the duplicate). |
@@ -229,7 +229,7 @@ Each action points at its parent piece or screen above; the line says only what 
 | `pick` | IN | Hosted | Done: EntityInspector pick + draft.read. |
 | `remind` | OUT | Not on main | Reminder = PRIV personal kind (D57) surfaced in Needs you only. No push, no email (ruled). |
 | `formWk` | IN | Partly | One week from results.read; same helper as the form piece. |
-| `cmGo` | IN+OUT | Partly | Part of p:contracts: Hosted HQPanels has the cap/contract grid; contracts/Contracts.tsx is the local version. |
+| `cmGo` | IN+OUT | Partly | Part of p:contracts: Hosted HQPanels has the cap/contract grid; contracts/ContractPanel.tsx renders individual contract years. |
 | `cmUndo` | OUT | Ruling | The catalog marks roster.cut as checked-reversal: it is undone by a commissioner reversal (commish.correction.revert, a new ledger row), not by an owner Undo toast. Real flow: preview → confirm (G3 hold). |
 
 ### War Room

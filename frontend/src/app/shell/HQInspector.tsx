@@ -14,7 +14,7 @@ import type { HostedPort } from '../commissioner/hostedRoom';
 import { marketAPI } from '../market/api';
 import { parseAssetBoard } from '../assets/contract';
 import { contractsProvider } from '../contracts/provider';
-import { useContractRead } from '../contracts/Contracts';
+import { useRead } from '../data/useRead';
 import { useHQRead, hqEvents, addHQTrade } from './hqReads';
 import { parseArc, parseUsage, researchFact, type Arc, type Usage, type Note } from
   './hqPlayerData';
@@ -121,11 +121,11 @@ function useHQInspectorData(native: boolean, league: string | undefined, mine: s
   }, [league]);
   const arc = useHQRead('market.TargetAgeArc', [id], readArc, !native || !!league);
   const usage = useHQRead('research.TargetPlayerUsage', [id], readUsage, !native || !!league);
-  const notes = useContractRead(JSON.stringify([native, league, mine, id, revision]), () =>
-    notesRead(mine, id, native, league, port), hqEvents);
+  const notes = useRead(JSON.stringify([native, league, mine, id, revision]), () =>
+    notesRead(mine, id, native, league, port), { subscribe: hqEvents.onChange });
   const assets = useHQRead('market.TargetAssetBoard', [], assetsRead, !native);
-  const years = useContractRead(`${native}:${id}`, () => native ? Promise.reject(new Error(unavailable)) :
-    contractsProvider().player(id), hqEvents);
+  const years = useRead(`${native}:${id}`, () => native ? Promise.reject(new Error(unavailable)) :
+    contractsProvider().player(id), { subscribe: hqEvents.onChange });
   return { arc, usage, notes, assets, years };
 }
 function LoadedInspector({ snapshot, mine, id, facts, projection, native, bench, position:

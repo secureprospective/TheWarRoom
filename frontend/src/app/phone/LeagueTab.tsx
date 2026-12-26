@@ -1,5 +1,6 @@
 import { LeagueChat, readChatLink } from '../shell/LeagueChat';
 import { useEffect, useMemo, useState } from 'react';
+import { useRead } from '../data/useRead';
 import { hostedWorkflow } from '../commissioner/api';
 import { parseHostedRoster } from '../commissioner/hostedReadings';
 import type { HostedPort } from '../commissioner/hostedRoom';
@@ -84,20 +85,16 @@ export function LeagueTab({ league, port = hostedWorkflow, read, readWeek, readR
   onControlRoom, onTrade, onWatch, onOpenJobs }: Props) {
   const commissioner = league?.role === 'Commissioner' || league?.role === 'Co-commissioner';
   const mine = league?.franchise ?? '';
-  const [reading, setReading] = useState<LeagueReading>();
+  const leagueRead = useRead<LeagueReading>(
+    JSON.stringify(['league', league?.id ?? '', mine, commissioner]),
+    () => (read ?? ((l, m, c) => readLeague(l, m, c, port)))(league!.id, mine, commissioner),
+    { enabled: Boolean(league), deps: [port, read] },
+  );
+  const reading = leagueRead.reading
+    ?? (leagueRead.error ? { pulse: { error: leagueRead.error }, season: {}, activity: {} } : undefined);
   const [view, setView] = useState<LeagueView>('st');
   const [team, setTeam] = useState<PulseStandingRow>();
   const [reporting, setReporting] = useState(false);
-  useEffect(() => {
-    if (!league) return;
-    let live = true;
-    setReading(undefined);
-    void (read ?? ((l, m, c) => readLeague(l, m, c, port)))(league.id, mine, commissioner)
-      .then(r => { if (live) setReading(r); })
-      .catch(cause => { if (live) setReading({ pulse: { error: message(cause) }, season: {},
-        activity: {} }); });
-    return () => { live = false; };
-  }, [league, mine, commissioner, port, read]);
   const openJobs = reading?.jobs?.value?.open ?? 0;
   useEffect(() => { onOpenJobs?.(openJobs); }, [openJobs, onOpenJobs]);
   if (!league) return <p className="lg5-empty" role="status">No league selected.</p>;
@@ -208,16 +205,13 @@ function Scores({ pulse, mine, season, port, readWeek, onWatch }: { pulse: Nativ
   const current = pulse.week;
   const last = Math.max(pulse.lastWeek, season?.schedule.weeks.reduce((h, w) => Math.max(h, w.week), 0) ?? 0);
   const [week, setWeek] = useState(current ?? 1);
-  const [results, setResults] = useState<Part<PulseResults>>();
   const upcoming = current !== undefined && week > current;
-  useEffect(() => {
-    if (upcoming) return;
-    let live = true;
-    setResults(undefined);
-    readWeek(pulse.league, pulse.season, week).then(value => { if (live) setResults({ value }); },
-      cause => { if (live) setResults({ error: message(cause) }); });
-    return () => { live = false; };
-  }, [pulse.league, pulse.season, week, upcoming, readWeek]);
+  const resultsRead = useRead<Part<PulseResults>>(
+    JSON.stringify(['scores', pulse.league, pulse.season, week]),
+    () => part(() => readWeek(pulse.league, pulse.season, week)),
+    { enabled: !upcoming, deps: [readWeek] },
+  );
+  const results = resultsRead.pending ? undefined : resultsRead.reading;
   if (current === undefined) return <p className="lg5-empty" role="status">{pulse.weekNote || NOT_YET}</p>;
   const names = new Map(pulse.seats.map(s => [s.franchise, s.name]));
   const r = results?.value;
@@ -365,22 +359,19 @@ function TeamSheet({ team, mine, commissioner, league, port, status, readRoster,
     => Promise<Record<string, number>>;
   seat?: PulseSeat;
   onTrade?: () => void; onSeat?: () => void; onClose: () => void }) {
-  const [roster, setRoster] = useState<Part<LeagueRosterPlayer[]>>();
-  const [projections, setProjections] = useState<Record<string, number>>({});
-  useEffect(() => {
-    let live = true;
-    readRoster(league, team.franchise).then(value => { if (live) setRoster({ value }); },
-      cause => { if (live) setRoster({ error: message(cause) }); });
-    return () => { live = false; };
-  }, [league, team.franchise, readRoster]);
+  const rosterRead = useRead<Part<LeagueRosterPlayer[]>>(
+    JSON.stringify(['team-roster', league, team.franchise]),
+    () => part(() => readRoster(league, team.franchise)),
+    { deps: [readRoster] },
+  );
+  const roster = rosterRead.pending ? undefined : rosterRead.reading;
   const players = roster?.value?.map(p => p.id).join(',') ?? '';
-  useEffect(() => {
-    if (!players || season === undefined || week === undefined) return;
-    let live = true;
-    readProjections(league, season, week, players.split(',')).then(
-      value => { if (live) setProjections(value); }, () => { if (live) setProjections({}); });
-    return () => { live = false; };
-  }, [league, season, week, players, readProjections]);
+  const projectionsRead = useRead<Record<string, number>>(
+    JSON.stringify(['team-proj', league, season, week, players]),
+    () => readProjections(league, season!, week!, players.split(',')).catch(() => ({})),
+    { enabled: Boolean(players && season !== undefined && week !== undefined), deps: [readProjections] },
+  );
+  const projections = projectionsRead.reading ?? {};
   const own = team.franchise === mine;
   return <PhoneSheet title={team.name} id="league-team-sheet" onClose={onClose}>
     <div className="lg5-sheet">

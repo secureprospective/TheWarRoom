@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { hostedWorkflow } from '../commissioner/api';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import { onHostedTopics } from '../data/hostedReads';
-import { errorCodeFor, errorMessage } from '../data/errorCodes';
+import { useRead } from '../data/useRead';
 import { FailureAlert } from '../data/FailureAlert';
 import { myChance, pointsLabel } from '../data/nativePulse';
 import { gameTime } from '../now/LiveGame';
@@ -335,42 +335,34 @@ type Sides = { left: PulseStarterRow[]; right: PulseStarterRow[]; leftName: stri
  *  matchup read League Pulse uses. */
 function useSides(brief: HomeBrief | undefined, row: PulseRow | undefined, league: string,
   port: HostedPort, mine: string): Sides {
-  const [read, setRead] = useState<{
-    key: string; matchup?: PulseMatchup; error?: string; errorCode?: string;
-  }>();
   const results = brief?.results;
   const own = row?.mine ? brief?.matchup : undefined;
   const rowKey = row?.key, away = row?.game.away, home = row?.game.home;
   const season = brief?.pulse?.season;
   const hasOwn = Boolean(own);
-  useEffect(() => {
-    if (!rowKey || !away || !home || !results || season === undefined || hasOwn) return;
-    let active = true;
-    const starters = (id: string) => scoreOf(results, id)?.starters.map(s => s.player) ?? [];
-    readPulseMatchup(league, season, results.week, [away, home],
-      { [away]: starters(away), [home]: starters(home) }, port)
-      .then(matchup => { if (active) setRead({ key: rowKey, matchup }); })
-      .catch(cause => {
-        if (active) setRead({
-          key: rowKey, error: errorMessage(cause), errorCode: errorCodeFor(cause),
-        });
-      });
-    return () => { active = false; };
-  }, [rowKey, away, home, results, season, hasOwn, league, port]);
+  const sidesRead = useRead<PulseMatchup>(
+    JSON.stringify(['sides', league, season, results?.week, rowKey, away, home]),
+    () => {
+      const starters = (id: string) => scoreOf(results!, id)?.starters.map(s => s.player) ?? [];
+      return readPulseMatchup(league, season!, results!.week, [away!, home!],
+        { [away!]: starters(away!), [home!]: starters(home!) }, port);
+    },
+    { enabled: Boolean(rowKey && away && home && results && season !== undefined && !hasOwn),
+      deps: [port, results] },
+  );
   if (!row) return { left: [], right: [], leftName: '', rightName: '',
     words: 'No game is read for this week yet.' };
-  const matchup = own ?? (read?.key === row.key ? read.matchup : undefined);
+  const matchup = own ?? sidesRead.reading;
   const flip = row.game.home === mine;
   const [l, r] = flip ? [row.game.home, row.game.away] : [row.game.away, row.game.home];
   const side = (id: string) => starterRows(scoreOf(results, id), matchup?.lineups[id],
     matchup?.projections ?? {});
   const total = (id: string) => { const s = scoreOf(results, id); return s?.points ?? s?.provisional; };
-  const hasError = read?.key === row.key && Boolean(read.error);
   return { left: side(l), right: side(r), leftPoints: total(l), rightPoints: total(r),
     leftName: flip ? row.game.homeName : row.game.awayName,
     rightName: flip ? row.game.awayName : row.game.homeName,
-    words: '', error: hasError ? read?.error : '',
-    errorCode: hasError ? read?.errorCode : undefined };
+    words: '', error: sidesRead.error ?? '',
+    errorCode: sidesRead.errorCode };
 }
 
 function MatchupBox({ row, sides, league, port }: {

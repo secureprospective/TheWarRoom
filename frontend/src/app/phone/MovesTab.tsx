@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRead } from '../data/useRead';
 import { hostedWorkflow } from '../commissioner/api';
 import { Review } from '../commissioner/HostedReview';
 import { parseHostedRoster } from '../commissioner/hostedReadings';
@@ -141,39 +142,27 @@ function MovesBody({ league, port, read, readContext, subscribe }: { league: Lea
   port: HostedPort; read: typeof readMoves; readContext: typeof readMovesContext; subscribe: Subscribe }) {
   const mine = league.franchise ?? '';
   const [segment, setSegment] = useState<MovesSegment>('players');
-  const [reading, setReading] = useState<MovesReading>();
-  const [failure, setFailure] = useState('');
-  const [failureCode, setFailureCode] = useState<string>();
   const [search, setSearch] = useState('');
   const [position, setPosition] = useState('ALL');
   const [revision, setRevision] = useState(0);
   const [sheet, setSheet] = useState<Sheet>();
-  const [context, setContext] = useState<WarRoomContext>();
-  const [contextError, setContextError] = useState('');
-  const [contextErrorCode, setContextErrorCode] = useState<string>();
   const [done, setDone] = useState('');
-  useEffect(() => {
-    if (!league || !mine) return;
-    let active = true;
-    setFailure('');
-    setFailureCode(undefined);
-    void read(league.id, mine, port).then(r => { if (active) setReading(r); })
-      .catch(cause => {
-        if (active) { setFailure(message(cause)); setFailureCode(errorCodeFor(cause)); }
-      });
-    return () => { active = false; };
-  }, [league, mine, port, read, revision]);
-  useEffect(() => {
-    if (!league || !mine || !sheet || context) return;
-    let active = true;
-    setContextError('');
-    setContextErrorCode(undefined);
-    void readContext(league.id, mine, port).then(c => { if (active) setContext(c); })
-      .catch(cause => {
-        if (active) { setContextError(message(cause)); setContextErrorCode(errorCodeFor(cause)); }
-      });
-    return () => { active = false; };
-  }, [league, mine, port, readContext, sheet, context]);
+  const movesRead = useRead<MovesReading>(
+    JSON.stringify(['moves', league.id, mine]),
+    () => read(league.id, mine, port),
+    { enabled: Boolean(league && mine), deps: [port, read, revision] },
+  );
+  const contextRead = useRead<WarRoomContext>(
+    JSON.stringify(['moves-ctx', league.id, mine]),
+    () => readContext(league.id, mine, port),
+    { enabled: Boolean(league && mine && sheet), deps: [port, readContext] },
+  );
+  const reading = movesRead.reading;
+  const failure = movesRead.error ?? '';
+  const failureCode = movesRead.errorCode;
+  const context = contextRead.reading;
+  const contextError = contextRead.error ?? '';
+  const contextErrorCode = contextRead.errorCode;
   const changes = useRef(subscribe); changes.current = subscribe;
   const onChange = useCallback<Subscribe>(load => changes.current(load), []);
   const live = useHostedGames(league.id, port, onChange);

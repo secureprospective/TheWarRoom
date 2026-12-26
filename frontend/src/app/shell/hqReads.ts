@@ -1,5 +1,4 @@
-import { useEffect, useMemo } from 'react';
-import { createReadQuery } from '../data/query';
+import { useRead } from '../data/useRead';
 import type { ReadArguments, ReadCommandId } from '../commands/reads.gen';
 import { selectProvider } from '../data/provider';
 import { commands } from '../commands/registry';
@@ -9,22 +8,16 @@ import { raceAPI } from '../race/api';
 
 export function useHQRead<K extends ReadCommandId, T>(command: K, args: ReadArguments<K>,
   read: (...args: ReadArguments<K>) => Promise<T>, enabled = true) {
-  const query = useMemo(() => createReadQuery(command, {
-    initial: (): { value?: T; scope?: string } => ({}), read,
-    accept: (value, accepted) => ({ value, scope: JSON.stringify(accepted) }),
-  }), [command, read]);
-  const key = JSON.stringify(args);
-  useEffect(() => {
-    if (!enabled) return;
-    const load = () => { void query.load(args); };
-    void query.load(args, { overlap: 'join' });
-    const unsubscribe = hqEvents.onChange(load);
-    return () => { query.fence(); unsubscribe(); };
-    // The canonical binding arguments, not the array's render identity, own the request lifetime.
-  }, [query, key, enabled]);
-  const state = query.use();
-  // A re-read of the same scope keeps showing what was read: a slow reading must not blank the screen.
-  return { ...state, value: enabled && state.scope === key && !state.error ? state.value : undefined };
+  const key = JSON.stringify([command, args]);
+  const state = useRead<T>(key, () => read(...args), {
+    enabled, subscribe: hqEvents.onChange, deps: [read],
+  });
+  return {
+    pending: state.pending,
+    error: state.error ?? '',
+    errorCode: state.errorCode,
+    value: enabled && !state.error ? state.reading : undefined,
+  };
 }
 export const readHQSettings = async () => report(await controlAPI.settings(), 'League settings');
 export const readHQRace = (week: number, team: string, mine: string, mode: string) =>

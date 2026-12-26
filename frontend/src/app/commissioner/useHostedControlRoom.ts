@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { onHostedTopics } from '../data/hostedReads';
 import { errorCodeFor } from '../data/errorCodes';
+import { useRead } from '../data/useRead';
 import { createHostedFixQuery, createHostedJobsQuery, type HostedControlTab } from './hostedControlRoomData';
 import { createHostedLeagueRoom, type HostedLeagueRoom, type HostedPort } from './hostedRoom';
 import type { ActValues } from './actBody';
@@ -25,34 +26,34 @@ export function useHostedControlRoom(league: string, port?: HostedPort, heldRoom
   const [job, setJob] = useState<Job>();
   const [routeWords, setRouteWords] = useState('');
   const [feedbackRefreshVersion, setFeedbackRefreshVersion] = useState(0);
-  const [jobSnoozes, setJobSnoozes] = useState<JobSnoozes>();
-  const [snoozeError, setSnoozeError] = useState('');
-  const [snoozeErrorCode, setSnoozeErrorCode] = useState<string>();
+  const [writtenSnoozes, setWrittenSnoozes] = useState<{ league: string; value: JobSnoozes }>();
+  const [writeSnoozeError, setWriteSnoozeError] = useState<{ league: string; text: string; code?: string }>();
   const [snoozePending, setSnoozePending] = useState('');
   const [jobNow, setJobNow] = useState(Date.now());
+  const activeLeagueRef = useRef(league);
+  activeLeagueRef.current = league;
   const preferencePort = port ?? hostedWorkflow;
-  const loadJobSnoozes = useCallback(async (isCurrent: () => boolean = () => true) => {
-    if (isCurrent()) { setJobSnoozes(undefined); setSnoozeError(''); setSnoozeErrorCode(undefined); }
-    try {
+  const snoozeRead = useRead<JobSnoozes>(
+    JSON.stringify(['job-snoozes', league]),
+    async () => {
       const response = await preferencePort({ command: 'job.snoozes.read', mode: 'read', arguments: {} });
-      const state = parseJobSnoozes(response.data);
-      if (isCurrent()) { setJobSnoozes(state); setSnoozeError(''); setSnoozeErrorCode(undefined); }
-    } catch (cause) {
-      if (isCurrent()) {
-        setJobSnoozes(undefined);
-        setSnoozeError('Your private job snoozes could not be read. Jobs are shown normally.');
-        setSnoozeErrorCode(errorCodeFor(cause));
-      }
-    }
-  }, [preferencePort]);
-
-  useEffect(() => {
-    let active = true;
-    setJobSnoozes(undefined);
-    setSnoozeError('');
-    void loadJobSnoozes(() => active);
-    return () => { active = false; };
-  }, [league, loadJobSnoozes]);
+      return parseJobSnoozes(response.data);
+    },
+    {
+      deps: [preferencePort],
+      formatError: () => 'Your private job snoozes could not be read. Jobs are shown normally.',
+    },
+  );
+  const jobSnoozes = writtenSnoozes?.league === league ? writtenSnoozes.value : snoozeRead.reading;
+  const snoozeError = writeSnoozeError?.league === league
+    ? writeSnoozeError.text : (snoozeRead.error ?? '');
+  const snoozeErrorCode = writeSnoozeError?.league === league
+    ? writeSnoozeError.code : snoozeRead.errorCode;
+  const loadJobSnoozes = () => {
+    setWrittenSnoozes(undefined);
+    setWriteSnoozeError(undefined);
+    snoozeRead.refresh();
+  };
 
   useEffect(() => {
     const next = activeJobSnoozes(jobSnoozes, league, jobNow)
@@ -95,17 +96,22 @@ export function useHostedControlRoom(league: string, port?: HostedPort, heldRoom
   };
   const writeJobSnooze = async (request: NativeRequest, jobID: string) => {
     if (snoozePending) return;
+    const requestedLeague = league;
     setSnoozePending(jobID);
-    setSnoozeError('');
-    setSnoozeErrorCode(undefined);
+    setWriteSnoozeError(undefined);
     try {
       const response = await preferencePort(request);
-      setJobSnoozes(parseJobSnoozes(response.data));
+      if (activeLeagueRef.current !== requestedLeague) return;
+      setWrittenSnoozes({ league: requestedLeague, value: parseJobSnoozes(response.data) });
     } catch (cause) {
-      setSnoozeError('Could not update your private job snoozes. Refresh and try again.');
-      setSnoozeErrorCode(errorCodeFor(cause));
+      if (activeLeagueRef.current !== requestedLeague) return;
+      setWriteSnoozeError({
+        league: requestedLeague,
+        text: 'Could not update your private job snoozes. Refresh and try again.',
+        code: errorCodeFor(cause),
+      });
     } finally {
-      setSnoozePending('');
+      if (activeLeagueRef.current === requestedLeague) setSnoozePending('');
     }
   };
   const snoozeJob = (source: Job, until: string) => void writeJobSnooze({

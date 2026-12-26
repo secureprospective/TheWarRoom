@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { localDate } from '../clock/labels';
-import { useContractRead } from './Contracts';
+import { useRead } from '../data/useRead';
 import type { ContractsProvider, PlayerContract, Reading, Year } from './contract';
 import { contractsProvider } from './provider';
 import { whatIfProvider, type WhatIf } from './whatif';
@@ -100,9 +100,11 @@ export function ContractPanel({
   provider?: ContractsProvider;
 }) {
   const provider = useMemo(() => supplied ?? contractsProvider(), [supplied]);
-  const result = useContractRead<Reading<PlayerContract>>(id, () => provider.player(id), provider);
+  const result = useRead<Reading<PlayerContract>>(id, () => provider.player(id),
+    { subscribe: provider.onChange });
   const simulation = useMemo(() => suppliedWhatIf ?? whatIfProvider(), [suppliedWhatIf]);
-  const whatif = useContractRead<Reading<WhatIf>>(mine, () => simulation.query(mine), simulation);
+  const whatif = useRead<Reading<WhatIf>>(mine, () => simulation.query(mine),
+    { subscribe: simulation.onChange });
   return (
     <div className="contracts">
       <ContractReading title="Contract years" endpoint="C-06.5" {...result}>

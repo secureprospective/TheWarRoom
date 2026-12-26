@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
 import { readNativeHQ, readNativeCut, type NativeHQ } from '../commissioner/hqReading';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import { contractDecisionRequest } from './hqContractDecisions';
-import { useContractRead } from '../contracts/Contracts';
+import { useRead } from '../data/useRead';
 import { hqEvents } from './hqReads';
 import { HQShell, type HostedHQTab, type HQTab } from './HQShell';
 import { HQHeader } from './HQHeader';
@@ -57,16 +57,18 @@ export default function NativeFranchiseHQ({ league, mine, name, port, leave, emb
   const openCard = (id: string) => { select(id); setDrawer('player'); };
   const [revision, refresh] = useState(0);
   const provider = useMemo(() => ({ onChange: hqEvents.onChange }), [port]);
-  const { reading, error, errorCode, pending } = useContractRead<NativeHQ>(
+  const { reading, error, errorCode, pending } = useRead<NativeHQ>(
     JSON.stringify([league, mine, revision, canManage]),
-    publish => readNativeHQ(league, mine, port, publish, canManage, true), provider);
+    ({ publish }) => readNativeHQ(league, mine, port, publish, canManage, true),
+    { subscribe: provider.onChange, deps: [port] });
   useEffect(() => {
     if (reading) onPlayers?.(reading.searchPlayers);
   }, [onPlayers, reading]);
   const editor = useNativeLineup(league, mine, reading?.lineup, port, canManage);
   const chosen = selected ?? reading?.lineup?.starters[0]?.id;
-  const quote = useContractRead(JSON.stringify([league, mine, chosen]), () => chosen
-    ? readNativeCut(league, mine, chosen, port) : Promise.resolve(undefined), provider);
+  const quote = useRead(JSON.stringify([league, mine, chosen]), () => chosen
+    ? readNativeCut(league, mine, chosen, port) : Promise.resolve(undefined),
+    { subscribe: provider.onChange, deps: [port] });
   useEffect(() => {
     if (!root.current || !reading?.lock) return;
     return connectClock(root.current, [{ id: 'native-lineup', label: 'Lineup', at: reading.lock, urgency:
