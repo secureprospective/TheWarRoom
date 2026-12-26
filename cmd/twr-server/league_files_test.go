@@ -654,7 +654,7 @@ func TestFenceRechecksTargetsAfterReservingLeagueWriter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	principal, err := governance.AccountPrincipal(cred.Account.ID)
+	principal, err := governance.AccountPrincipal(cred.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

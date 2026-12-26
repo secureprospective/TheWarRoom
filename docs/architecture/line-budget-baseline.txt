@@ -4,7 +4,7 @@ docs	57105
 frontend-generated	5272
 frontend-src	66264
 frontend-tests	43060
-go-prod	143270
+go-prod	143263
 go-prod/cmd/twr	1142
 go-prod/cmd/twr-canary	673
 go-prod/cmd/twr-check	508
@@ -25,7 +25,7 @@ go-prod/internal/feedwire	58
 go-prod/internal/flight	104
 go-prod/internal/governance	1557
 go-prod/internal/headshot	328
-go-prod/internal/ingestion	6932
+go-prod/internal/ingestion	6925
 go-prod/internal/leagueclock	506
 go-prod/internal/leaguefeed	326
 go-prod/internal/leagueload	1275

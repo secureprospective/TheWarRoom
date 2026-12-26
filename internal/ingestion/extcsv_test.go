@@ -27,7 +27,7 @@ func TestScanCSV_ExceedsCapFailsLoud(t *testing.T) {
 	body := strings.Repeat("a", 600) + "\n"
 	client, url := serveCSV(t, http.StatusOK, body)
 
-	err := ScanCSV(context.Background(), client, url, 50, func(_, _ []string) error { return nil })
+	err := ScanCSV(context.Background(), client, url, 50, nil, func(_, _ []string) error { return nil })
 	if err == nil {
 		t.Fatal("expected a cap-exceeded error, got nil")
 	}
@@ -43,7 +43,7 @@ func TestScanCSV_UnderCapSucceeds(t *testing.T) {
 	client, url := serveCSV(t, http.StatusOK, "col_a,col_b\n1,2\n3,4\n")
 
 	var rows int
-	err := ScanCSV(context.Background(), client, url, DefaultMaxCSVBytes, func(header, _ []string) error {
+	err := ScanCSV(context.Background(), client, url, DefaultMaxCSVBytes, nil, func(header, _ []string) error {
 		if len(header) != 2 {
 			t.Fatalf("got header len %d, want 2", len(header))
 		}
@@ -61,7 +61,7 @@ func TestScanCSV_UnderCapSucceeds(t *testing.T) {
 func TestScanCSV_Non200(t *testing.T) {
 	t.Parallel()
 	client, url := serveCSV(t, http.StatusNotFound, "nope")
-	err := ScanCSV(context.Background(), client, url, DefaultMaxCSVBytes, func(_, _ []string) error { return nil })
+	err := ScanCSV(context.Background(), client, url, DefaultMaxCSVBytes, nil, func(_, _ []string) error { return nil })
 	if err == nil {
 		t.Fatal("expected error on 404")
 	}
@@ -70,7 +70,7 @@ func TestScanCSV_Non200(t *testing.T) {
 func TestScanCSV_EmptyFailsLoud(t *testing.T) {
 	t.Parallel()
 	client, url := serveCSV(t, http.StatusOK, "")
-	err := ScanCSV(context.Background(), client, url, DefaultMaxCSVBytes, func(_, _ []string) error { return nil })
+	err := ScanCSV(context.Background(), client, url, DefaultMaxCSVBytes, nil, func(_, _ []string) error { return nil })
 	if err == nil || !strings.Contains(err.Error(), "no rows") {
 		t.Fatalf("want no-rows error, got %v", err)
 	}
@@ -81,7 +81,7 @@ func TestScanCSV_CallbackErrorShortCircuits(t *testing.T) {
 	client, url := serveCSV(t, http.StatusOK, "a,b\n1,2\n3,4\n5,6\n")
 	sentinel := errors.New("stop")
 	var seen int
-	err := ScanCSV(context.Background(), client, url, DefaultMaxCSVBytes, func(_, _ []string) error {
+	err := ScanCSV(context.Background(), client, url, DefaultMaxCSVBytes, nil, func(_, _ []string) error {
 		seen++
 		return sentinel
 	})

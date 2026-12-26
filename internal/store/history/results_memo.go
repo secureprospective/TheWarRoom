@@ -141,7 +141,7 @@ func (m *readingMemo[T]) load(ctx context.Context, flight readingFlightKey, full
 				continue
 			}
 			var zero T
-			return zero, err
+			return zero, fmt.Errorf("reading memo flight: %w", err)
 		}
 		if joined {
 			m.mu.Lock()

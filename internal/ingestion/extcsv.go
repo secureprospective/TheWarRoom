@@ -62,18 +62,11 @@ func openCappedCSV(ctx context.Context, client *http.Client, url string, maxByte
 }
 
 // ScanCSV streams an external CSV one data row at a time, passing the header row and each data
-// row to onRow. It fails on an empty body, a ragged row, a non-200 status, or a body over
-// maxBytes rather than silently dropping a tail of players. Returning an error from onRow stops
-// the scan and returns that error.
+// row to onRow. When checkHeader is non-nil, it runs once on the header row before reading data
+// rows so a header-only CSV with bad columns still fails. It fails on an empty body, a ragged row,
+// a non-200 status, or a body over maxBytes rather than silently dropping a tail of players.
+// Returning an error from onRow stops the scan and returns that error.
 func ScanCSV(ctx context.Context, client *http.Client, url string, maxBytes int64,
-	onRow func(header, row []string) error,
-) error {
-	return ScanCSVWithHeader(ctx, client, url, maxBytes, nil, onRow)
-}
-
-// ScanCSVWithHeader behaves like ScanCSV and, when checkHeader is non-nil, calls it once on the
-// header row before reading any data rows so a header-only CSV with bad columns still fails.
-func ScanCSVWithHeader(ctx context.Context, client *http.Client, url string, maxBytes int64,
 	checkHeader func(header []string) error,
 	onRow func(header, row []string) error,
 ) error {

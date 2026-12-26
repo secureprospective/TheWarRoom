@@ -63,7 +63,7 @@ func Fetch(ctx context.Context, client *http.Client, url string) (Map, error) {
 	byPFR, poisonedPFR := map[string]string{}, map[string]bool{}
 	entries := make(map[string]Entry)
 
-	err := ingestion.ScanCSVWithHeader(ctx, client, url, ingestion.DefaultMaxCSVBytes, func(header []string) error {
+	err := ingestion.ScanCSV(ctx, client, url, ingestion.DefaultMaxCSVBytes, func(header []string) error {
 		// CSVColumns strips the BOM from the header in place, so find the optional columns after it.
 		cols, colErr := ingestion.CSVColumns(header, colMFLID, colGSIS)
 		if colErr != nil {
