@@ -31,20 +31,27 @@ func (i DraftPickInput) Validate() error {
 	return nil
 }
 
+func validateDraftPickInput(in DraftPickInput, records []Record) error {
+	if err := in.Validate(); err != nil {
+		return Refused(err)
+	}
+	if len(records) == 0 || !leagueFranchise(records, in.Franchise) {
+		return Refused(fmt.Errorf("choose a franchise in this app league"))
+	}
+	id, err := playerid.New(in.Player)
+	if err != nil || id.String() != in.Player {
+		return Refused(fmt.Errorf("choose a rookie from this season's player pool"))
+	}
+	return nil
+}
+
 // PlanDraftPick judges a pick against the draft as it stands at an instant: it must be this franchise's
 // turn, the player an unowned rookie of the season, and the contract must fit the roster and the cap. It
 // returns the command to record, carrying the slot and the contract fixed now. Every refusal is in words.
 func PlanDraftPick(in DraftPickInput, records []Record, facts nativecheck.Facts, at time.Time,
 	local *time.Location, standings DraftStandings) (RawCommand, error) {
-	if err := in.Validate(); err != nil {
-		return RawCommand{}, Refused(err)
-	}
-	if len(records) == 0 || !leagueFranchise(records, in.Franchise) {
-		return RawCommand{}, Refused(fmt.Errorf("choose a franchise in this app league"))
-	}
-	id, err := playerid.New(in.Player)
-	if err != nil || id.String() != in.Player {
-		return RawCommand{}, Refused(fmt.Errorf("choose a rookie from this season's player pool"))
+	if err := validateDraftPickInput(in, records); err != nil {
+		return RawCommand{}, err
 	}
 	key := pickKey(records, in)
 	basis, err := readDraft(records, key, at, standings)
@@ -56,15 +63,8 @@ func PlanDraftPick(in DraftPickInput, records []Record, facts nativecheck.Facts,
 
 func planDraftPickWithBasis(in DraftPickInput, records []Record, facts nativecheck.Facts, at time.Time,
 	local *time.Location, basis draftBasis, preloadedAssets *NativeAssets, liveOnly bool) (RawCommand, error) {
-	if err := in.Validate(); err != nil {
-		return RawCommand{}, Refused(err)
-	}
-	if len(records) == 0 || !leagueFranchise(records, in.Franchise) {
-		return RawCommand{}, Refused(fmt.Errorf("choose a franchise in this app league"))
-	}
-	id, err := playerid.New(in.Player)
-	if err != nil || id.String() != in.Player {
-		return RawCommand{}, Refused(fmt.Errorf("choose a rookie from this season's player pool"))
+	if err := validateDraftPickInput(in, records); err != nil {
+		return RawCommand{}, err
 	}
 	key := pickKey(records, in)
 	if basis.key != key {

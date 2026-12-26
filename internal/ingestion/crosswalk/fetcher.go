@@ -53,30 +53,28 @@ type Map struct {
 // malformed MFL id fails.
 func Fetch(ctx context.Context, client *http.Client, url string) (Map, error) {
 	var (
-		initDone bool
-		mflIdx   int
-		gsisIdx  int
-		pfrIdx   int
-		nameIdx  int
-		idCols   map[string]int
+		mflIdx  int
+		gsisIdx int
+		pfrIdx  int
+		nameIdx int
+		idCols  map[string]int
 	)
 	byMFL := make(map[playerid.PlayerID]string)
 	byPFR, poisonedPFR := map[string]string{}, map[string]bool{}
 	entries := make(map[string]Entry)
 
-	err := ingestion.ScanCSV(ctx, client, url, ingestion.DefaultMaxCSVBytes, func(header, rec []string) error {
-		if !initDone {
-			// CSVColumns strips the BOM from the header in place, so find the optional columns after it.
-			cols, colErr := ingestion.CSVColumns(header, colMFLID, colGSIS)
-			if colErr != nil {
-				return fmt.Errorf("columns: %w", colErr)
-			}
-			mflIdx, gsisIdx = cols[colMFLID], cols[colGSIS]
-			idCols = idColumns(header)
-			pfrIdx = optionalColumn(header, colPFR)   // -1 if the source omits pfr_id
-			nameIdx = optionalColumn(header, colName) // -1 if the source omits name
-			initDone = true
+	err := ingestion.ScanCSVWithHeader(ctx, client, url, ingestion.DefaultMaxCSVBytes, func(header []string) error {
+		// CSVColumns strips the BOM from the header in place, so find the optional columns after it.
+		cols, colErr := ingestion.CSVColumns(header, colMFLID, colGSIS)
+		if colErr != nil {
+			return fmt.Errorf("columns: %w", colErr)
 		}
+		mflIdx, gsisIdx = cols[colMFLID], cols[colGSIS]
+		idCols = idColumns(header)
+		pfrIdx = optionalColumn(header, colPFR)   // -1 if the source omits pfr_id
+		nameIdx = optionalColumn(header, colName) // -1 if the source omits name
+		return nil
+	}, func(_ []string, rec []string) error {
 		if err := addEntry(entries, rec, mflIdx, nameIdx, idCols); err != nil {
 			return err
 		}

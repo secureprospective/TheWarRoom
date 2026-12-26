@@ -68,6 +68,15 @@ func openCappedCSV(ctx context.Context, client *http.Client, url string, maxByte
 func ScanCSV(ctx context.Context, client *http.Client, url string, maxBytes int64,
 	onRow func(header, row []string) error,
 ) error {
+	return ScanCSVWithHeader(ctx, client, url, maxBytes, nil, onRow)
+}
+
+// ScanCSVWithHeader behaves like ScanCSV and, when checkHeader is non-nil, calls it once on the
+// header row before reading any data rows so a header-only CSV with bad columns still fails.
+func ScanCSVWithHeader(ctx context.Context, client *http.Client, url string, maxBytes int64,
+	checkHeader func(header []string) error,
+	onRow func(header, row []string) error,
+) error {
 	r, lr, cleanup, err := openCappedCSV(ctx, client, url, maxBytes, false)
 	if err != nil {
 		return err
@@ -83,6 +92,11 @@ func ScanCSV(ctx context.Context, client *http.Client, url string, maxBytes int6
 	}
 	if lr.N == 0 {
 		return fmt.Errorf("ingestion: CSV %s exceeds %d-byte cap", url, maxBytes)
+	}
+	if checkHeader != nil {
+		if err := checkHeader(header); err != nil {
+			return err
+		}
 	}
 
 	for {
