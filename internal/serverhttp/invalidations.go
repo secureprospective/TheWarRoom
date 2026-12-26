@@ -64,6 +64,25 @@ func (b *streamBudget) release(league, device string) bool {
 	return lastForLeague
 }
 
+// hasActive reports whether league currently has at least one open stream.
+func (b *streamBudget) hasActive(league string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.active[league] > 0
+}
+
+func releaseInvalidationSlot(budget *streamBudget, cache *invalidationCache, league, device string, acquired bool) {
+	if acquired {
+		if budget.release(league, device) {
+			cache.drop(league)
+		}
+		return
+	}
+	if !budget.hasActive(league) {
+		cache.drop(league)
+	}
+}
+
 // invalidationCache shares one RevisionSnapshot per (league, head, epoch) across all open SSE
 // streams and memoizes RevisionSnapshot.For per owner.
 type invalidationCache struct {
@@ -243,9 +262,12 @@ func (h Hosted) openInvalidationStream(w http.ResponseWriter, r *http.Request, c
 // Each Handler owns its connection budget and one head watcher per league with open streams. No event
 // history, ledger cursor or bearer is published. A slow consumer retains only its last observed view.
 func (h Hosted) invalidationHandler(next http.Handler) http.Handler {
+	return h.invalidationHandlerWithCache(next, newInvalidationCache())
+}
+
+func (h Hosted) invalidationHandlerWithCache(next http.Handler, cache *invalidationCache) http.Handler {
 	budget := &streamBudget{devices: make(map[string]int), active: make(map[string]int)}
 	watch := newLeagueWatch(h.leagueHead, headPollEvery)
-	cache := newInvalidationCache()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != InvalidationPath {
 			next.ServeHTTP(w, r)
@@ -262,10 +284,16 @@ func (h Hosted) invalidationHandler(next http.Handler) http.Handler {
 			writeUnavailable(w, "service unavailable")
 			return
 		}
-		gate, device, head, snap, seated, ok := h.openInvalidationStream(w, r, cache, league)
+		acquired := false
+		var device string
+		defer func() {
+			releaseInvalidationSlot(budget, cache, league, device, acquired)
+		}()
+		gate, dev, head, snap, seated, ok := h.openInvalidationStream(w, r, cache, league)
 		if !ok {
 			return
 		}
+		device = dev
 		lifetime, limited, err := gate.proofRemaining(r.Context(), league)
 		if err != nil {
 			http.Error(w, "native read refused", http.StatusForbidden)
@@ -275,11 +303,7 @@ func (h Hosted) invalidationHandler(next http.Handler) http.Handler {
 			http.Error(w, "too many streams", http.StatusTooManyRequests)
 			return
 		}
-		defer func() {
-			if budget.release(league, device) {
-				cache.drop(league)
-			}
-		}()
+		acquired = true
 		// Subscribing after the head read is safe: the watcher hands a new subscriber the newest head it
 		// has seen, and any later commit reaches it on the next poll.
 		news, unsubscribe := watch.subscribe(league) //nolint:contextcheck // the watcher outlives any one request

@@ -1,15 +1,32 @@
 package serverhttp
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha1" //nolint:gosec // Independent RFC 6238 test code.
+	"encoding/base32"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/secureprospective/TheWarRoom/internal/accounts"
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
+	"github.com/secureprospective/TheWarRoom/internal/db"
+	"github.com/secureprospective/TheWarRoom/internal/leagueservice"
+	"github.com/secureprospective/TheWarRoom/internal/measures"
+	"github.com/secureprospective/TheWarRoom/internal/nativecheck"
+	accountstore "github.com/secureprospective/TheWarRoom/internal/store/accounts"
+	"github.com/secureprospective/TheWarRoom/internal/store/history"
+	"github.com/secureprospective/TheWarRoom/tools/hostedfixture"
 )
 
 func TestInvalidationPollFailureDoesNotAdvance(t *testing.T) {
@@ -271,4 +288,169 @@ func TestInvalidationCacheServesLaggingReadsFromNewerSnapshot(t *testing.T) {
 	if loads.Load() != 1 {
 		t.Fatalf("loads for head 5 + 10 lagging reads at head 4 = %d, want 1", loads.Load())
 	}
+}
+
+func testHandlerTOTP(t *testing.T, seed string, at time.Time) string {
+	t.Helper()
+	decoded, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var msg [8]byte
+	binary.BigEndian.PutUint64(msg[:], uint64(at.Unix()/30)) //nolint:gosec // Positive test time.
+	mac := hmac.New(sha1.New, decoded)
+	_, _ = mac.Write(msg[:])
+	sum := mac.Sum(nil)
+	offset := sum[len(sum)-1] & 15
+	return fmt.Sprintf("%06d", (binary.BigEndian.Uint32(sum[offset:offset+4])&0x7fffffff)%1000000)
+}
+
+func TestInvalidationHandlerDropsCacheOnLastStreamCloseAndRefusal(t *testing.T) {
+	ctx := t.Context()
+	pools, err := db.Open(ctx, filepath.Join(t.TempDir(), "server.db"), history.SchemaVersion())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pools.Close() })
+	store := history.New(pools, &measures.Registry{})
+	if err := store.Initialize(ctx); err != nil {
+		t.Fatal(err)
+	}
+	creds := accountstore.New(pools)
+	passwords := accounts.New(creds)
+	rawCreds := accounts.RawCredentials{Username: "commissioner", Password: "private-password"}
+	principal, err := hostedfixture.Bootstrap(ctx, creds, rawCreds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := hostedfixture.CreateLeague(ctx, store, principal); err != nil {
+		t.Fatal(err)
+	}
+	var clock atomic.Int64
+	clock.Store(time.Now().UTC().UnixNano())
+	now := func() time.Time { return time.Unix(0, clock.Load()).UTC() }
+	creds.SetClock(now)
+	store.SetClock(now)
+	sessions := accounts.NewSessions(passwords, creds)
+	totp, err := accounts.NewTOTP(passwords, creds, bytes.Repeat([]byte{19}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker := leagueservice.NewDueWorker(history.NewOneFile(store), func() nativecheck.Facts { return nil }, nil)
+	h := Hosted{
+		Publisher: NewPublisher(),
+		Store:     store,
+		Leagues:   history.NewOneFile(store),
+		Sessions:  sessions,
+		TOTP:      totp,
+		Worker:    worker,
+	}
+	cache := newInvalidationCache()
+	srv := httptest.NewTLSServer(h.invalidationHandlerWithCache(http.NotFoundHandler(), cache))
+	t.Cleanup(srv.Close)
+
+	cacheLen := func() int {
+		cache.mu.Lock()
+		defer cache.mu.Unlock()
+		return len(cache.leagues)
+	}
+	waitEmpty := func(label string) {
+		t.Helper()
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if cacheLen() == 0 {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("%s: cache.leagues len = %d, want 0", label, cacheLen())
+	}
+	open := func(bearer, proof string, wantStatus int) *http.Response {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+InvalidationPath, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-TWR-League", "native.hosted")
+		req.Header.Set("Authorization", "Bearer "+bearer)
+		if proof != "" {
+			req.Header.Set("X-TWR-Recent-Auth", proof)
+		}
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != wantStatus {
+			_ = resp.Body.Close()
+			t.Fatalf("status = %d, want %d", resp.StatusCode, wantStatus)
+		}
+		return resp
+	}
+	readInitial := func(resp *http.Response) {
+		t.Helper()
+		scanner := bufio.NewScanner(resp.Body)
+		for scanner.Scan() {
+			if scanner.Text() == "" {
+				return
+			}
+		}
+		t.Fatalf("stream ended before initial frame (err=%v)", scanner.Err())
+	}
+
+	session, err := sessions.Login(ctx, rawCreds, "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Sub-case 1 (S8-4 #1): real stream open/close drops cache only when last stream closes.
+	r1 := open(session.Bearer, "", http.StatusOK)
+	readInitial(r1)
+	if cacheLen() != 1 {
+		_ = r1.Body.Close()
+		t.Fatalf("after stream 1 open: cacheLen = %d, want 1", cacheLen())
+	}
+	r2 := open(session.Bearer, "", http.StatusOK)
+	readInitial(r2)
+	_ = r1.Body.Close()
+	time.Sleep(100 * time.Millisecond)
+	if cacheLen() != 1 {
+		_ = r2.Body.Close()
+		t.Fatalf("after closing 1 of 2 streams: cacheLen = %d, want 1", cacheLen())
+	}
+	_ = r2.Body.Close()
+	waitEmpty("after closing last stream")
+
+	// Sub-case 2 (S8-3): refused request with zero open streams does not leave league cached.
+	setup, err := totp.Begin(ctx, rawCreds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := totp.Confirm(ctx, rawCreds, accounts.RawTOTP{Code: testHandlerTOTP(t, setup.Seed, now())}); err != nil {
+		t.Fatal(err)
+	}
+	refused := open(session.Bearer, "", http.StatusForbidden)
+	_ = refused.Body.Close()
+	if cacheLen() != 0 {
+		t.Fatalf("after refused request with no open stream: cacheLen = %d, want 0", cacheLen())
+	}
+
+	// Sub-case 3: refused request while an authorized stream is open keeps the league cached.
+	clock.Add(int64(30 * time.Second))
+	recent, err := totp.StepUp(ctx, rawCreds, accounts.RawTOTP{Code: testHandlerTOTP(t, setup.Seed, now())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	authStream := open(session.Bearer, recent.Token, http.StatusOK)
+	readInitial(authStream)
+	if cacheLen() != 1 {
+		_ = authStream.Body.Close()
+		t.Fatalf("after authorized stream open: cacheLen = %d, want 1", cacheLen())
+	}
+	refusedWhileOpen := open(session.Bearer, "", http.StatusForbidden)
+	_ = refusedWhileOpen.Body.Close()
+	if cacheLen() != 1 {
+		_ = authStream.Body.Close()
+		t.Fatalf("refused request evicted active stream cache: cacheLen = %d, want 1", cacheLen())
+	}
+	_ = authStream.Body.Close()
+	waitEmpty("after closing authorized stream")
 }
