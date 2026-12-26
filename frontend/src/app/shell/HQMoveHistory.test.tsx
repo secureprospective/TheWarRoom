@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { HQMoveHistory } from './HQMoveHistory';
 import { HQMoves } from './HQMoves';
-import { heldSnapshot } from '../data/lineupTestData';
-import { mount, flush, unmount, button, click, rerender } from '../commissioner/commissionerDom';
+import { heldSnapshot } from '../../test/lineupTestData';
+import { mount, flush, unmount, button, click, rerender } from '../../test/commissionerDom';
 import type { HostedPort } from '../commissioner/hostedRoom';
 
 const entry = (id: string, what: string) => ({ id, what, who: 'via AI/CLI, acting for owner',

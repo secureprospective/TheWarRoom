@@ -1,8 +1,6 @@
 import { ageAt } from '../cards/format';
 import { array, choice, object, text } from '../data/parseValues';
 import type { TradeAsset } from '../data/contract';
-import { targetTradeBuilderRead, targetTradeBuilderPreview } from '../trades/api';
-import { parseBuilder } from './tradeBuilderState';
 import { hostedWorkflow } from '../commissioner/api';
 import { parseHostedRoster } from '../commissioner/hostedReadings';
 import { parseHostedTrades } from '../commissioner/hostedMarkets';
@@ -59,12 +57,7 @@ export function parseWarRoomDelta(value: unknown) {
     'Week'), you: side(r.you), them: side(r.them), notes: array(r.notes, 'Notes', text) };
 }
 export async function readWarRoomCatalog(c: WarRoomContext): Promise<WarRoomCatalog> {
-  if (!c.native) {
-    const r = parseBuilder(await targetTradeBuilderRead(c.mine));
-    if (!r.value || r.status !== 'ok') throw new Error(r.absenceReason ?? 'No trade catalog');
-    return { teams: r.value.teams.map(t => ({ ...t, assets: t.assets.map(a => ({ ...a,
-      age: ageAt(c.snapshot.players.value.find(p => p.id === a.token)?.birthdate, new Date()) })) })) };
-  }
+  if (!c.native) throw new Error('Trades require a hosted league.');
   const { data } = await (c.native.port ?? hostedWorkflow)({ command: 'native.assets.read', mode: 'read',
     arguments: { league: c.native.league } });
   const roster = parseHostedRoster(data);
@@ -83,12 +76,7 @@ export async function readWarRoomCatalog(c: WarRoomContext): Promise<WarRoomCata
       `pick:${p.season}:${p.round}:${p.original}`, name: `${p.season} round ${p.round}`, pick: p }))] })) };
 }
 export async function readWarRoomPreview(c: WarRoomContext, catalog: WarRoomCatalog, deal: WarRoomDeal) {
-  if (!c.native) {
-    const r = parseBuilder(await targetTradeBuilderPreview({ mine: c.mine, other: deal.partner,
-      give: deal.give, get: deal.get, rationale: '', action: 'preview', id: '' }));
-    if (!r.value?.preview || r.status !== 'ok') throw new Error(r.absenceReason ?? 'No trade preview');
-    return { reasons: r.value.preview.reasons, teams: r.value.preview.teams };
-  }
+  if (!c.native) throw new Error('Trades require a hosted league.');
   const native = c.native;
   const assets = (tokens: string[], from: string, to: string) => tokens.map(token =>
     savedTradeAsset(token, from, to));

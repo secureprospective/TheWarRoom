@@ -1,5 +1,4 @@
 import { commands } from '../commands/registry';
-import { targetWhatIf } from './api';
 import { array, object, text, choice } from '../data/parseValues';
 import { selectProvider } from '../data/provider';
 import { parseReading } from './provider';
@@ -61,12 +60,8 @@ const listeners = new Set<() => void>();
 let pending = false;
 export function whatIfProvider(): WhatIfProvider {
   const selected = selectProvider();
-  const call = async (action: WhatIfAction) => {
-    if (selected.kind !== 'live') throw new Error('What-if needs the desktop app; no figures invented');
-    choice(action.action, 'What-if action', ['read', 'cut', 'buyout', 'undo', 'reset']);
-    return parseWhatIf(await targetWhatIf({
-      ...action, player: action.player ?? '', move: action.move ?? '',
-    }));
+  const call = async (_action: WhatIfAction): Promise<Reading<WhatIf>> => {
+    throw new Error('What-if requires a hosted league; no figures invented');
   };
   return {
     query: (mine) => call({ mine, action: 'read' }),

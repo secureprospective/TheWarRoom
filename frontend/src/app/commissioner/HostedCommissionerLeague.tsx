@@ -6,10 +6,10 @@ import type { PulseTab } from '../shell/NativeLeaguePulse';
 import { HostedRules } from './HostedRules';
 import { FailureAlert } from '../data/FailureAlert';
 import { Review } from './HostedReview';
-import { createHostedLeagueRoom, type HostedLeagueRoom, type HostedPort } from './hostedRoom';
-import { HostedControlRoom } from './HostedControlRoom';
+import { createHostedLeagueRoom, type HostedPort } from './hostedRoom';
 
 const NativeLeaguePulse = lazy(() => import('../shell/NativeLeaguePulse'));
+const ControlRoomV3 = lazy(() => import('../v3/ControlRoomV3'));
 
 type CommissionerTab = 'pulse' | 'rules' | 'control';
 export function HostedCommissionerLeague({ league, port, embedded, view = 'home', pulseTab = 'now',
@@ -61,7 +61,9 @@ export function HostedCommissionerLeague({ league, port, embedded, view = 'home'
       </Suspense>
     </>}
     {tab === 'rules' && state.reading && <HostedRules rules={state.reading.rules} commissioner room={room} />}
-    {tab === 'control' && <HostedControlRoom league={league} port={port} heldRoom={room} />}
+    {tab === 'control' && <Suspense fallback={<p>Opening Control Room…</p>}>
+      <ControlRoomV3 league={league} port={port} heldRoom={room} />
+    </Suspense>}
     {state.review && tab === 'pulse' && <Review room={room} />}
   </section>;
 }

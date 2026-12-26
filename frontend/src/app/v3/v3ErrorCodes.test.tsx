@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NativeRequest } from '../commands/native';
 import { createHostedLeagueRoom, type HostedPort } from '../commissioner/hostedRoom';
-import type { HostedControlRoomState } from '../commissioner/HostedControlRoom';
+import type { HostedControlRoomState } from '../commissioner/useHostedControlRoom';
 import { createFailureError, resetFailureStateForTest } from '../data/errorCodes';
 import { hostedReads, observeView } from '../data/hostedReads';
 import type { WarRoomContext } from '../shell/warroomReads';

@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import { commands } from '../commands/registry';
-import { targetContractActs } from './api';
 import { array, object, text, integer } from '../data/parseValues';
 import { parseRailReceipt } from '../shell/railReceipt';
 import type { RailReceipt } from '../shell/EnvelopeRail';
@@ -57,14 +56,9 @@ const listeners = new Set<() => void>();
 export function onContractActsChange(listener: () => void) {
   listeners.add(listener); return () => { listeners.delete(listener); };
 }
-export async function contractActAction(request: ContractActRequest) {
-  if (selectProvider().kind !== 'live') throw new Error('Contract plans need the desktop app');
-  const raw = { player: '', intent: '', id: '', level: 1, years: 1, source: 0, destination: 0, move: '',
-      ...request };
-  const reading = parseContractActs(await targetContractActs(raw));
-  if (reading.status !== 'ok') throw new Error(reading.absenceReason ?? 'Contract plans unavailable');
-  if (!['read', 'options', 'preview'].includes(request.action)) for (const listener of listeners) listener();
-  return reading;
+export async function contractActAction(_request: ContractActRequest):
+  Promise<Reading<ContractActPlan[]>> {
+  throw new Error('Contract plans require a hosted league.');
 }
 export async function runContractAct(request: ContractActRequest) {
   if (request.action === 'handoff') {

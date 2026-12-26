@@ -1,7 +1,6 @@
 import type { Reading } from './contract';
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
-import { targetReleasePlans } from './api';
 import { array, object, text } from '../data/parseValues';
 import { selectProvider } from '../data/provider';
 import { parseRailReceipt } from '../shell/railReceipt';
@@ -34,14 +33,8 @@ export function parseReleases(v: unknown): Reading<ReleasePlan[]> {
     };
   }));
 }
-export async function releaseAction(action: ReleaseAction): Promise<Reading<ReleasePlan[]>> {
-  if (selectProvider().kind !== 'live') throw new Error('Release plans need the desktop app');
-  const result = parseReleases(await targetReleasePlans({
-    ...action, move: action.move ?? '', id: action.id ?? '', confirmed: action.confirmed ?? false,
-  }));
-  if (result.status !== 'ok') throw new Error(result.absenceReason ?? 'Release plans failed');
-  if (action.action !== 'read') for (const listener of listeners) listener();
-  return result;
+export async function releaseAction(_action: ReleaseAction): Promise<Reading<ReleasePlan[]>> {
+  throw new Error('Release plans require a hosted league.');
 }
 
 const listeners = new Set<() => void>();

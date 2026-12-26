@@ -1,7 +1,12 @@
 import { useEffect } from 'react';
-import { subscribePool } from '../offers/api';
+import { selectProvider } from '../data/provider';
 import { Act } from '../commands/Act';
 import { commands } from '../commands/registry';
+const subscribePool = (changed: () => void): () => void => {
+  const moves = commands.onMovesChange(changed);
+  const season = selectProvider().onSeasonChange(changed);
+  return () => { moves(); season(); };
+};
 import { localDate } from '../clock/labels';
 import type { Signal } from '../look/channels';
 import { SignalChip } from '../look/Slots';

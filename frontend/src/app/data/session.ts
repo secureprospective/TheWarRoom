@@ -27,9 +27,18 @@ type ReadSpec<T> = Retention & {
   decode?: (value: unknown) => T;
 };
 type Entry = Retention & {
-  key: string; context: string; dependencies: Dependency[]; stale: boolean; serial: number; bytes: number;
+  key: string; context: string; scope: ReadIdentity; pub: string;
+  dependencies: Dependency[]; stale: boolean; serial: number; bytes: number;
   hasValue: boolean; value?: unknown; tags?: ReadTags; flight?: Promise<unknown>;
 };
+
+function estimateBytes(v: unknown, d = 0): number {
+  if (v == null || typeof v !== 'object') return typeof v === 'string' ? v.length * 2 : 8;
+  if (d > 12) return 0;
+  let n = 16;
+  for (const k in v) n += k.length * 2 + estimateBytes((v as Record<string, unknown>)[k], d + 1);
+  return n;
+}
 
 export function normalized(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(normalized);
@@ -67,16 +76,23 @@ export function createReadSession(options: {
 } = {}) {
   const members = new Map<Member, SessionEnd>();
   const entries = new Map<string, Entry>();
+  const publicKeys = new Map<string, string>();
   const watchers = new Map<string, Set<(ended?: boolean) => void>>();
   const versions = new Map<string, ReadTopic>();
+  const encoder = new TextEncoder();
   let identity = options.identity ? { ...options.identity } : undefined;
+  let identityContext = identity ? JSON.stringify(normalized(identity)) : '';
   let generation = 0;
   const maxEntries = options.maxEntries ?? 32;
   const maxBytes = options.maxBytes ?? 4 * 1024 * 1024;
   const ignore = () => undefined;
+  const dropStored = (entry: Entry) => {
+    if (entry.policy === 'persist' && entry.public) void options.storage?.remove(entry.key).catch(ignore);
+  };
   function remove(entry: Entry) {
     entries.delete(entry.key);
-    if (entry.policy === 'persist' && entry.public) void options.storage?.remove(entry.key).catch(ignore);
+    publicKeys.delete(entry.key);
+    dropStored(entry);
   }
   function trim() {
     let bytes = [...entries.values()].reduce((sum, entry) => sum + entry.bytes, 0);
@@ -94,7 +110,7 @@ export function createReadSession(options: {
   function markStale(entry: Entry) {
     entry.stale = true;
     entry.serial++;
-    if (entry.policy === 'persist' && entry.public) void options.storage?.remove(entry.key).catch(ignore);
+    dropStored(entry);
   }
   function observe(tags: ReadTags) {
     for (const [key, version] of Object.entries(tags.league)) {
@@ -111,9 +127,10 @@ export function createReadSession(options: {
       if (BigInt(version) > BigInt(versions.get(key)?.version ?? '-1')) versions.set(key, topic);
     }
   }
-  function endSession(_reason: string = 'session ended') {
+  function endSession(_reason?: string) {
     generation++;
     identity = undefined;
+    identityContext = '';
     versions.clear();
     for (const entry of entries.values()) {
       entry.serial++;
@@ -132,32 +149,40 @@ export function createReadSession(options: {
     },
     end: endSession, endSession,
     setIdentity(next: ReadIdentity) {
-      if (JSON.stringify(normalized(identity)) === JSON.stringify(normalized(next))) return;
+      const nextContext = JSON.stringify(normalized(next));
+      if (identityContext === nextContext) return;
       // Learning the first epoch establishes provenance, not a different signed-in identity.
       if (identity?.serverEpoch === '' && next.serverEpoch
-        && JSON.stringify(normalized({ ...identity, serverEpoch: next.serverEpoch }))
-          === JSON.stringify(normalized(next))) {
+        && JSON.stringify(normalized({ ...identity, serverEpoch: next.serverEpoch })) === nextContext) {
         identity = { ...next };
+        identityContext = nextContext;
         for (const entry of entries.values()) {
-          entry.context = JSON.stringify(normalized(identity));
+          entry.context = nextContext;
+          entry.scope = identity;
           markStale(entry);
         }
         return;
       }
       for (const entry of entries.values()) {
-        const scope = JSON.parse(entry.context) as ReadIdentity;
-        if (entry.public && (scope.serverId !== next.serverId || scope.league !== next.league
-          || scope.serverEpoch !== next.serverEpoch)) remove(entry);
+        if (entry.public && (entry.scope.serverId !== next.serverId || entry.scope.league !== next.league
+          || entry.scope.serverEpoch !== next.serverEpoch)) remove(entry);
       }
       void options.storage?.retainScope?.(next.serverId, next.league).catch(ignore);
       endSession('identity changed');
       identity = { ...next };
+      identityContext = nextContext;
     },
     key(command: string, schemaVersion: string, args: unknown) {
       if (!identity) throw new RejectedRead();
       const id = identity;
-      return JSON.stringify([id.serverId, id.serverEpoch, id.accountId, id.authGeneration,
-        id.league, id.view, id.season ?? null, `${command}@${schemaVersion}`, normalized(args)]);
+      const normArgs = normalized(args);
+      const season = id.season ?? null;
+      const versioned = `${command}@${schemaVersion}`;
+      const fullKey = JSON.stringify([id.serverId, id.serverEpoch, id.accountId, id.authGeneration,
+        id.league, id.view, season, versioned, normArgs]);
+      publicKeys.set(fullKey, JSON.stringify([id.serverId, id.serverEpoch, id.league, season, versioned,
+        normArgs]));
+      return fullKey;
     },
     watch(key: string, notify: (ended?: boolean) => void) {
       let held = watchers.get(key);
@@ -179,7 +204,7 @@ export function createReadSession(options: {
         }
       }
       const stale = [...entries.values()].filter(entry =>
-        entry.context === JSON.stringify(normalized(identity)) && changed.some(topic =>
+        entry.context === identityContext && changed.some(topic =>
           entry.dependencies.some(dependency => matches(dependency, topic))));
       for (const entry of stale) markStale(entry);
       for (const entry of stale) for (const notify of [...(watchers.get(entry.key) ?? [])]) notify();
@@ -188,20 +213,17 @@ export function createReadSession(options: {
       if (!identity) throw new RejectedRead();
       let entry = entries.get(key);
       if (!entry) {
-        entry = { key, ...spec, context: JSON.stringify(normalized(identity)),
+        entry = { key, ...spec, context: identityContext, scope: identity,
+          pub: publicKeys.get(key) ?? key,
           dependencies: spec.dependencies.map(item => ({ ...item })),
           stale: true, serial: 0, bytes: 0, hasValue: false };
         entries.set(key, entry);
         trim();
       }
       if (spec.public && !entry.hasValue) {
-        const requested = JSON.parse(key) as unknown[];
-        const reusable = [...entries.values()].find(other => {
-          if (!other.public || other.stale || !other.hasValue) return false;
-          const previous = JSON.parse(other.key) as unknown[];
-          return [0, 1, 4, 6, 7, 8].every(index =>
-            JSON.stringify(previous[index]) === JSON.stringify(requested[index]));
-        });
+        const target = entry.pub;
+        const reusable = [...entries.values()].find(other =>
+          other !== entry && other.public && !other.stale && other.hasValue && other.pub === target);
         if (reusable) Object.assign(entry, { value: reusable.value, tags: reusable.tags,
           hasValue: true, stale: false, bytes: reusable.bytes });
       }
@@ -225,7 +247,7 @@ export function createReadSession(options: {
                 held.tags = saved.tags;
                 held.hasValue = true;
                 held.stale = false;
-                held.bytes = new TextEncoder().encode(key + raw).byteLength;
+                held.bytes = encoder.encode(key + raw).byteLength;
                 observe(saved.tags);
                 trim();
               }
@@ -238,15 +260,20 @@ export function createReadSession(options: {
         if (!allowed() || !validTags(reply.tags) || !current(held, reply.tags)) throw new RejectedRead();
         if (reply.unchanged && !held.hasValue) throw new Error('Unchanged read has no held data');
         const value = reply.unchanged ? held.value as T : reply.data;
-        const saved = JSON.stringify({ schema: 1, tags: reply.tags, data: value });
+        const shouldPersist = held.policy === 'persist' && held.public;
+        const saved = shouldPersist
+          ? JSON.stringify({ schema: 1, tags: reply.tags, data: value })
+          : undefined;
         held.value = value;
         held.tags = reply.tags;
         observe(reply.tags);
         held.hasValue = true;
         held.stale = false;
-        held.bytes = new TextEncoder().encode(key + saved).byteLength;
+        held.bytes = saved !== undefined
+          ? encoder.encode(key + saved).byteLength
+          : key.length * 2 + estimateBytes(reply.tags) + estimateBytes(value);
         trim();
-        if (allowed() && entries.get(key) === held && held.policy === 'persist' && held.public) {
+        if (allowed() && entries.get(key) === held && shouldPersist && saved !== undefined) {
           await options.storage?.put(key, saved).catch(ignore);
           if (!allowed()) await options.storage?.remove(key).catch(ignore);
         }

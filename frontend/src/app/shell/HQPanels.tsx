@@ -11,7 +11,7 @@ import type { RosterFacts } from './hqRosterFacts';
 import type { LeagueValues } from '../data/nativeValues';
 import { researchFact } from './hqPlayerData';
 import { commands } from '../commands/registry';
-import { useContractRead } from '../contracts/Contracts';
+import { useRead } from '../data/useRead';
 import { whatIfProvider } from '../contracts/whatif';
 import { contractsProvider } from '../contracts/provider';
 import { hqEvents } from './hqReads';
@@ -117,7 +117,8 @@ export function CapRunway({ years }: { years?: HQCap[] }) {
 function ContractRow({ row, season, mine, years, facts, select, assets }: { assets?: AssetBoard; row: { id:
   string; name: string; position: string; salary: number | null; status: string };
   season: number; mine: string; years: number[]; facts?: RosterFacts; select: (id: string) => void }) {
-  const reading = useContractRead(row.id, () => contractsProvider().player(row.id), hqEvents);
+  const reading = useRead(row.id, () => contractsProvider().player(row.id),
+    { subscribe: hqEvents.onChange });
   const asset = assets?.values.find(v => v.id === row.id);
   const dynasty = asset?.dynasty.held ? asset.dynastyValue : undefined;
   const ratio = row.salary !== null && dynasty && dynasty > 0 ? row.salary / 1_000_000 / dynasty : undefined;
@@ -286,7 +287,8 @@ export function HQReserves({ kind, snapshot, mine, settings, injuries, close, na
 }
 export function HQWhatIf({ mine, close }: { mine: string; close: () => void }) {
   const provider = useMemo(whatIfProvider, []);
-  const { reading, error } = useContractRead(mine, () => provider.query(mine), provider);
+  const { reading, error } = useRead(mine, () => provider.query(mine),
+    { subscribe: provider.onChange });
   const value = reading?.value;
   const input = value?.choices.map(choice => {
     const move = value.moves.find(m => m.player === choice.player);

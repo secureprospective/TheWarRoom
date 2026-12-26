@@ -3,8 +3,7 @@ import { report } from '../reports/contract';
 import { parseRules } from '../commissioner/rules';
 import { nativeHQCap, nativeHQSettings } from '../commissioner/hqReading';
 import { array, id, integer, object, requiredText, text, timestamp } from '../data/parseValues';
-import { personalWire, swapPersonalTargets } from '../offers/api';
-import { parsePersonal, type Entry } from '../personal/contract';
+import { type Entry } from '../personal/contract';
 import { poolProvider } from '../pool/provider';
 import { parseHostedWaivers } from '../commissioner/hostedMarkets';
 import { hostedWorkflow } from '../commissioner/api';
@@ -180,9 +179,7 @@ export async function readWarRoomMarket(c: WarRoomContext): Promise<WarRoomMarke
         age: p.age, string: p.string, points: p.points, minimum: p.minimum.text, minimumCents:
           p.minimum.cents, value: p.engineText }));
     }),
-    apply(async () => { const personal = parsePersonal(await personalWire.read(c.mine));
-      result.targets = personal.entries.filter(e => e.kind === 'watch' && e.entity === 'player')
-        .sort((a, b) => a.order - b.order); }),
+    apply(async () => { throw new Error('Private lists require a hosted league.'); }),
     apply(async () => { const bids = await poolProvider.plans(c.mine);
       if (bids.status === 'failed' || bids.status === 'not_wired') throw new Error(bids.absenceReason ??
         'Bid plans unavailable');
@@ -340,9 +337,7 @@ export async function changeWarRoomTarget(c: WarRoomContext, id: string, watched
     } });
     return;
   }
-  if (withPlayer) await swapPersonalTargets(c.mine, id, withPlayer);
-  else await personalWire.change(c.mine, 'watch', { id, entity: 'player', action: watched ? 'remove' :
-    'add' });
+  throw new Error('Private lists require a hosted league.');
 }
 export function warRoomTargetLanes(c: WarRoomContext, reading?: WarRoomMarketReading) {
   const lanes = new Map<string, { entry: Entry; player: WarRoomMarketPlayer }[]>();

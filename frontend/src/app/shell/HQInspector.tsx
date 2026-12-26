@@ -10,26 +10,25 @@ import { commands } from '../commands/registry';
 import { readAgeArc } from '../market/api';
 import { hostedPlayerReadingUnavailable } from '../control/nativeApi';
 import { readPlayerUsage } from '../research/api';
-import { readPersonalNotes, personalWire } from '../offers/api';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import { marketAPI } from '../market/api';
 import { parseAssetBoard } from '../assets/contract';
 import { contractsProvider } from '../contracts/provider';
-import { useContractRead } from '../contracts/Contracts';
+import { useRead } from '../data/useRead';
 import { useHQRead, hqEvents, addHQTrade } from './hqReads';
-import { parseArc, parseUsage, parseNotes, researchFact, type Arc, type Usage, type Note } from
+import { parseArc, parseUsage, researchFact, type Arc, type Usage, type Note } from
   './hqPlayerData';
 import type { RosterFacts } from './hqRosterFacts';
 import { money, pickPlayer, unavailable } from './hqModel';
 import { readHostedPlayerNotes, setHostedPlayerNote, setHostedPlayerWatch } from './playerPersonal';
 
-const notesRead = async (mine: string, id: string, native: boolean, league?: string,
+const notesRead = async (_mine: string, id: string, native: boolean, league?: string,
   port?: HostedPort) => {
   if (native) {
     if (!league) throw new Error(unavailable);
     return readHostedPlayerNotes(league, id, port);
   }
-  return parseNotes(await readPersonalNotes(mine, id));
+  throw new Error('Private lists require a hosted league; no sample data is substituted.');
 };
 const assetsRead = async () => parseAssetBoard(await marketAPI.assetBoard());
 function Drawer({ title, detail, mine, children }: { title: string; detail?: ReactNode; mine?: boolean;
@@ -122,11 +121,11 @@ function useHQInspectorData(native: boolean, league: string | undefined, mine: s
   }, [league]);
   const arc = useHQRead('market.TargetAgeArc', [id], readArc, !native || !!league);
   const usage = useHQRead('research.TargetPlayerUsage', [id], readUsage, !native || !!league);
-  const notes = useContractRead(JSON.stringify([native, league, mine, id, revision]), () =>
-    notesRead(mine, id, native, league, port), hqEvents);
+  const notes = useRead(JSON.stringify([native, league, mine, id, revision]), () =>
+    notesRead(mine, id, native, league, port), { subscribe: hqEvents.onChange });
   const assets = useHQRead('market.TargetAssetBoard', [], assetsRead, !native);
-  const years = useContractRead(`${native}:${id}`, () => native ? Promise.reject(new Error(unavailable)) :
-    contractsProvider().player(id), hqEvents);
+  const years = useRead(`${native}:${id}`, () => native ? Promise.reject(new Error(unavailable)) :
+    contractsProvider().player(id), { subscribe: hqEvents.onChange });
   return { arc, usage, notes, assets, years };
 }
 function LoadedInspector({ snapshot, mine, id, facts, projection, native, bench, position:
@@ -153,7 +152,7 @@ function LoadedInspector({ snapshot, mine, id, facts, projection, native, bench,
     setBusy(true); setError(''); setErrorCode(undefined);
     try {
       if (native) await setHostedPlayerNote(league!, id, text, port, at || undefined);
-      else await personalWire.change(mine, 'note', { id, entity: 'player', action, text, at });
+      else throw new Error('Private lists require a hosted league; no sample data is substituted.');
       setRevision(n => n + 1);
     } catch (e) { setError(errorMessage(e)); setErrorCode(errorCodeFor(e)); throw e; }
     finally { setBusy(false); }

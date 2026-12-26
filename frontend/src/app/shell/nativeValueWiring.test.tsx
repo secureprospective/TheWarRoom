@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { heldSnapshot } from '../data/lineupTestData';
+import { heldSnapshot } from '../../test/lineupTestData';
 import { parseNativeValues } from '../data/nativeValues';
-import { mount, render, flush, unmount } from '../commissioner/commissionerDom';
+import { mount, render, flush, unmount } from '../../test/commissionerDom';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import { readNativeHQ, readNativeCut } from '../commissioner/hqReading';
 import { WarRoomHeader } from './WarRoomHeader';

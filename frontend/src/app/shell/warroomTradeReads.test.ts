@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { heldSnapshot } from '../data/lineupTestData';
+import { heldSnapshot } from '../../test/lineupTestData';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import { executeWarRoomOffer, readWarRoomPartner, type WarRoomCatalog } from './warroomTradeReads';
 

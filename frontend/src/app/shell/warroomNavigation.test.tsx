@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { act } from 'react';
-import { mount, rerender, flush, unmount, all, click, button } from '../commissioner/commissionerDom';
-import { heldSnapshot } from '../data/lineupTestData';
+import { mount, rerender, flush, unmount, all, click, button } from '../../test/commissionerDom';
+import { heldSnapshot } from '../../test/lineupTestData';
 import { HQAct } from './HQAct';
 import { FixtureProvider } from '../data/provider';
 import { commands } from '../commands/registry';

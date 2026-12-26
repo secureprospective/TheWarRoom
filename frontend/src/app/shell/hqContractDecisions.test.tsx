@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   all, button, click, control, flush, mount, rerender, type, unmount,
-} from '../commissioner/commissionerDom';
+} from '../../test/commissionerDom';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import { nativeEnvelope, type NativeRequest } from '../commands/native';
-import { heldSnapshot } from '../data/lineupTestData';
+import { heldSnapshot } from '../../test/lineupTestData';
 import { HQContracts } from './HQPanels';
 import { contractDecisionRequest, parseContractDecisions, type ContractDecisionSubmit,
   type ContractDecisions } from './hqContractDecisions';

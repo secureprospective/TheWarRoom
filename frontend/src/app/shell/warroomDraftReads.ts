@@ -1,7 +1,6 @@
 import { hostedWorkflow } from '../commissioner/api';
 import { newKey } from '../commissioner/forms';
 import { parseDraft, type Draft } from '../draftroom/draft';
-import { provider as reports } from '../draftreports/api';
 import { array, object, text } from '../data/parseValues';
 import type { Board } from '../reports/contract';
 import type { WarRoomNative, WarRoomContext } from './warroomReads';
@@ -21,7 +20,7 @@ function parseQueue(value: unknown): string[] {
 export async function readWarRoomDraft(c: WarRoomContext): Promise<{
   draft?: Draft; board?: Board; queue?: string[]; queueError?: string;
 }> {
-  if (!c.native) return { board: await reports.read() };
+  if (!c.native) throw new Error('Draft reports require a hosted league.');
   const port = c.native.port ?? hostedWorkflow;
   const [draftResult, queueResult] = await Promise.allSettled([
     port({ command: 'draft.read', mode: 'read', arguments: { league: c.native.league,

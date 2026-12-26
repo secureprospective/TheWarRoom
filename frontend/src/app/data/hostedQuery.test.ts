@@ -356,3 +356,25 @@ it('handles an IndexedDB quota exception inside the transaction adapter', async 
     expect(held.peek()).toEqual({ value: 'held', error: '', pending: false });
   } finally { put.mockRestore(); }
 });
+
+it('avoids JSON.parse during applyTopics and public-key reuse scans', async () => {
+  const owner = session();
+  const parseSpy = vi.spyOn(JSON, 'parse');
+  const read = vi.fn(async () => reply('shared'));
+  const first = query(owner, {
+    command: 'schedule.read',
+    retention: { policy: 'memory', public: true },
+    dependencies: [scores],
+    read,
+  });
+  await first.load(input);
+  parseSpy.mockClear();
+  owner.applyTopics([ping(scores, '2')]);
+  await first.load(input);
+  owner.setIdentity({
+    serverId: 'https://league.test', serverEpoch: 'epoch-1', accountId: 'owner-2',
+    authGeneration: '2', league: 'native.test', view: 'owner/0002',
+  });
+  expect(parseSpy).not.toHaveBeenCalled();
+  parseSpy.mockRestore();
+});

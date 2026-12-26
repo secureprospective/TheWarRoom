@@ -8,7 +8,7 @@ import { HQAct } from '../shell/HQAct';
 import { hostedCommandAvailable } from '../commands/native';
 import { HostedCommissionerActTray } from '../commissioner/CommissionerActTray';
 import { HostedBackupNow } from '../commissioner/HostedBackupNow';
-import { useHostedSeason } from '../commissioner/HostedControlRoomSeason';
+import { useHostedSeason } from '../commissioner/useHostedSeason';
 import type { ControlBodyProps } from './ControlRoomV3';
 import { Panel, St } from './ctrlLayout';
 

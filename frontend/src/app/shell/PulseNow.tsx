@@ -8,7 +8,7 @@ import type { HostedPort } from '../commissioner/hostedRoom';
 import { fieldPositions, gameTime, kickoffText } from '../now/LiveGame';
 import { clockWords, followKey } from './hostedGames';
 import type { Game as LiveNflGame, LiveView as LiveNflView } from '../now/liveContract';
-import type { usePulseLive } from './hqLive';
+import type { HostedGamesState } from './hostedGames';
 import { boxLine, compactLine } from './statLine';
 import type { PlayerCandidate } from './ThinPlayerSearch';
 import { PulseDrawer } from './PulseDrawer';
@@ -30,7 +30,7 @@ export function PulseNow({ reading, mine, week, results, league, port, live, dra
   onClose, onChanges, onPlayer, onPlayers, viewer }: {
   reading: NativePulse; mine: string; week?: number; results: Reading<PulseResults>;
   league: string; port: HostedPort;
-  live: ReturnType<typeof usePulseLive> & { prefer?: (key: string) => void };
+  live: HostedGamesState & { prefer?: (key: string) => void };
   viewer?: { mine: string; commissioner: boolean };
   drawer?: NowDrawer; onClose: () => void; onChanges: (count: number) => void;
   onPlayer?: (player: PlayerCandidate) => void;

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 // The app records notices and shows them inside itself. Nothing on these screens can carry words out.
 const forbidden = [/mailto:/i, /\bfetch\s*\(/, /XMLHttpRequest/, /sendBeacon/, /WebSocket/, /window\.open/,
   /location\.(href|assign|replace)/, /<a[\s>]/, /\bsmtp\b/i, /\bsendmail\b/i, /nodemailer/i];
-const roots = [resolve('src/app/commissioner'), resolve('src/app/governed')];
+const roots = [resolve('src/app/commissioner'), resolve('src/app/governed'), resolve('src/app/v3')];
 const extra = [resolve('src/app/datasources/cacheState.ts')];
 
 function sources(): string[] {
@@ -22,7 +22,8 @@ describe('No path on the commissioner screens sends a message out of the app', (
   it('has no mail link, network call, socket or navigation in any commissioner source', () => {
     const files = sources();
     expect(files.length).toBeGreaterThan(40);
-    expect(files.some(f => f.endsWith('HostedControlRoomLeague.tsx'))).toBe(true);
+    expect(files.some(f => f.endsWith('useHostedLeague.ts'))).toBe(true);
+    expect(files.some(f => f.endsWith('CtrlLeagueV3.tsx'))).toBe(true);
     expect(violations(files)).toEqual([]);
   });
   it('would catch each way of sending, so the scan is not decoration', () => {

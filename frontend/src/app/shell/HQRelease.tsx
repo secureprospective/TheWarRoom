@@ -5,7 +5,7 @@ import type { Snapshot } from '../data/contract';
 import { capacity, money, unavailable } from './hqModel';
 import type { RosterFacts } from './hqRosterFacts';
 import { researchFact } from './hqPlayerData';
-import { useContractRead } from '../contracts/Contracts';
+import { useRead } from '../data/useRead';
 import { whatIfProvider, type WhatIf } from '../contracts/whatif';
 import type { Reading } from '../contracts/contract';
 import { releaseAction } from '../contracts/releases';
@@ -20,8 +20,8 @@ export function HQRelease({ id, mine, snapshot, activeLimit, facts, close, nativ
 }) {
   const refusal = commands.useTeamActionReason('lineup.edit', { franchiseId: mine });
   const provider = useMemo(whatIfProvider, []);
-  const { reading, error } = useContractRead<Reading<WhatIf> | undefined>(`${native}:${mine}`,
-    () => native ? Promise.resolve(undefined) : provider.query(mine), provider);
+  const { reading, error } = useRead<Reading<WhatIf> | undefined>(`${native}:${mine}`,
+    () => native ? Promise.resolve(undefined) : provider.query(mine), { subscribe: provider.onChange });
   const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState(''); const [pending, setPending] = useState(false);
   const player = snapshot.players.value.find(p => p.id === id);

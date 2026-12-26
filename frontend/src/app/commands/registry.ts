@@ -451,18 +451,15 @@ export function createCommands(
     }),
     'game.follow': command({
       id: 'game.follow',
-      run: ({ id }: BrowserArguments<'game.follow'>) => {
+      run: () => {
         state.navigate({ node: 'pulse', workspace: 'now' });
-        return import('../now/liveState').then(m => m.liveState.follow(id));
+        throw new Error('League Pulse live game needs a hosted league.');
       },
     }),
     'now.reports': command({
       id: 'now.reports',
-      run: (args: BrowserArguments<'now.reports'>) => {
-        if (!['refresh', 'week', 'reports-week'].includes(args.action))
-          throw new Error('League Pulse: invalid action');
-        return import('../now/state').then(m =>
-          completed(m.nowState.choose(args.action, args.value), () => m.nowState.peek().error));
+      run: () => {
+        throw new Error('League Pulse needs a hosted league.');
       },
     }),
     'draft.reports': command({

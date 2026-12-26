@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import type { HostedResponse } from '../control/nativeApi';
 import type { NativeRequest } from '../commands/native';
-import { heldSnapshot } from '../data/lineupTestData';
+import { heldSnapshot } from '../../test/lineupTestData';
 import { WarRoomPocketSave } from './WarRoomPocketSave';
 import { WarRoomDrawers } from './WarRoomDrawers';
 import { WarRoomTrade } from './WarRoomTrade';

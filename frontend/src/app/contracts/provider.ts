@@ -1,4 +1,3 @@
-import { targetContracts, targetPlayerContract } from './api';
 import { freshness } from '../data/parse';
 import { object, text, integer, choice, array, id } from '../data/parseValues';
 import { selectProvider } from '../data/provider';
@@ -151,21 +150,14 @@ export function parseContracts(v: unknown): Readings {
 export function parsePlayerContract(v: unknown) {
   return parseReading(v, player);
 }
+const contractsUnavailable = async (): Promise<never> => {
+  throw new Error('Contracts and cap are unavailable in this view; no sample data is substituted.');
+};
 export function contractsProvider(): ContractsProvider {
   const selected = selectProvider();
-  const desktop = () => {
-    if (selected.kind !== 'live')
-      throw new Error('Contracts and cap need the desktop app and its MFL mirror');
-  };
   return {
-    contracts: async (scope) => {
-      desktop();
-      return parseContracts(await targetContracts(scope));
-    },
-    player: async (id) => {
-      desktop();
-      return parsePlayerContract(await targetPlayerContract(id));
-    },
+    contracts: () => contractsUnavailable(),
+    player: () => contractsUnavailable(),
     onChange: selected.onSeasonChange.bind(selected),
   };
 }

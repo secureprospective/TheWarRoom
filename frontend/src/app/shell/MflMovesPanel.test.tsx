@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { all, button, check, click, control, flush, mount, present, render, type, unmount } from
-  '../commissioner/commissionerDom';
+  '../../test/commissionerDom';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import MflMovesPanel, { ageWords } from './MflMovesPanel';
 

@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NativeRequest } from '../commands/native';
 import { createHostedLeagueRoom, type HostedPort } from '../commissioner/hostedRoom';
-import type { HostedControlRoomState } from '../commissioner/HostedControlRoom';
+import type { HostedControlRoomState } from '../commissioner/useHostedControlRoom';
 import type { RuleRow, Rules } from '../commissioner/rules';
 import { CtrlRulesV3 } from './CtrlRulesV3';
 

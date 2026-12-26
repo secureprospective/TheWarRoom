@@ -1,5 +1,6 @@
 import { LeagueChat, readChatLink } from '../shell/LeagueChat';
 import { useEffect, useMemo, useState } from 'react';
+import { useRead } from '../data/useRead';
 import { hostedWorkflow } from '../commissioner/api';
 import { parseHostedRoster } from '../commissioner/hostedReadings';
 import type { HostedPort } from '../commissioner/hostedRoom';
@@ -20,7 +21,7 @@ type Part<T> = { value?: T; error?: string };
 export type LeagueJobs = { open: number; now: number };
 export type LeagueReading = { pulse: Part<NativePulse>; season: Part<PulseSeason>;
   activity: Part<PulseActivity>; chatLink?: Part<string>; jobs?: Part<LeagueJobs>;
-  status?: Part<LeagueStatus> };
+  status?: Part<LeagueStatus>; rosters?: Map<string, LeagueRosterPlayer[]> };
 /** LeagueStatus is the NFL player status read narrowed to players on this league's rosters. */
 export type LeagueStatus = { read: PlayerStatus; names: Map<string, string> };
 export type LeagueRosterPlayer = { id: string; name: string; position: string };
@@ -40,7 +41,10 @@ export async function readLeague(league: string, mine: string, commissioner: boo
   const prefetched = p?.recentResults
     ? Object.fromEntries(p.recentResults.map(r => [r.week, r]))
     : undefined;
-  const [season, activity, jobs, status, chatLink] = await Promise.all([
+  const assetsPromise = part(async () =>
+    parseHostedRoster((await port({ command: 'native.assets.read', mode: 'read',
+      arguments: { league } })).data));
+  const [season, activity, jobs, assets, statusRead, chatLink] = await Promise.all([
     p ? part(() => readPulseSeason(league, p.season, through, port, prefetched))
       : Promise.resolve({ error: pulse.error }),
     part(() => readPulseActivity(league, port)),
@@ -49,25 +53,40 @@ export async function readLeague(league: string, mine: string, commissioner: boo
       const jobs = parseJobs(r.data).jobs.filter(job => job.state !== 'unbuilt');
       return { open: jobs.length, now: jobs.filter(job => job.state === 'live').length };
     }) : Promise.resolve(undefined),
-    part(async () => {
-      const [read, assets] = await Promise.all([readPlayerStatus(league, port),
-        port({ command: 'native.assets.read', mode: 'read', arguments: { league } })]);
-      const names = new Map(parseHostedRoster(assets.data).players.map(p => [p.id, p.name]));
-      return { read, names };
-    }),
+    assetsPromise,
+    part(() => readPlayerStatus(league, port)),
     part(() => readChatLink(league, port)),
   ]);
-  return { pulse, season, activity, status, chatLink, ...(jobs ? { jobs } : {}) };
+  const rosters = assets.value ? rostersFromParsed(assets.value) : undefined;
+  const status: Part<LeagueStatus> = statusRead.value && assets.value
+    ? { value: { read: statusRead.value,
+      names: new Map(assets.value.players.map(pl => [pl.id, pl.name])) } }
+    : { error: statusRead.error ?? assets.error };
+  return { pulse, season, activity, status, chatLink, ...(rosters ? { rosters } : {}),
+    ...(jobs ? { jobs } : {}) };
+}
+
+function rostersFromParsed(r: ReturnType<typeof parseHostedRoster>): Map<string, LeagueRosterPlayer[]> {
+  const positions = new Map(r.identities.map(i => [i.player, i.position ?? '']));
+  const out = new Map<string, LeagueRosterPlayer[]>();
+  for (const p of r.players) {
+    const list = out.get(p.franchise) ?? [];
+    list.push({ id: p.id, name: p.name, position: positions.get(p.id) ?? '' });
+    out.set(p.franchise, list);
+  }
+  return out;
+}
+
+/** rostersFromAssets indexes every franchise's roster from one native.assets.read payload. */
+export function rostersFromAssets(data: unknown): Map<string, LeagueRosterPlayer[]> {
+  return rostersFromParsed(parseHostedRoster(data));
 }
 
 /** readTeamRoster lists one franchise's players from the existing native.assets.read. */
 export async function readTeamRoster(league: string, franchise: string,
   port: HostedPort = hostedWorkflow): Promise<LeagueRosterPlayer[]> {
-  const r = parseHostedRoster((await port({ command: 'native.assets.read', mode: 'read',
-    arguments: { league } })).data);
-  const positions = new Map(r.identities.map(i => [i.player, i.position ?? '']));
-  return r.players.filter(p => p.franchise === franchise)
-    .map(p => ({ id: p.id, name: p.name, position: positions.get(p.id) ?? '' }));
+  const data = (await port({ command: 'native.assets.read', mode: 'read', arguments: { league } })).data;
+  return rostersFromAssets(data).get(franchise) ?? [];
 }
 
 type Props = { league?: LeagueChoice; port?: HostedPort;
@@ -84,20 +103,16 @@ export function LeagueTab({ league, port = hostedWorkflow, read, readWeek, readR
   onControlRoom, onTrade, onWatch, onOpenJobs }: Props) {
   const commissioner = league?.role === 'Commissioner' || league?.role === 'Co-commissioner';
   const mine = league?.franchise ?? '';
-  const [reading, setReading] = useState<LeagueReading>();
+  const leagueRead = useRead<LeagueReading>(
+    JSON.stringify(['league', league?.id ?? '', mine, commissioner]),
+    () => (read ?? ((l, m, c) => readLeague(l, m, c, port)))(league!.id, mine, commissioner),
+    { enabled: Boolean(league), deps: [port, read] },
+  );
+  const reading = leagueRead.reading
+    ?? (leagueRead.error ? { pulse: { error: leagueRead.error }, season: {}, activity: {} } : undefined);
   const [view, setView] = useState<LeagueView>('st');
   const [team, setTeam] = useState<PulseStandingRow>();
   const [reporting, setReporting] = useState(false);
-  useEffect(() => {
-    if (!league) return;
-    let live = true;
-    setReading(undefined);
-    void (read ?? ((l, m, c) => readLeague(l, m, c, port)))(league.id, mine, commissioner)
-      .then(r => { if (live) setReading(r); })
-      .catch(cause => { if (live) setReading({ pulse: { error: message(cause) }, season: {},
-        activity: {} }); });
-    return () => { live = false; };
-  }, [league, mine, commissioner, port, read]);
   const openJobs = reading?.jobs?.value?.open ?? 0;
   useEffect(() => { onOpenJobs?.(openJobs); }, [openJobs, onOpenJobs]);
   if (!league) return <p className="lg5-empty" role="status">No league selected.</p>;
@@ -140,7 +155,9 @@ export function LeagueTab({ league, port = hostedWorkflow, read, readWeek, readR
       port={port} onClose={() => setReporting(false)} />}
     {team && pulse && <TeamSheet team={team} mine={mine} commissioner={commissioner} league={league.id}
       port={port} status={reading.status?.value?.read}
-      readRoster={readRoster ?? ((l, f) => readTeamRoster(l, f, port))}
+      readRoster={readRoster ?? ((l, f) => reading.rosters
+        ? Promise.resolve(reading.rosters.get(f) ?? [])
+        : readTeamRoster(l, f, port))}
       season={pulse.season} week={pulse.week}
       seat={pulse.seats.find(seat => seat.franchise === team.franchise)}
       readProjections={readProjections ?? ((l, s, w, ids) => readPulseProjections(l, s, w, ids, port))}
@@ -208,16 +225,13 @@ function Scores({ pulse, mine, season, port, readWeek, onWatch }: { pulse: Nativ
   const current = pulse.week;
   const last = Math.max(pulse.lastWeek, season?.schedule.weeks.reduce((h, w) => Math.max(h, w.week), 0) ?? 0);
   const [week, setWeek] = useState(current ?? 1);
-  const [results, setResults] = useState<Part<PulseResults>>();
   const upcoming = current !== undefined && week > current;
-  useEffect(() => {
-    if (upcoming) return;
-    let live = true;
-    setResults(undefined);
-    readWeek(pulse.league, pulse.season, week).then(value => { if (live) setResults({ value }); },
-      cause => { if (live) setResults({ error: message(cause) }); });
-    return () => { live = false; };
-  }, [pulse.league, pulse.season, week, upcoming, readWeek]);
+  const resultsRead = useRead<Part<PulseResults>>(
+    JSON.stringify(['scores', pulse.league, pulse.season, week]),
+    () => part(() => readWeek(pulse.league, pulse.season, week)),
+    { enabled: !upcoming, deps: [readWeek] },
+  );
+  const results = resultsRead.pending ? undefined : resultsRead.reading;
   if (current === undefined) return <p className="lg5-empty" role="status">{pulse.weekNote || NOT_YET}</p>;
   const names = new Map(pulse.seats.map(s => [s.franchise, s.name]));
   const r = results?.value;
@@ -365,22 +379,19 @@ function TeamSheet({ team, mine, commissioner, league, port, status, readRoster,
     => Promise<Record<string, number>>;
   seat?: PulseSeat;
   onTrade?: () => void; onSeat?: () => void; onClose: () => void }) {
-  const [roster, setRoster] = useState<Part<LeagueRosterPlayer[]>>();
-  const [projections, setProjections] = useState<Record<string, number>>({});
-  useEffect(() => {
-    let live = true;
-    readRoster(league, team.franchise).then(value => { if (live) setRoster({ value }); },
-      cause => { if (live) setRoster({ error: message(cause) }); });
-    return () => { live = false; };
-  }, [league, team.franchise, readRoster]);
+  const rosterRead = useRead<Part<LeagueRosterPlayer[]>>(
+    JSON.stringify(['team-roster', league, team.franchise]),
+    () => part(() => readRoster(league, team.franchise)),
+    { deps: [readRoster] },
+  );
+  const roster = rosterRead.pending ? undefined : rosterRead.reading;
   const players = roster?.value?.map(p => p.id).join(',') ?? '';
-  useEffect(() => {
-    if (!players || season === undefined || week === undefined) return;
-    let live = true;
-    readProjections(league, season, week, players.split(',')).then(
-      value => { if (live) setProjections(value); }, () => { if (live) setProjections({}); });
-    return () => { live = false; };
-  }, [league, season, week, players, readProjections]);
+  const projectionsRead = useRead<Record<string, number>>(
+    JSON.stringify(['team-proj', league, season, week, players]),
+    () => readProjections(league, season!, week!, players.split(',')).catch(() => ({})),
+    { enabled: Boolean(players && season !== undefined && week !== undefined), deps: [readProjections] },
+  );
+  const projections = projectionsRead.reading ?? {};
   const own = team.franchise === mine;
   return <PhoneSheet title={team.name} id="league-team-sheet" onClose={onClose}>
     <div className="lg5-sheet">

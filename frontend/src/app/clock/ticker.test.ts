@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Deadline } from '../data/contract';
 import { connectClock, nextDelay } from './ticker';
-import { clockDom } from './testDom';
+import { clockDom } from '../../test/testDom';
 
 const deadline = (at?: string): Deadline => ({
   id: 'trade', label: 'TRADE_DEADLINE', at, urgency: at ? 'U2' : 'U0', pinned: false, promoted: false,

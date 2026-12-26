@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { onHostedTopics } from '../data/hostedReads';
 import { errorCodeFor } from '../data/errorCodes';
+import { useRead } from '../data/useRead';
 import { createHostedFixQuery, createHostedJobsQuery, type HostedControlTab } from './hostedControlRoomData';
 import { createHostedLeagueRoom, type HostedLeagueRoom, type HostedPort } from './hostedRoom';
 import type { ActValues } from './actBody';
@@ -9,8 +10,15 @@ import { activeJobSnoozes, parseJobSnoozes, type Job, type JobSnooze, type JobSn
 import type { ActDefinition } from './actTable';
 import { hostedWorkflow } from '../control/nativeApi';
 
-/** The Control Room's reads, tab state and actions; the old room and the desktop v3 bodies both use it. */
-export function useHostedControlRoom(league: string, port?: HostedPort, heldRoom?: HostedLeagueRoom) {
+const ROOM_TABS = new Set<HostedControlTab>(['rules', 'league', 'picks', 'people', 'fix', 'season']);
+
+/** The Control Room's reads, tab state and actions for ControlRoomV3 (shell-hosted and standalone). */
+export function useHostedControlRoom(
+  league: string,
+  port?: HostedPort,
+  heldRoom?: HostedLeagueRoom,
+  initialTab: HostedControlTab = 'jobs',
+) {
   const room = useMemo(() => heldRoom ?? createHostedLeagueRoom(league, port),
     [heldRoom, league, port]);
   const jobsQuery = useMemo(() => createHostedJobsQuery(league, port), [league, port]);
@@ -18,41 +26,48 @@ export function useHostedControlRoom(league: string, port?: HostedPort, heldRoom
   const roomState = room.use();
   const jobsState = jobsQuery.use();
   const fixState = fixQuery.use();
-  const [tab, setTab] = useState<HostedControlTab>('jobs');
+  const [tab, setTab] = useState<HostedControlTab>(initialTab);
   const [definition, setDefinition] = useState<ActDefinition>();
-  const [openedTab, setOpenedTab] = useState<HostedControlTab>('jobs');
+  const [openedTab, setOpenedTab] = useState<HostedControlTab>(initialTab);
   const [initialValues, setInitialValues] = useState<ActValues>();
   const [job, setJob] = useState<Job>();
   const [routeWords, setRouteWords] = useState('');
   const [feedbackRefreshVersion, setFeedbackRefreshVersion] = useState(0);
-  const [jobSnoozes, setJobSnoozes] = useState<JobSnoozes>();
-  const [snoozeError, setSnoozeError] = useState('');
-  const [snoozeErrorCode, setSnoozeErrorCode] = useState<string>();
+  const [writtenSnoozes, setWrittenSnoozes] = useState<{ league: string; value: JobSnoozes }>();
+  const [writeSnoozeError, setWriteSnoozeError] = useState<{ league: string; text: string; code?: string }>();
   const [snoozePending, setSnoozePending] = useState('');
   const [jobNow, setJobNow] = useState(Date.now());
+  const activeLeagueRef = useRef(league);
+  activeLeagueRef.current = league;
+  const snoozeTurnRef = useRef(0);
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const roomLoadedRef = useRef('');
+  const jobsLoadedRef = useRef('');
+  const fixLoadedRef = useRef('');
   const preferencePort = port ?? hostedWorkflow;
-  const loadJobSnoozes = useCallback(async (isCurrent: () => boolean = () => true) => {
-    if (isCurrent()) { setJobSnoozes(undefined); setSnoozeError(''); setSnoozeErrorCode(undefined); }
-    try {
+  const snoozeRead = useRead<JobSnoozes>(
+    JSON.stringify(['job-snoozes', league]),
+    async () => {
       const response = await preferencePort({ command: 'job.snoozes.read', mode: 'read', arguments: {} });
-      const state = parseJobSnoozes(response.data);
-      if (isCurrent()) { setJobSnoozes(state); setSnoozeError(''); setSnoozeErrorCode(undefined); }
-    } catch (cause) {
-      if (isCurrent()) {
-        setJobSnoozes(undefined);
-        setSnoozeError('Your private job snoozes could not be read. Jobs are shown normally.');
-        setSnoozeErrorCode(errorCodeFor(cause));
-      }
-    }
-  }, [preferencePort]);
-
-  useEffect(() => {
-    let active = true;
-    setJobSnoozes(undefined);
-    setSnoozeError('');
-    void loadJobSnoozes(() => active);
-    return () => { active = false; };
-  }, [league, loadJobSnoozes]);
+      return parseJobSnoozes(response.data);
+    },
+    {
+      enabled: tab === 'jobs',
+      deps: [preferencePort],
+      formatError: () => 'Your private job snoozes could not be read. Jobs are shown normally.',
+    },
+  );
+  const jobSnoozes = writtenSnoozes?.league === league ? writtenSnoozes.value : snoozeRead.reading;
+  const snoozeError = writeSnoozeError?.league === league
+    ? writeSnoozeError.text : (snoozeRead.error ?? '');
+  const snoozeErrorCode = writeSnoozeError?.league === league
+    ? writeSnoozeError.code : snoozeRead.errorCode;
+  const loadJobSnoozes = () => {
+    setWrittenSnoozes(undefined);
+    setWriteSnoozeError(undefined);
+    snoozeRead.refresh();
+  };
 
   useEffect(() => {
     const next = activeJobSnoozes(jobSnoozes, league, jobNow)
@@ -64,22 +79,23 @@ export function useHostedControlRoom(league: string, port?: HostedPort, heldRoom
   }, [jobNow, jobSnoozes, league]);
 
   useEffect(() => {
-    const refreshJobs = () => {
-      jobsQuery.invalidate();
-      void jobsQuery.load([league], { overlap: 'after' });
-    };
-    const refreshFixes = () => {
-      fixQuery.invalidate();
-      void fixQuery.load([league], { overlap: 'after' });
-    };
-    if (!heldRoom) void room.refresh();
-    refreshJobs();
+    roomLoadedRef.current = '';
+    jobsLoadedRef.current = '';
+    fixLoadedRef.current = '';
     const unsubscribe = onHostedTopics(topics => {
-      if (!topics.some(topic => topic.league === league)) return;
-      refreshJobs();
-      if (fixQuery.peek().fixes || fixQuery.peek().pending) refreshFixes();
-      if (topics.some(topic => topic.kind === 'league') && !room.peek().pending)
+      if (!topics.some(topic => topic.league === league && topic.kind !== 'scores')) return;
+      if (tabRef.current === 'jobs' || jobsQuery.peek().jobs) {
+        jobsQuery.invalidate();
+        void jobsQuery.load([league], { overlap: 'after' });
+      }
+      if (tabRef.current === 'fix' || fixQuery.peek().fixes) {
+        fixQuery.invalidate();
+        void fixQuery.load([league], { overlap: 'after' });
+      }
+      if (topics.some(topic => topic.league === league && topic.kind === 'league')
+        && (room.peek().reading || room.peek().error) && !room.peek().pending) {
         void room.refresh();
+      }
     });
     return () => {
       unsubscribe();
@@ -89,23 +105,50 @@ export function useHostedControlRoom(league: string, port?: HostedPort, heldRoom
     };
   }, [fixQuery, heldRoom, jobsQuery, league, room]);
 
+  useEffect(() => {
+    if (tab === 'jobs' && jobsLoadedRef.current !== league) {
+      jobsLoadedRef.current = league;
+      jobsQuery.invalidate();
+      void jobsQuery.load([league], { overlap: 'after' });
+    }
+    if (tab === 'fix' && fixLoadedRef.current !== league) {
+      fixLoadedRef.current = league;
+      fixQuery.invalidate();
+      void fixQuery.load([league], { overlap: 'after' });
+    }
+    if (!heldRoom && (ROOM_TABS.has(tab) || definition !== undefined)
+      && roomLoadedRef.current !== league && !room.peek().reading && !room.peek().pending) {
+      roomLoadedRef.current = league;
+      void room.refresh();
+    }
+  }, [definition, fixQuery, heldRoom, jobsQuery, league, room, tab]);
+
   const refreshFixes = () => {
+    fixLoadedRef.current = league;
     fixQuery.invalidate();
     void fixQuery.load([league], { overlap: 'after' });
   };
   const writeJobSnooze = async (request: NativeRequest, jobID: string) => {
     if (snoozePending) return;
+    const requestedLeague = league;
+    const turn = ++snoozeTurnRef.current;
     setSnoozePending(jobID);
-    setSnoozeError('');
-    setSnoozeErrorCode(undefined);
+    setWriteSnoozeError(undefined);
     try {
       const response = await preferencePort(request);
-      setJobSnoozes(parseJobSnoozes(response.data));
+      if (activeLeagueRef.current !== requestedLeague || turn !== snoozeTurnRef.current) return;
+      setWrittenSnoozes({ league: requestedLeague, value: parseJobSnoozes(response.data) });
     } catch (cause) {
-      setSnoozeError('Could not update your private job snoozes. Refresh and try again.');
-      setSnoozeErrorCode(errorCodeFor(cause));
+      if (activeLeagueRef.current !== requestedLeague || turn !== snoozeTurnRef.current) return;
+      setWriteSnoozeError({
+        league: requestedLeague,
+        text: 'Could not update your private job snoozes. Refresh and try again.',
+        code: errorCodeFor(cause),
+      });
     } finally {
-      setSnoozePending('');
+      if (activeLeagueRef.current === requestedLeague && turn === snoozeTurnRef.current) {
+        setSnoozePending('');
+      }
     }
   };
   const snoozeJob = (source: Job, until: string) => void writeJobSnooze({
@@ -145,8 +188,14 @@ export function useHostedControlRoom(league: string, port?: HostedPort, heldRoom
   };
   const jobCount = jobsState.jobs?.jobs.length;
   const refreshAll = () => {
-    void room.refresh(); jobsQuery.invalidate(); void jobsQuery.load([league]);
-    void loadJobSnoozes(); if (tab === 'fix') refreshFixes();
+    if (ROOM_TABS.has(tab) || definition !== undefined || room.peek().reading) void room.refresh();
+    if (tab === 'jobs' || jobsQuery.peek().jobs) {
+      jobsLoadedRef.current = league;
+      jobsQuery.invalidate();
+      void jobsQuery.load([league]);
+      loadJobSnoozes();
+    }
+    if (tab === 'fix') refreshFixes();
     if (tab === 'feedback') setFeedbackRefreshVersion(version => version + 1);
   };
   return {

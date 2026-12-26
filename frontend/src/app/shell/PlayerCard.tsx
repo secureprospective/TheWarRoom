@@ -7,7 +7,7 @@ import { PlayerPhoto, usePhoto } from '../cards/PlayerPhoto';
 import { hostedWorkflow } from '../commissioner/api';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import type { NativeCut, NativeHQ } from '../commissioner/hqReading';
-import { ContractPanel } from '../contracts/Contracts';
+import { ContractPanel } from '../contracts/ContractPanel';
 import type { ContractsProvider, PlayerContract, Reading } from '../contracts/contract';
 import type { WhatIf, WhatIfProvider } from '../contracts/whatif';
 import { hostedPlayerReadingUnavailable } from '../control/nativeApi';

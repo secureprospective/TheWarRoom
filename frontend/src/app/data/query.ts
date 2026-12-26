@@ -6,6 +6,9 @@ import { normalized, RejectedRead, type Dependency, type ReadSession, type ReadT
 import { readCommands, type ReadArguments, type ReadCommandId } from '../commands/reads.gen';
 import { validateShape } from '../commands/shape';
 import { errorCodeFor, errorMessage } from './errorCodes';
+export {
+  useRead, type ReadContext, type ReadPublish, type ReadResult, type UseReadOptions,
+} from './useRead';
 
 export type ReadStatus = { pending: boolean; error: string; errorCode?: string };
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import { all, button, click, disabled, mount, render, settle, unmount }
-  from '../commissioner/commissionerDom';
+  from '../../test/commissionerDom';
 import type { HomeBrief } from './homeReads';
 import { ThinHome } from './ThinHome';
 import type { LeagueChoice } from './leaguePicker';

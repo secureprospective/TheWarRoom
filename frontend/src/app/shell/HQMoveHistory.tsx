@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { hostedWorkflow } from '../commissioner/api';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import { parseLedger } from '../commissioner/proxy';
-import { useContractRead } from '../contracts/Contracts';
+import { useRead } from '../data/useRead';
 import { FailureAlert } from '../data/FailureAlert';
 import { onHostedTopics } from '../data/hostedReads';
 
@@ -13,18 +13,18 @@ export function HQMoveHistory({ league, franchise, season, port = hostedWorkflow
 }) {
   const [selected, select] = useState(season);
   const [retry, refresh] = useState(0);
-  const provider = useMemo(() => ({ onChange: (load: () => void) => onHostedTopics(topics => {
+  const subscribe = useMemo(() => (load: () => void) => onHostedTopics(topics => {
     if (topics.some(t => t.league === league && (t.kind === 'league'
       || (t.kind === 'team' && t.franchise === franchise)))) load();
-  }) }), [league, franchise, port]);
-  const { reading, pending, error, errorCode } = useContractRead(
+  }), [league, franchise]);
+  const { reading, pending, error, errorCode } = useRead(
     JSON.stringify([league, franchise, selected, retry]), async () => {
       const result = await port({ command: 'franchise.moves.history.read', mode: 'read',
         arguments: { league, franchise, season: selected } });
       const ledger = parseLedger(result.data);
       if (ledger.league !== league) throw new Error('History belongs to another league.');
       return ledger;
-    }, provider);
+    }, { subscribe, deps: [port] });
   return <div className="mlog" aria-label="Season ledger">
     <div className="ch"><b>SEASON LEDGER · {selected}</b>
       <span>recorded franchise and league changes</span></div>

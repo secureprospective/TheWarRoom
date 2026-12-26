@@ -303,10 +303,11 @@ const sentOffer = { id: 'entry-1', proposer: 'mine', parties: ['mine', 'other'],
   vetoNumber: 0, appealedVetoNumber: 0 };
 function service() {
   let offered = false;
+  let rulesRevision = 7;
   return vi.fn(async (request: NativeRequest) => {
     const { command, mode } = request;
-    if (command === 'commish.rules.read') return reply({ league: 'league', name: 'L', revision: 7,
-      rollover: '', sections: [] });
+    if (command === 'commish.rules.read') return reply({ league: 'league', name: 'L',
+      revision: rulesRevision, rollover: '', sections: [] });
     if (command === 'native.assets.read') return reply({ league: 'league', revision: 7, seeded: true,
       source: 'held', pool: [], identities: [], snapshot: { season: 2026, franchises: [
         { id: 'mine', heldId: 'mine', name: 'My Team', abbreviation: 'MY', division: '' },
@@ -319,6 +320,7 @@ function service() {
     if (command === 'trades.read') return reply({ league: 'league', viewer: 'mine', revision: 8, rules: [],
       offers: offered ? [sentOffer] : [], notes: [] });
     if (command === 'trade.offer' && mode === 'execute') offered = true;
+    if (command === 'waivers.claim' && mode === 'execute') rulesRevision = 8;
     if (['roster.add', 'waivers.claim', 'trade.offer'].includes(command))
       return reply(mode === 'preview' ? previewOf(command === 'waivers.claim' ? 5 : 7)
         : receipt);

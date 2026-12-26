@@ -3,8 +3,7 @@
 import { FailureAlert } from '../data/FailureAlert';
 import { hostedWorkflow } from '../control/nativeApi';
 import { memberDisplayName } from '../commissioner/people';
-import type { ProblemReport } from '../commissioner/problemReports';
-import { useProblemReports } from '../commissioner/HostedControlRoomFeedback';
+import { useProblemReports, type ProblemReport } from '../commissioner/problemReports';
 import type { ControlBodyProps } from './ControlRoomV3';
 import { Panel, St } from './ctrlLayout';
 

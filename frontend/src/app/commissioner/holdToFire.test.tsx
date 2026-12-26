@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createHold } from './hold';
 import { HoldToFire } from './HoldToFire';
 import { commands } from '../commands/registry';
-import { all, flush, mount, render, rerender, unmount, type Element } from './commissionerDom';
+import { all, flush, mount, render, rerender, unmount, type Element } from '../../test/commissionerDom';
 
 let sent: { mock: { calls: unknown[][] }; mockRestore(): void };
 beforeEach(() => {

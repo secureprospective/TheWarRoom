@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { heldSnapshot } from '../data/lineupTestData';
+import { heldSnapshot } from '../../test/lineupTestData';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   all,
@@ -10,7 +10,7 @@ import {
   mount,
   type as setField,
   unmount,
-} from '../commissioner/commissionerDom';
+} from '../../test/commissionerDom';
 import { HostedWorkflows } from '../commissioner/HostedWorkflows';
 import type { HostedPort, HostedReading, HostedRoom } from '../commissioner/hostedRoom';
 import type { WarRoomContext } from './warroomReads';

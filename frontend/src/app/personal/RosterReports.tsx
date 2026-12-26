@@ -1,7 +1,5 @@
-import { array } from '../data/parseValues';
-import { report, type Report } from '../reports/contract';
-import { targetRosterReports } from '../contracts/api';
+import { type Report } from '../reports/contract';
 
-export async function readRosterReports(mine: string): Promise<Report[]> {
-  return array(await targetRosterReports(mine), 'Roster reports', report);
+export async function readRosterReports(_mine: string): Promise<Report[]> {
+  throw new Error('Roster reports are unavailable in this view; no sample data is substituted.');
 }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { heldLineup, heldSnapshot } from '../data/lineupTestData';
+import { heldLineup, heldSnapshot } from '../../test/lineupTestData';
 import { franchiseRoster, lineupGroups } from './roster';
 import { playerCardModel } from '../cards/playerModel';
 

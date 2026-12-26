@@ -6,11 +6,11 @@ import { contractsProvider } from '../contracts/provider';
 import { readPlayerUsage, researchAPI } from '../research/api';
 import { hostedPlayerReadingUnavailable } from '../control/nativeApi';
 import { readAgeArc } from '../market/api';
-import { readPersonalNotes, personalWire } from '../offers/api';
 import { readNativeCut, type NativeCut } from '../commissioner/hqReading';
 import { hostedWorkflow } from '../commissioner/api';
 import { readHostedPlayerNotes, setHostedPlayerNote } from './playerPersonal';
-import { parseArc, parseNotes, parseUsage, type Arc, type Usage } from './hqPlayerData';
+import { parseArc, parseUsage, type Arc, type Usage } from './hqPlayerData';
+import type { parseNotes } from './hqPlayerData';
 import { parseWarRoomProjections } from './warroomMarketReads';
 import type { WarRoomContext } from './warroomReads';
 export type WarRoomInspectorReading = { research?: PlayerReading; arc?: Arc; usage?: Usage;
@@ -69,9 +69,7 @@ export async function readWarRoomInspector(c: WarRoomContext, id: string,
     apply(async () => { const contract = await contractsProvider().player(id);
       if (contract.value && contract.value.player.id !== id) throw new Error('Wrong player contract');
       result.contract = contract; }),
-    apply(async () => { const notes = parseNotes(await readPersonalNotes(c.mine, id));
-      if (notes.player !== id) throw new Error('Private notes belong to another player');
-      result.notes = notes; }),
+    apply(async () => { throw new Error('Private lists require a hosted league.'); }),
   ]);
   return result;
 }
@@ -81,6 +79,5 @@ export async function changeWarRoomNote(c: WarRoomContext, id: string, text: str
     await setHostedPlayerNote(c.native.league, id, text, c.native.port, at);
     return;
   }
-  await personalWire.change(c.mine, 'note', { id, entity: 'player', action: at ? 'remove' : 'add', text,
-    ...(at ? { at } : {}) });
+  if (!c.native) throw new Error('Private lists require a hosted league.');
 }

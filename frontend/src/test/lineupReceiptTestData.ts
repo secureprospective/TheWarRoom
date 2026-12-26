@@ -1,4 +1,4 @@
-import type { Receipt, EnvelopeState } from './contract';
+import type { Receipt, EnvelopeState } from '../app/data/contract';
 import { heldLineup } from './lineupTestData';
 
 export function lineupReceipt(state: EnvelopeState = 'ready'): Receipt {

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { HQAct } from '../shell/HQAct';
 import { situations, type Situation, type Step } from '../control/room/guide';
 import { resolveSituationStep, type SituationRoute } from '../commissioner/hostedControlRoomData';
-import type { HostedControlRoomState } from '../commissioner/HostedControlRoom';
+import type { HostedControlRoomState } from '../commissioner/useHostedControlRoom';
 import type { ControlBodyProps } from './ControlRoomV3';
 import { Panel, St } from './ctrlLayout';
 
@@ -63,7 +63,8 @@ export function CtrlSituationsV3({ c, badge }: ControlBodyProps) {
         </HQAct>)}
       </div>
       {c.routeWords && <St><span role="status">{c.routeWords}</span></St>}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))',
+      <div className="sit-cards" style={{ display: 'grid',
+        gridTemplateColumns: 'repeat(4,minmax(0,1fr))',
         gap: '10px', padding: '10px' }} aria-label="Situations">
         {visible.map(story => <section key={story[1]} className="pc panel sz-L"
           aria-label={story[1]}>

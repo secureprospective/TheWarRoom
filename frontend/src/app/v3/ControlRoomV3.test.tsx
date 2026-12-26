@@ -7,7 +7,7 @@ import * as hostedReads from '../data/hostedReads';
 import { hostedReads as hostedReadsStore, observeView } from '../data/hostedReads';
 import type { ReadTopic } from '../data/session';
 import { createHostedLeagueRoom, type HostedPort } from '../commissioner/hostedRoom';
-import type { HostedControlRoomState } from '../commissioner/HostedControlRoom';
+import type { HostedControlRoomState } from '../commissioner/useHostedControlRoom';
 import type { People } from '../commissioner/people';
 import ControlRoomV3 from './ControlRoomV3';
 import { CtrlLeagueV3 } from './CtrlLeagueV3';
@@ -348,5 +348,163 @@ describe('ControlRoomV3 rendered tabs', () => {
 
     await act(async () => { emit([{ league, kind: 'league', version: '3' }]); });
     await vi.waitFor(() => expect(peopleCalls()).toBe(2));
+  });
+
+  it('loads only jobs and snoozes when opened on Jobs, and zero reads on Situations', async () => {
+    const seen: string[] = [];
+    const port = vi.fn<HostedPort>(async (request: NativeRequest) => {
+      seen.push(request.command);
+      if (request.command === 'commish.jobs.read') {
+        return { data: { league, name: 'Test League', revision: 7, jobs: [] },
+          label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'job.snoozes.read') {
+        return { data: { snoozes: [] }, label: 'Server', writable: true, football: 'held-pin' };
+      }
+      throw new Error(`Unexpected eager read ${request.command}`);
+    });
+    await act(async () => root.render(
+      <ControlRoomV3 league={league} port={port} tab="jobs" setTab={vi.fn()} badge={null} />,
+    ));
+    await vi.waitFor(() => expect(seen).toContain('commish.jobs.read'));
+    await vi.waitFor(() => expect(seen).toContain('job.snoozes.read'));
+    expect([...new Set(seen)].sort()).toEqual(['commish.jobs.read', 'job.snoozes.read']);
+
+    seen.length = 0;
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await act(async () => root.render(
+      <ControlRoomV3 league={league} port={port} tab="situations" setTab={vi.fn()} badge={null} />,
+    ));
+    await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+    expect(seen).toEqual([]);
+  });
+
+  it('ignores scores topics for jobs refresh and discards stale league snooze writes', async () => {
+    const listeners: ((topics: ReadTopic[]) => void)[] = [];
+    vi.spyOn(hostedReads, 'onHostedTopics').mockImplementation(listener => {
+      listeners.push(listener);
+      return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
+    });
+    const emit = (topics: ReadTopic[]) => { for (const fn of [...listeners]) fn(topics); };
+    let resolveSnooze!: (value: { data: unknown; label: string; writable: boolean;
+      football: string }) => void;
+    const job = { id: 'j1', name: 'Job 1', state: 'live', words: 'Do it',
+      opens: '', closes: '', controls: [] };
+    const port = vi.fn<HostedPort>(async (request: NativeRequest) => {
+      if (request.command === 'commish.jobs.read') {
+        const lg = String((request.arguments as { league: string }).league);
+        return { data: { league: lg, name: 'Test League', revision: 7, jobs: [job] },
+          label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'job.snoozes.read') {
+        return { data: { snoozes: [] }, label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'job.snooze.set') {
+        return new Promise(resolve => { resolveSnooze = resolve; });
+      }
+      throw new Error(`Unexpected read ${request.command}`);
+    });
+    const jobsCalls = () => port.mock.calls.filter(([req]) => req.command === 'commish.jobs.read').length;
+    await act(async () => root.render(
+      <ControlRoomV3 league={league} port={port} tab="jobs" setTab={vi.fn()} badge={null} />,
+    ));
+    await vi.waitFor(() => expect(jobsCalls()).toBe(1));
+    await act(async () => { emit([{ league, kind: 'scores', version: '2' }]); });
+    await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+    expect(jobsCalls()).toBe(1);
+
+    const summary = host.querySelector<HTMLElement>('summary[aria-label="Snooze Job 1"]');
+    expect(summary).not.toBeNull();
+    await act(async () => { summary!.click(); });
+    const snoozeBtn = host.querySelector<HTMLButtonElement>('details.hosted-job-snooze button');
+    expect(snoozeBtn).not.toBeNull();
+    await act(async () => { snoozeBtn!.click(); });
+    await vi.waitFor(() => expect(resolveSnooze).toBeTypeOf('function'));
+    await act(async () => root.render(
+      <ControlRoomV3 league="native.other" port={port} tab="jobs" setTab={vi.fn()} badge={null} />,
+    ));
+    await act(async () => {
+      resolveSnooze({ data: { snoozes: [{ league, jobId: 'j1', until: '2099-01-01T00:00:00Z' }] },
+        label: 'Server', writable: true, football: 'held-pin' });
+    });
+    await act(async () => { await new Promise(r => setTimeout(r, 10)); });
+    expect(host.textContent).not.toContain('2099');
+  });
+
+  it('reads the rules again on a league topic after the first rules read failed', async () => {
+    const listeners: ((topics: ReadTopic[]) => void)[] = [];
+    vi.spyOn(hostedReads, 'onHostedTopics').mockImplementation(listener => {
+      listeners.push(listener);
+      return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
+    });
+    let reads = 0;
+    const port = vi.fn<HostedPort>(async (request: NativeRequest) => {
+      if (request.command !== 'commish.rules.read') throw new Error(`Unexpected read ${request.command}`);
+      if (++reads === 1) throw new Error('blip');
+      return { data: { league, name: 'Test League', revision: 7, rollover: '', sections: [] },
+        label: 'Server', writable: true, football: 'held-pin' };
+    });
+    await act(async () => root.render(
+      <ControlRoomV3 league={league} port={port} tab="rules" setTab={vi.fn()} badge={null} />,
+    ));
+    await vi.waitFor(() => expect(host.textContent).toContain('Could not refresh your league'));
+    await act(async () => {
+      for (const fn of [...listeners]) fn([{ league, kind: 'league', version: '9' }]);
+    });
+    await vi.waitFor(() => expect(host.textContent).not.toContain('Could not refresh your league'));
+    expect(reads).toBe(2);
+  });
+
+  it('supports standalone mode with all 10 tabs, on-demand People, switching, and Refresh', async () => {
+    const port = vi.fn<HostedPort>(async (request: NativeRequest) => {
+      if (request.command === 'commish.jobs.read') {
+        return { data: { league, name: 'Test League', revision: 7, jobs: [
+          { id: 'j1', name: 'Rollover', state: 'upcoming', words: 'Open tool.',
+            opens: '', closes: '', controls: ['CM-027'] },
+        ] }, label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'job.snoozes.read') {
+        return { data: { snoozes: [] }, label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'commish.rules.read') {
+        return { data: { league, name: 'Test League', revision: 7, rollover: '', sections: [] },
+          label: 'Server', writable: true, football: 'held-pin' };
+      }
+      if (request.command === 'commish.people.read') {
+        return { data: peopleFixture(), label: 'Server', writable: true, football: 'held-pin' };
+      }
+      throw new Error(`Unexpected read ${request.command}`);
+    });
+    const peopleCalls = () => port.mock.calls.filter(([r]) => r.command === 'commish.people.read').length;
+    await act(async () => root.render(<ControlRoomV3 league={league} port={port} />));
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-testid="hosted-control-room"]')).not.toBeNull();
+    });
+    const tabs = [...host.querySelectorAll('[role="tab"]')].map(btn =>
+      btn.textContent?.replace(/\s+\d+$/, '').trim());
+    expect(tabs).toEqual([
+      'Jobs', 'Situations', 'Rules', 'Season', 'Fix', 'Picks', 'People', 'Feedback', 'League', 'Server',
+    ]);
+    await vi.waitFor(() => expect(host.querySelector('.cr-st')?.textContent).toBe('1'));
+    expect(peopleCalls()).toBe(0);
+    const rulesTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+      .find(btn => btn.getAttribute('aria-label') === 'Rules')!;
+    await act(async () => rulesTab.click());
+    await vi.waitFor(() => expect(port.mock.calls.some(([r]) => r.command === 'commish.rules.read'))
+      .toBe(true));
+    expect(rulesTab.getAttribute('aria-selected')).toBe('true');
+    expect(peopleCalls()).toBe(0);
+    const peopleTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+      .find(btn => btn.getAttribute('aria-label') === 'People')!;
+    await act(async () => peopleTab.click());
+    await vi.waitFor(() => expect(peopleCalls()).toBe(1));
+    expect(peopleTab.getAttribute('aria-selected')).toBe('true');
+    const jobsBefore = port.mock.calls.filter(([r]) => r.command === 'commish.jobs.read').length;
+    const refreshBtn = host.querySelector<HTMLButtonElement>('.hosted-control-refresh')!;
+    await act(async () => refreshBtn.click());
+    await vi.waitFor(() =>
+      expect(port.mock.calls.filter(([r]) => r.command === 'commish.jobs.read').length)
+        .toBeGreaterThan(jobsBefore));
   });
 });

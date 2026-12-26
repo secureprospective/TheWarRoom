@@ -1,4 +1,4 @@
-import type { EnvelopeState, Provenance, Receipt, TradeOffer, TradeReading } from './contract';
+import type { EnvelopeState, Provenance, Receipt, TradeOffer, TradeReading } from '../app/data/contract';
 import { heldLineup } from './lineupTestData';
 
 const tradeDesk = 'https://www47.myfantasyleague.com/2026/options?L=14432&O=05';

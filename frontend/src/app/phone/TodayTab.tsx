@@ -3,6 +3,7 @@ import { hostedWorkflow } from '../commissioner/api';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import { myChance, percent, pointsLabel } from '../data/nativePulse';
 import { errorCodeFor, errorMessage } from '../data/errorCodes';
+import { useRead } from '../data/useRead';
 import { FailureAlert } from '../data/FailureAlert';
 import { unavailable } from '../shell/hqModel';
 import { gatherNeedsYou, type NeedsYouItem } from '../shell/homeNeedsYou';
@@ -83,51 +84,73 @@ export function TodayTab({ leagues, onOpen, port = hostedWorkflow, readBrief, no
   const reader = useMemo<BriefReader>(() => readBrief ?? ((id, mine, hosted, _owner, isCommissioner) =>
     readThinHomeBrief(id, mine, hosted, undefined, isCommissioner)), [readBrief]);
   const readingTime = useMemo(() => now ?? Date.now(), [now]);
-  const [briefs, setBriefs] = useState<Record<string, HomeBrief>>({});
-  const [failures, setFailures] = useState<Record<string, string>>({});
-  const [failureCodes, setFailureCodes] = useState<Record<string, string | undefined>>({});
-  const [items, setItems] = useState<NeedsYouItem[]>([]);
-  const [loading, setLoading] = useState(true);
   const [snoozed, setSnoozed] = useState<Set<string>>(new Set());
   const [snoozeError, setSnoozeError] = useState('');
   const [snoozeErrorCode, setSnoozeErrorCode] = useState<string>();
-
-  useEffect(() => {
-    let active = true;
-    setBriefs({}); setFailures({}); setFailureCodes({}); setItems([]); setLoading(true);
-    void gatherNeedsYou(appLeagues, port, {
-      now: readingTime,
-      readPeople: async id => {
-        const league = appLeagues.find(choice => choice.id === id);
-        if (!league) throw new Error('Admitted league is unavailable');
-        return { league: id, yourFranchise: league.franchise ?? '', yourRole: league.role ?? '' };
-      },
-      readBrief: async (id, mine, hosted, owner, isCommissioner) => {
-        try {
-          const brief = await reader(id, mine, hosted, owner, isCommissioner);
-          if (active) {
-            setBriefs(current => ({ ...current, [id]: brief }));
-            onBriefReady?.(id, mine, brief);
+  const todayKey = JSON.stringify(appLeagues.map(l => [l.id, l.franchise ?? '', l.role ?? '']));
+  const todayRead = useRead<{
+    briefs: Record<string, HomeBrief>;
+    failures: Record<string, string>;
+    failureCodes: Record<string, string | undefined>;
+    items: NeedsYouItem[];
+  }>(todayKey, async ({ publish, signal }) => {
+    const acc = {
+      briefs: {} as Record<string, HomeBrief>,
+      failures: {} as Record<string, string>,
+      failureCodes: {} as Record<string, string | undefined>,
+      items: [] as NeedsYouItem[],
+    };
+    const emit = () => {
+      publish({
+        briefs: { ...acc.briefs },
+        failures: { ...acc.failures },
+        failureCodes: { ...acc.failureCodes },
+        items: acc.items,
+      });
+    };
+    try {
+      acc.items = await gatherNeedsYou(appLeagues, port, {
+        now: readingTime,
+        readPeople: async id => {
+          const league = appLeagues.find(choice => choice.id === id);
+          if (!league) throw new Error('Admitted league is unavailable');
+          return { league: id, yourFranchise: league.franchise ?? '', yourRole: league.role ?? '' };
+        },
+        readBrief: async (id, mine, hosted, owner, isCommissioner) => {
+          try {
+            const brief = await reader(id, mine, hosted, owner, isCommissioner);
+            if (!signal.aborted) {
+              acc.briefs[id] = brief;
+              onBriefReady?.(id, mine, brief);
+              emit();
+            }
+            return brief;
+          } catch (cause) {
+            if (!signal.aborted) {
+              acc.failures[id] = errorMessage(cause);
+              acc.failureCodes[id] = errorCodeFor(cause);
+              emit();
+            }
+            throw cause;
           }
-          return brief;
-        } catch (cause) {
-          if (active) {
-            setFailures(current => ({ ...current, [id]: errorMessage(cause) }));
-            setFailureCodes(current => ({ ...current, [id]: errorCodeFor(cause) }));
-          }
-          throw cause;
-        }
-      },
-    }).then(found => { if (active) setItems(found); })
-      .catch(cause => {
-        if (active) {
-          setFailures({ '*': errorMessage(cause) });
-          setFailureCodes({ '*': errorCodeFor(cause) });
-        }
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [appLeagues, reader, onBriefReady, port, readingTime]);
+        },
+      });
+    } catch (cause) {
+      acc.failures = { '*': errorMessage(cause) };
+      acc.failureCodes = { '*': errorCodeFor(cause) };
+    }
+    return {
+      briefs: { ...acc.briefs },
+      failures: { ...acc.failures },
+      failureCodes: { ...acc.failureCodes },
+      items: acc.items,
+    };
+  }, { deps: [reader, onBriefReady, port, readingTime] });
+  const briefs = todayRead.reading?.briefs ?? {};
+  const failures = todayRead.reading?.failures ?? {};
+  const failureCodes = todayRead.reading?.failureCodes ?? {};
+  const items = todayRead.reading?.items ?? [];
+  const loading = todayRead.pending;
 
   const jobs = items.filter(item => !snoozed.has(item.id))
     .map(item => ({ item, lane: laneOf(item, readingTime) }))

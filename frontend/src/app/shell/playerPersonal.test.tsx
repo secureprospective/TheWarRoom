@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { all, button, click, flush, mount, render, type, unmount } from
-  '../commissioner/commissionerDom';
+  '../../test/commissionerDom';
 import type { HostedPort } from '../commissioner/hostedRoom';
-import { heldSnapshot } from '../data/lineupTestData';
+import { heldSnapshot } from '../../test/lineupTestData';
 import { HQInspector } from './HQInspector';
 import { setHostedPlayerWatch } from './playerPersonal';
 import { WarRoomInspector } from './WarRoomInspector';

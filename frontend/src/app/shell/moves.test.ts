@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import fixture from '../data/fixtures/snapshot.json';
 import { parseEnvelopeDemo, parseSnapshot } from '../data/parse';
 import type { AuditEntry, EligibilityDecision, PlayerEligibility } from '../data/contract';
-import { lineupReceipt } from '../data/lineupReceiptTestData';
+import { lineupReceipt } from '../../test/lineupReceiptTestData';
 import { FixtureProvider } from '../data/provider';
 import { createCommands } from '../commands/registry';
 import { EnvelopeRail, RailStrip, railStages } from './EnvelopeRail';
@@ -15,7 +15,7 @@ import { stateLabel } from './moveLabels';
 import PlayerAct from './PlayerAct';
 import MyMoves from './MyMoves';
 import { renderState } from './state';
-import { clockDom } from '../clock/testDom';
+import { clockDom } from '../../test/testDom';
 
 const demoImports = vi.fn();
 vi.mock('../data/fixtures/envelope-demo.json', () => {

@@ -27,7 +27,7 @@ let status = deferred<ReturnType<typeof response>>();
 let statuses = 0;
 let seq = 0;
 let owner: typeof import('./hostedReads');
-let dom: typeof import('../commissioner/commissionerDom');
+let dom: typeof import('../../test/commissionerDom');
 let act: typeof import('react').act;
 let host: Awaited<ReturnType<typeof dom.mount>>;
 let endSession = vi.fn<() => void>();
@@ -43,7 +43,7 @@ beforeEach(async () => {
   }));
   const react = await import('react');
   act = react.act;
-  dom = await import('../commissioner/commissionerDom');
+  dom = await import('../../test/commissionerDom');
   owner = await import('./hostedReads');
   const HostedLeague = (await import('../commissioner/HostedLeague')).default;
   // A joined private query observes actual session ends, including setIdentity's internal reset.

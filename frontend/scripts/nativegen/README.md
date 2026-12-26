@@ -54,13 +54,10 @@ go run ./frontend/scripts/nativegen -surface doors -check
 
 This generates the Wails object surface (`internal/composition/wails_surface.gen.go`),
 its method manifest (`testdata/bindings/manifest.txt`), named CLI mutation verbs
-(`cmd/twr/verbs.gen.go`), direct command-bar candidates (`commandbar.gen.ts`) and
-unified argument maps (`arguments.gen.ts`). Wails arguments retain positional tuples;
+(`cmd/twr/verbs.gen.go`), and unified argument maps (`arguments.gen.ts`). Wails arguments retain positional tuples;
 native, MFL and workflow arguments retain their original JSON schemas. The existing
 Wails generator owns `frontend/wailsjs`; run `make bindings` if API signatures change.
 
 Every output has a byte-for-byte freshness test in the normal Go test suite/CI. The new
 doors test also stales each file separately and proves check mode refuses it without writing.
-The command-bar list excludes actions needing arguments and the four hidden plumbing actions;
-dynamic endpoint/player/place search results are unchanged. CLI verbs preserve the JSON
-preview/execute path and never grant capabilities or bypass confirmation.
+CLI verbs preserve the JSON preview/execute path and never grant capabilities or bypass confirmation.

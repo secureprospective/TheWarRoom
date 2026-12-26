@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { AgeArc, NotesThread, UsageRows } from './HQInspector';
 import { CapRunway, HQReserves } from './HQPanels';
 import { HQMoves, HQQueue, moveLane, type HQMove } from './HQMoves';
-import { heldSnapshot } from '../data/lineupTestData';
+import { heldSnapshot } from '../../test/lineupTestData';
 import { parseArc, parseInjuries, parseNotes, parseUsage } from './hqPlayerData';
 import { unavailable } from './hqModel';
 

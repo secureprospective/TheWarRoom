@@ -1,4 +1,3 @@
-import { subscribeDraft } from './api';
 import { useEffect, type ReactNode } from 'react';
 import { Act } from '../commands/Act';
 import { commands } from '../commands/registry';
@@ -47,7 +46,6 @@ export default function Reports() {
   const selected = commands.use().endpointIds;
   useEffect(() => {
     if (!reportState.peek().pending) void reportState.refresh();
-    return subscribeDraft(() => { void reportState.refresh(); });
   }, []);
   return <>
     {state.pending && <p role="status">{state.board?.loading ?? 'Reading MFL draft reports…'}</p>}

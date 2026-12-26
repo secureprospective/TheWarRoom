@@ -1,16 +1,18 @@
 import { createReadQuery } from '../data/query';
-import { parsePersonal, type ListKind, type ListChange, type PersonalReading } from './contract';
-import { personalWire } from '../offers/api';
+import { type ListKind, type ListChange, type PersonalReading } from './contract';
 
 type PersonalProvider = {
   read(mine: string): Promise<PersonalReading>;
   change(mine: string, kind: ListKind, change: ListChange): Promise<void>;
   handoff(kind: ListKind | 'ir'): Promise<void>;
 };
+const privateUnavailable = async (): Promise<never> => {
+  throw new Error('Private lists require a hosted league; no sample data is substituted.');
+};
 const live: PersonalProvider = {
-  read: async mine => parsePersonal(await personalWire.read(mine)),
-  change: async (mine, kind, change) => { await personalWire.change(mine, kind, change); },
-  handoff: async kind => { await personalWire.handoff(kind); },
+  read: () => privateUnavailable(),
+  change: () => privateUnavailable(),
+  handoff: () => privateUnavailable(),
 };
 export function createPersonalState(provider: PersonalProvider) {
   type Reading = { value?: PersonalReading; pending: boolean; error: string;

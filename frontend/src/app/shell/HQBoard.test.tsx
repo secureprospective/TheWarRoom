@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { HQBoard, boardSlots, PlayerFormBars } from './HQBoard';
-import { heldLineup, heldSnapshot } from '../data/lineupTestData';
+import { heldLineup, heldSnapshot } from '../../test/lineupTestData';
 import { projections, totalProjection, byeWeeks } from './hqPlayerData';
 import { unavailable } from './hqModel';
 import type { Board, Report } from '../reports/contract';
@@ -23,7 +23,7 @@ describe('HQ starter and bench board', () => {
     expect(totalProjection(['one', 'two'], new Map([['one', 1], ['two', 2.5]]))).toBe('3.5');
   });
   it('selects the existing HQ player card when a roster name is clicked', async () => {
-    const { all, click, flush, mount, unmount } = await import('../commissioner/commissionerDom');
+    const { all, click, flush, mount, unmount } = await import('../../test/commissionerDom');
     const snapshot = heldSnapshot(), reading = heldLineup(), selected = vi.fn();
     const id = reading.starters[0].id;
     const name = snapshot.players.value.find(player => player.id === id)!.name!;

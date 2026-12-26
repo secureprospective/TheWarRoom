@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { flush, mount, render, unmount } from '../commissioner/commissionerDom';
+import { flush, mount, render, unmount } from '../../test/commissionerDom';
 
 vi.mock('../control/nativeApi', () => ({
   footballFor: () => '',

@@ -75,10 +75,6 @@ describe('Performance is law (§18, §M3)', () => {
       !/import\s+\w+\s+from\s+['"].*clock\.json/.test(source);
     expect(dynamic(provider)).toBe(true);
     expect(dynamic("import clock from './fixtures/clock.json';")).toBe(false);
-    for (const file of ['clock/ClockStrip.tsx', 'clock/CalendarPanel.tsx']) {
-      expect(read(file)).not.toMatch(/setInterval|setTimeout|Date\.now|useState/);
-      expect(read(file)).toContain('memo(');
-    }
   });
   it('requires bounded dev lists and rejects a long list', () => {
     expect(() => assertShortList(80)).not.toThrow();

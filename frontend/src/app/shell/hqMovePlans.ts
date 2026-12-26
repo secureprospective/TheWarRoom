@@ -1,7 +1,7 @@
 import { poolProvider } from '../pool/provider';
 import { releaseAction, onReleaseChange } from '../contracts/releases';
 import { contractActAction, onContractActsChange } from '../contracts/contractActState';
-import { useContractRead } from '../contracts/Contracts';
+import { useRead } from '../data/useRead';
 import { hqEvents } from './hqReads';
 import type { HQMove } from './HQMoves';
 import type { RailReceipt } from './EnvelopeRail';
@@ -34,8 +34,8 @@ export async function readHQMovePlans(mine: string): Promise<{ moves: HQMove[]; 
   return result;
 }
 export function useHQMovePlans(mine: string, enabled: boolean) {
-  return useContractRead(`${mine}:${enabled}`, () => enabled ? readHQMovePlans(mine)
-    : Promise.resolve({ moves: [], errors: [] }), changes);
+  return useRead(`${mine}:${enabled}`, () => enabled ? readHQMovePlans(mine)
+    : Promise.resolve({ moves: [], errors: [] }), { subscribe: changes.onChange });
 }
 export function mergeHQMoves(moves: HQMove[], extra: HQMove[]): HQMove[] {
   const byId = new Map(moves.concat(extra).filter(m => m.state !== 'withdrawn').map(m => [m.id, m]));

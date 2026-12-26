@@ -24,21 +24,19 @@ export function useNow(counting: boolean): number {
 export function useDraftReading(league: string, franchise: string, due: string, now: number, reread: string,
   startup = false, read = draftRoom.read) {
   const looked = useRef('');
-  const readRef = useRef(read);
-  readRef.current = read;
   useEffect(() => {
     if (!league || !franchise) return undefined;
-    const stopPoll = poll(() => readRef.current(league, franchise), lookEveryMs);
+    const stopPoll = poll(() => read(league, franchise), lookEveryMs);
     const stopTopics = onHostedTopics(topics => {
       if (topics.some(t => t.kind === 'league' && (!t.league || t.league === league))) {
-        void readRef.current(league, franchise);
+        void read(league, franchise);
       }
     });
     return () => {
       stopPoll();
       stopTopics();
     };
-  }, [league, franchise, reread, startup]);
+  }, [league, franchise, reread, startup, read]);
   useEffect(() => {
     if (!due || !league || now < Date.parse(due) || looked.current === due) return;
     looked.current = due;

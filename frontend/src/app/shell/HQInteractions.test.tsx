@@ -1,9 +1,8 @@
-import * as offersApi from '../offers/api';
 import { afterEach, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { all, button, click, flush, mount, render, rerender, type, unmount }
-  from '../commissioner/commissionerDom';
-import { heldLineup, heldSnapshot } from '../data/lineupTestData';
+  from '../../test/commissionerDom';
+import { heldLineup, heldSnapshot } from '../../test/lineupTestData';
 import { HQInspector } from './HQInspector';
 import { HQBoard } from './HQBoard';
 import { useHQRead } from './hqReads';
@@ -15,33 +14,42 @@ const usage = { snapShare: .7, targetShare: .25, carryShare: null, weeksUsed: 4,
   allowedPoints: 15, allowedRank: 24, teams: 32, label: 'Soft', reason: 'Held weekly facts' };
 const arc = { age: 25, points: [{ season: 2026, age: 25, level: 80, survival: .9 }],
   peakStart: 2026, peakEnd: 2026 };
-it('adds and removes dated notes through the existing backend, then re-reads the thread', async () => {
+it('adds and removes dated notes through the hosted backend, then re-reads the thread', async () => {
   const snapshot = heldSnapshot(), id = snapshot.players.value[0].id;
-  let notes: { kind: string; entity: string; id: string; text: string; at: string; order: number }[] = [];
-  const read = vi.fn(async () => ({ player: id, notes, count: notes.length }));
-  const change = vi.fn(async (raw: { action: string; at: string; text: string }) => {
-    if (raw.action === 'add') notes = [{ kind: 'note', entity: 'player', id, text: raw.text,
-      at: '2026-10-31T10:00:00Z', order: 1 }];
-    else notes = notes.filter(n => n.at !== raw.at);
+  let notes: { kind: 'note'; entity: 'player'; id: string; text: string; at: string; order: number }[] = [];
+  const port = vi.fn(async (request: import('../commands/native').NativeRequest): Promise<HostedResponse> => {
+    if (request.command === 'player.note.read') {
+      return { label: 'League', writable: true, football: 'pin',
+        data: { league: 'native.test', player: id, watched: false, notes, count: notes.length } };
+    }
+    if (request.command === 'player.note.set') {
+      const args = request.arguments as { text: string; at?: string };
+      notes = args.at
+        ? notes.filter(n => n.at !== args.at)
+        : [{ kind: 'note', entity: 'player', id, text: args.text, at: '2026-10-31T10:00:00Z', order: 1 }];
+      return { label: 'League', writable: true, football: 'pin',
+        data: { league: 'native.test', player: id, watched: false, notes, count: notes.length } };
+    }
+    throw new Error(`Unexpected command ${request.command}`);
   });
-  vi.spyOn(offersApi, 'readPersonalNotes').mockImplementation(read);
-  vi.spyOn(offersApi.personalWire, 'change').mockImplementation(async (mine, kind, input) => {
-    await change({ mine, kind, ...input } as never);
-  });
-  const host = await mount(render(HQInspector, { snapshot, mine: '0025', id }));
+  const host = await mount(render(HQInspector, { native: true, league: 'native.test', port,
+    snapshot, mine: '0025', id }));
   await flush();
   await type(all(host, 'textarea')[0], 'Keep through deadline');
   await act(async () => { const submit = all(host, 'form')[0].props().onSubmit;
     (submit as (e: { preventDefault(): void }) => void)({ preventDefault() {} }); });
   await flush();
   expect(host.textContent).toContain('Keep through deadline');
-  expect(change).toHaveBeenCalledWith(expect.objectContaining({ mine: '0025', id, action: 'add',
-    kind: 'note', text: 'Keep through deadline' }));
+  const setCalls = () => port.mock.calls.filter(([r]) => r.command === 'player.note.set');
+  expect(setCalls()[0][0].arguments).toEqual({
+    league: 'native.test', player: id, text: 'Keep through deadline',
+  });
   await click(button(host, 'REMOVE')); await flush();
   expect(host.textContent).not.toContain('Keep through deadline');
-  expect(change).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'remove',
-    at: '2026-10-31T10:00:00Z' }));
-  expect(read).toHaveBeenCalledTimes(3);
+  expect(setCalls()[1][0].arguments).toEqual({
+    league: 'native.test', player: id, text: 'Keep through deadline', at: '2026-10-31T10:00:00Z',
+  });
+  expect(port.mock.calls.filter(([r]) => r.command === 'player.note.read')).toHaveLength(3);
 });
 it('shows unavailable rather than an internal notes read error', async () => {
   const snapshot = heldSnapshot();

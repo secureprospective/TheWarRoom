@@ -1,10 +1,8 @@
 // Desktop v3 Control Room, League tab: post official notices or league notes, read posted
-// notices and notes, and inspect the filtered league ledger. Shares all reads and state with
-// HostedControlRoomLeague via useHostedLeague.
+// notices and notes, and inspect the filtered league ledger via useHostedLeague.
 import { FailureAlert } from '../data/FailureAlert';
 import { HQAct } from '../shell/HQAct';
-import { ledgerChips, useHostedLeague }
-  from '../commissioner/HostedControlRoomLeague';
+import { ledgerChips, useHostedLeague } from '../commissioner/useHostedLeague';
 import { Review } from '../commissioner/HostedReview';
 import type { LeagueNotes, Note } from '../commissioner/notes';
 import { memberDisplayName, type People } from '../commissioner/people';

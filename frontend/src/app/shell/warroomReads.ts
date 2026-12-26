@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { AgeBand } from '../data/nativeValues';
 import type { Node } from './nodes';
-import { useContractRead, type ReadPublish } from '../contracts/Contracts';
+import { useRead, type ReadPublish } from '../data/useRead';
 import { contractsProvider } from '../contracts/provider';
 import { controlAPI } from '../control/api';
 import { raceAPI } from '../race/api';
@@ -32,11 +32,11 @@ export type WarRoomHeaderReading = { name?: string; record?: string; standing?: 
   runway?: HQCap[]; errors: string[] };
 export function useWarRoomRead<T>(key: string,
   read: (publish: ReadPublish<T>) => Promise<T>, events: { onChange: typeof hqEvents.onChange } = hqEvents) {
-  return useContractRead<T>(key, async publish => {
+  return useRead<T>(key, async ({ publish }) => {
     try { return await read(publish); } catch (error) {
       console.warn('War Room read failed:', error); throw error;
     }
-  }, events);
+  }, { subscribe: events.onChange });
 }
 export function nativeWarRoomHeader(r: NativeHQ): WarRoomHeaderReading {
   return { name: r.leagueName, record: r.record, standing: r.standing, standingsNote: r.standingsNote,

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { HQHeader } from './HQHeader';
 import { HQShell } from './HQShell';
 import { capFromReads, lineupCheck, settingsFromReport, unavailable } from './hqModel';
-import { heldLineup, heldSnapshot } from '../data/lineupTestData';
+import { heldLineup, heldSnapshot } from '../../test/lineupTestData';
 import type { Report } from '../reports/contract';
 
 const settings = (active: number): Report => ({ id: 'M-091', title: '', note: '', status: 'ok',

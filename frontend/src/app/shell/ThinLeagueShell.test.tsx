@@ -2,7 +2,7 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { heldSnapshot } from '../data/lineupTestData';
+import { heldSnapshot } from '../../test/lineupTestData';
 import { WarRoomInspector } from './WarRoomInspector';
 import { ThinLeagueShell } from './ThinLeagueShell';
 import { findPlayers, type PlayerCandidate, type ThinScreenRoute } from './ThinPlayerSearch';
