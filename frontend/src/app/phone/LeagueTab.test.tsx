@@ -388,7 +388,9 @@ it('refreshes TeamSheet roster on league and team topics while ignoring scores',
   });
   const emit = (topics: ReadTopic[]) => { for (const fn of [...listeners]) fn(topics); };
   let assetCalls = 0;
+  const calls: string[] = [];
   const port = vi.fn(async (req: { command: string }) => {
+    calls.push(req.command);
     if (req.command === 'native.assets.read') {
       assetCalls++;
       await new Promise(r => setTimeout(r, 15));
@@ -428,14 +430,118 @@ it('refreshes TeamSheet roster on league and team topics while ignoring scores',
   await click(/Bravo: owner and record/);
   expect(document.querySelector('dialog')?.textContent).toContain('Ace Runner');
   expect(assetCalls).toBe(1);
+  calls.length = 0;
   await act(async () => { emit([{ league: 'lg', kind: 'scores', version: '2' }]); });
   await act(async () => { await new Promise(r => setTimeout(r, 25)); });
   expect(assetCalls).toBe(1);
+  expect(calls).toEqual([]);
   await act(async () => { emit([{ league: 'lg', kind: 'team', franchise: 'b', version: '3' }]); });
   await vi.waitFor(() => expect(document.querySelector('dialog')?.textContent).toContain('Traded Star'));
   expect(assetCalls).toBe(2);
+  expect(calls).toEqual(['native.assets.read']);
+  calls.length = 0;
   await act(async () => { emit([{ league: 'lg', kind: 'league', version: '4' }]); });
   await vi.waitFor(() => expect(document.querySelector('dialog')?.textContent).toContain('Late Signee'));
   expect(assetCalls).toBe(3);
+  expect(calls).toEqual(['native.assets.read']);
   spy.mockRestore();
 });
+
+it(
+  'keeps standings and open TeamSheet intact when refresh fails with delay, and sends 1 read per change',
+  async () => {
+    const listeners: ((topics: ReadTopic[]) => void)[] = [];
+    const spy = vi.spyOn(hostedReads, 'onHostedTopics').mockImplementation(listener => {
+      listeners.push(listener);
+      return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
+    });
+    const emit = (topics: ReadTopic[]) => { for (const fn of [...listeners]) fn(topics); };
+    const calls: string[] = [];
+    let pending = 0;
+    let failAll = false;
+    let playerName = 'Ace Runner';
+    const port = vi.fn(async (req: { command: string }) => {
+      calls.push(req.command);
+      pending++;
+      try {
+        if (failAll) {
+          await new Promise(r => setTimeout(r, 20));
+          throw new Error('server busy');
+        }
+        if (req.command === 'native.assets.read') {
+          const name = playerName;
+          await new Promise(r => setTimeout(r, 15));
+          return { label: 'League', writable: true, football: 'pin', data: {
+            league: 'lg', revision: calls.length, seeded: true, pool: [],
+            identities: [{ player: 'p1', franchise: 'b', side: 'off', name, position: 'RB' }],
+            snapshot: { season: 2026, franchises: [], picks: [], pool: [], players: [
+              { id: 'p1', name, franchise: 'b', status: 'ROSTER', salaryCents: 100, expirationYear: 2027 },
+            ] },
+          } };
+        }
+        if (req.command === 'native.directory.read') {
+          return { label: 'League', writable: true, football: 'pin', data: {
+            league: 'lg', name: 'Test', revision: 1, rosterSeason: 2026, franchises: [
+              { franchise: 'a', name: 'Alpha', abbreviation: 'ALP' },
+              { franchise: 'b', name: 'Bravo', abbreviation: 'BRV' },
+            ],
+          } };
+        }
+        if (req.command === 'standings.read') {
+          return { label: 'League', writable: true, football: 'pin', data: {
+            league: 'lg', name: 'Test', season: 2026, revision: 1, words: 'Ready', status: 'Ready',
+            through: 1, decided: 1, pending: 0, criteria: [], noData: [],
+            computed: ['a', 'b'].map((franchise, i) => ({
+              franchise, name: ['Alpha', 'Bravo'][i], rank: i + 1,
+              wins: 1, losses: 0, ties: 0, record: '1-0', pointsFor: 100, pointsWords: '', why: [],
+            })),
+          } };
+        }
+        throw new Error(`offline ${req.command}`);
+      } finally {
+        pending--;
+      }
+    });
+    try {
+      Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+      host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+      await act(async () => root!.render(<LeagueTab league={owner} port={port as never} />));
+      await vi.waitFor(() => expect(host!.textContent).toContain('Bravo'));
+      await click(/Bravo: owner and record/);
+      await vi.waitFor(() => expect(document.querySelector('dialog')?.textContent).toContain('Ace Runner'));
+
+      calls.length = 0;
+      failAll = true;
+      await act(async () => { emit([{ league: 'lg', kind: 'league', version: '2' }]); });
+      await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0));
+      await vi.waitFor(() => expect(pending).toBe(0));
+      await act(async () => { await new Promise(r => setTimeout(r, 40)); });
+      expect(host!.textContent).toContain('Bravo');
+      expect(host!.querySelector('[role="alert"]')).toBeNull();
+      expect(document.querySelector('dialog')?.textContent).toContain('Ace Runner');
+      expect(calls).toEqual(['native.assets.read']);
+
+      calls.length = 0;
+      failAll = false;
+      playerName = 'Recovered Star';
+      await act(async () => { emit([{ league: 'lg', kind: 'league', version: '3' }]); });
+      await vi.waitFor(() =>
+        expect(document.querySelector('dialog')?.textContent).toContain('Recovered Star'));
+      expect(calls).toEqual(['native.assets.read']);
+
+      await click(/^Close$/, document.querySelector('dialog')!);
+      calls.length = 0;
+      playerName = 'After Reopen';
+      await act(async () => { emit([{ league: 'lg', kind: 'team', franchise: 'b', version: '4' }]); });
+      await act(async () => { await new Promise(r => setTimeout(r, 40)); });
+      expect(calls).toEqual([]);
+
+      await click(/Bravo: owner and record/);
+      await vi.waitFor(() =>
+        expect(document.querySelector('dialog')?.textContent).toContain('After Reopen'));
+      expect(calls).toEqual(['native.assets.read']);
+    } finally {
+      spy.mockRestore();
+    }
+  },
+);
