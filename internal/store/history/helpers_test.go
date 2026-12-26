@@ -176,13 +176,7 @@ func liveWeeks(t *testing.T, s *Store, weeks []commissioner.StatWeek, season int
 }
 
 func flightWaiters(f *readingFlights) int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	n := 0
-	for _, fl := range f.flights {
-		n += fl.waiters
-	}
-	return n
+	return f.Waiters()
 }
 
 func waitFor(t *testing.T, ok func() bool) {

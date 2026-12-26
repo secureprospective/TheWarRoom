@@ -9,6 +9,7 @@ internal/commissioner/market	commissioner
 internal/db	platform
 internal/deepclone	core
 internal/domain	core
+internal/flight	core
 internal/engine	scoring
 internal/engine/bid	offers
 internal/engine/competition	commissioner

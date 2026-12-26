@@ -121,7 +121,7 @@ func main() {
 }
 EOF
   mapfile -t orphan_list < "$tmp/orphan_pkgs"
-  go list -f '{{.Dir}}	{{join .GoFiles " "}}' "${orphan_list[@]}" | GOFLAGS="" go run "$tmp/orphan_funcs.go" >> "$tmp/now"
+  go list -f '{{.Dir}}	{{join .GoFiles " "}} {{join .IgnoredGoFiles " "}}' "${orphan_list[@]}" | GOFLAGS="" go run "$tmp/orphan_funcs.go" >> "$tmp/now"
 fi
 
 # 2. Unreached functions inside reached packages via deadcode.

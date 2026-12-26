@@ -13,7 +13,7 @@ import (
 	"github.com/secureprospective/TheWarRoom/internal/db"
 )
 
-// FenceScope names the leagues whose in-flight writers must drain after a sign-in withdrawal commits.
+// FenceScope names the leagues whose writers are reserved before a sign-in withdrawal commits.
 type FenceScope struct {
 	All        bool
 	Leagues    []string

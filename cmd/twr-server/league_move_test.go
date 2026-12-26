@@ -1,3 +1,5 @@
+//go:build !practice
+
 package main
 
 import (
@@ -7,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,6 +17,7 @@ import (
 	"github.com/secureprospective/TheWarRoom/internal/accounts"
 	"github.com/secureprospective/TheWarRoom/internal/governance"
 	"github.com/secureprospective/TheWarRoom/internal/leagueservice"
+	"github.com/secureprospective/TheWarRoom/internal/offsite"
 	"github.com/secureprospective/TheWarRoom/internal/store/history"
 )
 
@@ -189,5 +193,15 @@ func TestLeagueMoveCancelsAndRefusesAWrongCode(t *testing.T) {
 	}
 	if err := runCancelMove(ctx, []string{"-db", path, "-league", fixtureLeague}, &output); err == nil {
 		t.Fatal("cancelling a league that is not moving was accepted")
+	}
+}
+
+// A due round captures league first, reference next, sign-ins last.
+func TestBackupRoundOrderIsLeagueReferenceSignIns(t *testing.T) {
+	a, b, reference, signIns := &offsite.Manager{}, &offsite.Manager{}, &offsite.Manager{}, &offsite.Manager{}
+	managers := backupManagers{mu: &sync.Mutex{}, leagues: map[string]*offsite.Manager{"native.b": b, "native.a": a}, reference: reference, signIns: signIns}
+	got := managers.inOrder()
+	if len(got) != 4 || got[0] != a || got[1] != b || got[2] != reference || got[3] != signIns {
+		t.Fatal("capture order is not every league, then reference, then sign-ins")
 	}
 }

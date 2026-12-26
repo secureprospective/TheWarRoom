@@ -8,6 +8,7 @@ import (
 
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
 	"github.com/secureprospective/TheWarRoom/internal/deepclone"
+	"github.com/secureprospective/TheWarRoom/internal/flight"
 )
 
 // readingMemoTTL bounds how long one reading is reused even when nothing in its key moved.
@@ -25,7 +26,7 @@ const readingMemoLimit = 64
 type readingMemo[T any] struct {
 	mu      sync.Mutex
 	entries map[readingMemoKey]readingMemoEntry[T]
-	flights flightGroup[readingFlightKey, T]
+	flights flight.Group[readingFlightKey, T]
 	hits    int
 	misses  int
 	runs    int // readings actually computed, for tests and diagnostics
@@ -126,7 +127,7 @@ func (s *Store) liveSeasonGeneration(season int) liveWeekGen {
 func (m *readingMemo[T]) load(ctx context.Context, flight readingFlightKey, full func() (readingMemoKey, bool),
 	now time.Time, read func() (T, error)) (T, error) {
 	for {
-		val, joined, err := m.flights.do(ctx, flight, share[T], func(fctx context.Context) (T, error) {
+		val, joined, err := m.flights.Do(ctx, flight, share[T], func(fctx context.Context) (T, error) {
 			return m.lookup(fctx, full, now, func() (T, error) {
 				out, err := read()
 				if err == nil && ctx.Err() != nil { // read uses this caller's ctx, so it may have been cut short
@@ -140,7 +141,7 @@ func (m *readingMemo[T]) load(ctx context.Context, flight readingFlightKey, full
 				continue
 			}
 			var zero T
-			return zero, err
+			return zero, fmt.Errorf("reading memo flight: %w", err)
 		}
 		if joined {
 			m.mu.Lock()

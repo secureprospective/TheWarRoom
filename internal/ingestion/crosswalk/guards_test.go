@@ -2,6 +2,7 @@ package crosswalk
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -58,5 +59,13 @@ func TestLinksGuardAgainstMisattribution(t *testing.T) {
 	}
 	if e, ok := m.Entry("17471"); !ok || e.Name != "Diego Pavia" || e.IDs["gsis"] != "" {
 		t.Errorf("Entry(17471) = %+v, %t; want a row without gsis", e, ok)
+	}
+}
+
+func TestFetchHeaderOnlyMissingRequiredColumnFails(t *testing.T) {
+	t.Parallel()
+	_, err := serve(t, http.StatusOK, "wrong_col,gsis_id\n")
+	if err == nil || !strings.Contains(err.Error(), "missing required column") {
+		t.Fatalf("got %v, want missing required column error", err)
 	}
 }

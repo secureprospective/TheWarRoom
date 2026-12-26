@@ -196,10 +196,8 @@ func TestReadingMemoDropsAnAbandonedReading(t *testing.T) {
 		}
 		joined <- out
 	}()
-	for waiting := 0; waiting < 2; time.Sleep(time.Millisecond) {
-		m.flights.mu.Lock()
-		waiting = m.flights.flights[readingFlightKey{}].waiters
-		m.flights.mu.Unlock()
+	for m.flights.Waiters() < 2 {
+		time.Sleep(time.Millisecond)
 	}
 	leave()
 	<-left
