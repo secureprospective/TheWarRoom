@@ -2,6 +2,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as hostedReads from '../data/hostedReads';
+import type { ReadTopic } from '../data/session';
 import type { PulseResults } from '../data/nativePulse';
 import type { LeagueChoice } from '../shell/leaguePicker';
 import { readPulseSeason, type NativePulse } from '../shell/pulseReads';
@@ -376,4 +378,64 @@ it('reuses native.assets.read across TeamSheet openings (1 call for 2 teams)', a
   await click(/Charlie: owner and record/);
   expect(document.querySelector('dialog')?.textContent).toContain('Star Passer');
   expect(assetCalls).toBe(1);
+});
+
+it('refreshes TeamSheet roster on league and team topics while ignoring scores', async () => {
+  const listeners: ((topics: ReadTopic[]) => void)[] = [];
+  const spy = vi.spyOn(hostedReads, 'onHostedTopics').mockImplementation(listener => {
+    listeners.push(listener);
+    return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
+  });
+  const emit = (topics: ReadTopic[]) => { for (const fn of [...listeners]) fn(topics); };
+  let assetCalls = 0;
+  const port = vi.fn(async (req: { command: string }) => {
+    if (req.command === 'native.assets.read') {
+      assetCalls++;
+      await new Promise(r => setTimeout(r, 15));
+      const name = assetCalls === 1 ? 'Ace Runner' : assetCalls === 2 ? 'Traded Star' : 'Late Signee';
+      return { label: 'League', writable: true, football: 'pin', data: {
+        league: 'lg', revision: assetCalls, seeded: true, pool: [],
+        identities: [{ player: 'p1', franchise: 'b', side: 'off', name, position: 'RB' }],
+        snapshot: { season: 2026, franchises: [], picks: [], pool: [], players: [
+          { id: 'p1', name, franchise: 'b', status: 'ROSTER', salaryCents: 100, expirationYear: 2027 },
+        ] },
+      } };
+    }
+    if (req.command === 'native.directory.read') {
+      return { label: 'League', writable: true, football: 'pin', data: {
+        league: 'lg', name: 'Test', revision: 1, rosterSeason: 2026, franchises: [
+          { franchise: 'a', name: 'Alpha', abbreviation: 'ALP' },
+          { franchise: 'b', name: 'Bravo', abbreviation: 'BRV' },
+        ],
+      } };
+    }
+    if (req.command === 'standings.read') {
+      return { label: 'League', writable: true, football: 'pin', data: {
+        league: 'lg', name: 'Test', season: 2026, revision: 1, words: 'Ready', status: 'Ready',
+        through: 1, decided: 1, pending: 0, criteria: [], noData: [],
+        computed: ['a', 'b'].map((franchise, i) => ({
+          franchise, name: ['Alpha', 'Bravo'][i], rank: i + 1,
+          wins: 1, losses: 0, ties: 0, record: '1-0', pointsFor: 100, pointsWords: '', why: [],
+        })),
+      } };
+    }
+    throw new Error(`offline ${req.command}`);
+  });
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root!.render(<LeagueTab league={owner} port={port as never} />));
+  await vi.waitFor(() => expect(host!.textContent).toContain('Bravo'));
+  await click(/Bravo: owner and record/);
+  expect(document.querySelector('dialog')?.textContent).toContain('Ace Runner');
+  expect(assetCalls).toBe(1);
+  await act(async () => { emit([{ league: 'lg', kind: 'scores', version: '2' }]); });
+  await act(async () => { await new Promise(r => setTimeout(r, 25)); });
+  expect(assetCalls).toBe(1);
+  await act(async () => { emit([{ league: 'lg', kind: 'team', franchise: 'b', version: '3' }]); });
+  await vi.waitFor(() => expect(document.querySelector('dialog')?.textContent).toContain('Traded Star'));
+  expect(assetCalls).toBe(2);
+  await act(async () => { emit([{ league: 'lg', kind: 'league', version: '4' }]); });
+  await vi.waitFor(() => expect(document.querySelector('dialog')?.textContent).toContain('Late Signee'));
+  expect(assetCalls).toBe(3);
+  spy.mockRestore();
 });
