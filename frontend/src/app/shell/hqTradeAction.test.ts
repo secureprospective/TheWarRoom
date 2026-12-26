@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { addHQTrade } from './hqReads';
-import { heldSnapshot } from '../data/lineupTestData';
+import { heldSnapshot } from '../../test/lineupTestData';
 import { commands } from '../commands/registry';
 afterEach(() => { vi.restoreAllMocks(); });
 it.each([undefined, 'native.league'])('hands a held player to War Room without the old builder (%s)',

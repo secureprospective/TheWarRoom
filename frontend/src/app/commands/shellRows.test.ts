@@ -2,7 +2,6 @@ import { it, expect } from 'vitest';
 import { createCommands, type CommandId, type CommandArgs } from './registry';
 import { FixtureProvider } from '../data/provider';
 import { endpointById, type EndpointId } from '../registry';
-import { searchCandidates, runResult } from './search';
 
 const snapshot = await new FixtureProvider().snapshot();
 type Invocation = { [K in CommandId]: { verb: K; args: CommandArgs<K> } }[CommandId];
@@ -71,19 +70,4 @@ it('pins all four entity kinds from any workspace without changing the page, the
     c.dispatch('inspector.close', {});
     expect(c.read().inspector).toBe('closed');
   }
-});
-
-it('searches franchises and unrostered players beside commands and endpoints in one candidate set', () => {
-  const c = createCommands(() => undefined);
-  const expanded = { ...snapshot, players: { ...snapshot.players,
-    value: [...snapshot.players.value,
-      { id: '900001', name: 'Available rookie', position: 'WR' as const }] } };
-  c.loadSnapshot(expanded);
-  const candidates = searchCandidates(c, expanded);
-  for (const kind of ['franchise', 'player', 'command', 'endpoint'])
-    expect(candidates.some(r => r.kind === kind)).toBe(true);
-  runResult(c, candidates.find(r => r.label.startsWith('Available rookie'))!);
-  expect(c.read()).toMatchObject({ node: 'home', asset: 'pool:900001', inspector: 'rest' });
-  runResult(c, candidates.find(r => r.kind === 'franchise')!);
-  expect(c.read()).toMatchObject({ node: 'home', entity: { kind: 'franchise' }, inspector: 'rest' });
 });

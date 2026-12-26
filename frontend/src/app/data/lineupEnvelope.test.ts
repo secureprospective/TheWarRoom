@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseReceipt } from './parseEnvelope';
-import { lineupReceipt } from './lineupReceiptTestData';
+import { lineupReceipt } from '../../test/lineupReceiptTestData';
 import ir from './fixtures/envelope-demo.json';
 
 describe('intent-aware lineup boundary', () => {

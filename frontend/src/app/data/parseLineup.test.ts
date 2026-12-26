@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseLineup } from './parseLineup';
-import { heldLineup } from './lineupTestData';
+import { heldLineup } from '../../test/lineupTestData';
 
 describe('held lineup boundary', () => {
   it('parses the 0025 reading asserted by the Go held-reading test', () => {

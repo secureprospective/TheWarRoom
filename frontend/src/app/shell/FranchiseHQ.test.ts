@@ -2,14 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { LineupReading, Snapshot } from '../data/contract';
-import { heldLineup, heldSnapshot } from '../data/lineupTestData';
+import { heldLineup, heldSnapshot } from '../../test/lineupTestData';
 import { FixtureProvider } from '../data/provider';
 import { commands, createCommands } from '../commands/registry';
 import * as slots from '../look/Slots';
 import * as lineups from './lineups';
 import { LineupRoster } from './LineupRoster';
 import { franchiseRoster } from './roster';
-import { clockDom, TestElement } from '../clock/testDom';
+import { clockDom, TestElement } from '../../test/testDom';
 
 const globals = ['window', 'document', 'IS_REACT_ACT_ENVIRONMENT'].map((key) => ({
   key, descriptor: Object.getOwnPropertyDescriptor(globalThis, key),

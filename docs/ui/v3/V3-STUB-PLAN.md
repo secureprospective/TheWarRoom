@@ -49,7 +49,7 @@ Christopher's order for the real app (tracker, 11-17): **Franchise HQ → War Ro
 | `week` | Partly | Client fan-out of results.read + standings.read + week.read per membership through hostedReads (one subscriber per league). No new server read until fan-out is measured against §18. |
 | `today` | Not on main | Fan-out lineup.read per league + nfl.games.read once; group by kickoff client-side. Exposure ('in 3 leagues') is derived from those reads; no new store. |
 | `cards` | Partly | League list from the account memberships (NativeAccount view) + commish.leagues.read; per card standings.read and the docket count. Reuse leaguePicker.tsx rows. |
-| `deadlines` | Hosted | Reuse clock/ (ClockStrip, labels, urgency, deadlineRoute). Reminder = PRIV personal kind (D57) shown only in-app (no push, no email). |
+| `deadlines` | Hosted | Reuse clock/ (labels, urgency; ClockStrip/deadlineRoute removed as unused). Reminder = PRIV personal kind (D57) shown only in-app (no push, no email). |
 | `cjobs` | Partly | Hosted per-league jobs live in v3/CtrlJobsV3.tsx + commissioner/HostedControlRoomJobs.tsx (hostedJobs.ts + jobs.ts via hostedReads). Gap: cross-league fan-out of commish.jobs.read over leagues where the role is commish (no standalone cross-league jobs strip yet). The v3 Jobs engine (85-control.js) is a design reference for lanes, not code to copy. |
 | `shortcuts` | Local only | Reuse SHORTCUTS + ☆ pins from homeTiles.tsx; persistence moves to the D58 layout store with the boards. |
 | `notes` | Partly | Reuse personal/PersonalLists NoteEditor and player.note.* for per-player notes. A free scratch pad is a new PRIV kind (storage seam); ask before adding it. |
@@ -134,11 +134,11 @@ Christopher's order for the real app (tracker, 11-17): **Franchise HQ → War Ro
 | `shell:home-boards` | Not on main | Biggest new build. Replace per-league homeLayout with an app Home whose layout lives in a D58 PRIV store (storage seam: new table; approved 11-17). Pieces = registry entries that declare their reads (homeTiles TILES already do this: extend TILES, do not start a second registry). |
 | `shell:rail` | Partly | Hosted owner: Rail in v3/V3Shell.tsx + shell/leaguePicker.tsx (and shell/RailNodes.tsx in ThinLeagueShell.tsx). App zone + league zone exist (ruled 11-16); gaps: multi-board links, shortcuts persistence (D58), and rail collapse. |
 | `shell:league-chip` | Partly | Reuse leaguePicker; waiting/live counts come from the docket read. |
-| `shell:search` | Partly | Hosted owner: Commands in v3/overlays.tsx + commands/search.ts + commandbar.gen.ts; gap: wire command candidates and players/teams/leagues entity results (D76) into Commands. |
+| `shell:search` | Partly | Hosted owner: Commands in v3/overlays.tsx (legacy search helper and generated commandbar list removed as unused); gap: wire command candidates and players/teams/leagues entity results (D76) into Commands. |
 | `shell:needs-you` | Partly | Count = docket read; drawer = Docket. |
-| `shell:alert-band` | Partly | Reuse HomeBrief alertsOf()/parseAlerts; lift it into the shell for every screen (UI Direction: one-row alert band outside the layout, all screens). |
+| `shell:alert-band` | Partly | Reuse HomeBrief alertsOf() (legacy alert parser removed as unused); lift it into the shell for every screen (UI Direction: one-row alert band outside the layout, all screens). |
 | `shell:assistant` | Not on main | D74: AI helpers already act through scoped tokens + MCP (cmd/twr). An in-app drawer is a client for that same door; it prepares, the owner confirms (ruled). Never a second command path. |
-| `shell:feeds` | Mock only | Mock-only. The real equivalent is registry/EndpointIndex (developer view). Do not ship. |
+| `shell:feeds` | Mock only | Mock-only. Do not ship (legacy developer EndpointIndex removed as unused). |
 | `shell:account` | Hosted | Reuse NativeAccount (devices, recovery, sign-out). |
 | `shell:status-bar` | Partly | Hosted owner: status footer in v3/V3Shell.tsx + data/freshness.ts. Gaps: per-server health drawer and spoiler-delay menu (spoiler delay is a client preference, UI-SAVE). |
 | `shell:inspector` | Hosted | Reuse HQInspector/WarRoomInspector; one inspector read module (warroomInspectorReads). |
@@ -193,7 +193,7 @@ Each action points at its parent piece or screen above; the line says only what 
 | `account` | UI | Hosted | Part of shell:account: Reuse NativeAccount (devices, recovery, sign-out).. |
 | `acct` | IN+OUT | Partly | Labels toggle = client pref; devices/sign-out = NativeAccount (/v1/auth). AI provider key: none on main; AI access is scoped tokens (D74). Ask before storing provider keys. |
 | `map` | UI | Not on main | Part of shell:tour: New, small, client-only. |
-| `cmdk` | IN | Partly | Hosted owner: Commands in v3/overlays.tsx; command candidates are generated (commandbar.gen.ts + commands/search.ts). Gap: wire command candidates and entity results (D76) into Commands. |
+| `cmdk` | IN | Partly | Hosted owner: Commands in v3/overlays.tsx (legacy search helper and generated commandbar list removed as unused). Gap: wire command candidates and entity results (D76) into Commands. |
 | `docket` | IN | Partly | Part of p:docket: Build ONE server read that fans out the existing producers (alertsOf, commish.jobs.read, moves.read needs_you, trades.read, bids.read, waivers.read, calendar.read) per league; client merges leagues. |
 | `dkLane` | UI | Not on main | Part of p:docket: Build ONE server read that fans out the existing producers (alertsOf, commish.jobs.read, moves.read needs_you, trades.read, bids.read, waivers.read, calendar.read) per league; client merges leagues. |
 | `dkLg` | UI | Not on main | Part of p:docket: Build ONE server read that fans out the existing producers (alertsOf, commish.jobs.read, moves.read needs_you, trades.read, bids.read, waivers.read, calendar.read) per league; client merges leagues. |
@@ -364,12 +364,12 @@ Each action points at its parent piece or screen above; the line says only what 
 ### Mock only
 | Stub | Kind | State | Plan |
 |---|---|---|---|
-| `feeds` | MOCK | Mock only | Mock-only. Do not ship. The real developer view is registry/EndpointIndex. |
-| `noop` | UI | Mock only | Mock-only. Do not ship. The real developer view is registry/EndpointIndex. |
-| `feedIndex` | MOCK | Mock only | Mock-only. Do not ship. The real developer view is registry/EndpointIndex. |
-| `peek` | MOCK | Mock only | Mock-only. Do not ship. The real developer view is registry/EndpointIndex. |
-| `peekClose` | MOCK | Mock only | Mock-only. Do not ship. The real developer view is registry/EndpointIndex. |
-| `demo` | MOCK | Mock only | Mock-only. Do not ship. The real developer view is registry/EndpointIndex. |
-| `dset` | MOCK | Mock only | Mock-only. Do not ship. The real developer view is registry/EndpointIndex. |
-| `notesBuild` | MOCK | Mock only | Mock-only. Do not ship. The real developer view is registry/EndpointIndex. |
-| `signin` | MOCK | Mock only | Mock-only. Do not ship. The real developer view is registry/EndpointIndex. |
+| `feeds` | MOCK | Mock only | Mock-only. Do not ship (legacy developer EndpointIndex removed as unused). |
+| `noop` | UI | Mock only | Mock-only. Do not ship (legacy developer EndpointIndex removed as unused). |
+| `feedIndex` | MOCK | Mock only | Mock-only. Do not ship (legacy developer EndpointIndex removed as unused). |
+| `peek` | MOCK | Mock only | Mock-only. Do not ship (legacy developer EndpointIndex removed as unused). |
+| `peekClose` | MOCK | Mock only | Mock-only. Do not ship (legacy developer EndpointIndex removed as unused). |
+| `demo` | MOCK | Mock only | Mock-only. Do not ship (legacy developer EndpointIndex removed as unused). |
+| `dset` | MOCK | Mock only | Mock-only. Do not ship (legacy developer EndpointIndex removed as unused). |
+| `notesBuild` | MOCK | Mock only | Mock-only. Do not ship (legacy developer EndpointIndex removed as unused). |
+| `signin` | MOCK | Mock only | Mock-only. Do not ship (legacy developer EndpointIndex removed as unused). |

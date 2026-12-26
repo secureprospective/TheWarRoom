@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { all, button, click, mount, render, settle, unmount } from '../commissioner/commissionerDom';
+import { all, button, click, mount, render, settle, unmount } from '../../test/commissionerDom';
 import UpdateRequired from './UpdateRequired';
 import { nativeAction, parseNativeView, subscribeNativeUpdate, type NativeView } from './nativeApi';
 

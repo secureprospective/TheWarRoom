@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { FixtureProvider } from '../data/provider';
-import { heldLineup } from '../data/lineupTestData';
+import { heldLineup } from '../../test/lineupTestData';
 import type { LineupReading } from '../data/contract';
 import { createLineups } from './lineups';
 

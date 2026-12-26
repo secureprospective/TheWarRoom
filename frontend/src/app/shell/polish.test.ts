@@ -5,7 +5,6 @@ import { PlayerCard } from '../cards/PlayerCard';
 import fixture from '../data/fixtures/snapshot.json';
 import { parseSnapshot } from '../data/parse';
 import { createCommands } from '../commands/registry';
-import { searchCandidates } from '../commands/search';
 import { assetColumn, matrixColumns, matrixCells } from '../cards/matrix';
 import { playerCardModel, inheritedProvenance } from '../cards/playerModel';
 import { franchiseRoster } from './roster';
@@ -68,24 +67,6 @@ it('resets scroll only for franchise changes and different workspace navigation'
   expect(revision()).toBe(3);
   c.dispatch('franchise.set', { franchiseId: snapshot.rosters.value[1].franchiseId });
   expect(revision()).toBe(4);
-});
-
-it('carries player ownership and NFL context, place hierarchy and command bindings', () => {
-  const c = createCommands(() => undefined);
-  const candidates = searchCandidates(c, snapshot);
-  const murray = candidates.find((result) => result.label.startsWith('Murray, Kyler ·'));
-  expect(murray?.label).toBe('Murray, Kyler · QB · MIN · Cincinnati Bengals');
-  expect(candidates.find((result) => result.label ===
-    'Franchise HQ › Contracts and cap')?.kind).toBe('place');
-  expect(candidates.find((result) => result.invocation.verb === 'inspector.toggle')?.label)
-    .toBe('Toggle inspector · I');
-  for (const plumbing of ['commandbar.open', 'commandbar.close', 'overlays.close']) {
-    expect(candidates.some((result) => result.invocation.verb === plumbing)).toBe(false);
-  }
-  expect(candidates.find((result) => result.label === 'Density: matrix · M')?.invocation)
-    .toEqual({ verb: 'density.set', args: { density: 'matrix' } });
-  expect(murray?.texts).toContain(murray!.label.toLowerCase());
-  expect(murray?.words).toContain('kyler');
 });
 
 it('gives the card name no tooltip, so none lingers over the next card after a click', () => {

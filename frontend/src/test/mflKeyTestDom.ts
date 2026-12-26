@@ -1,4 +1,4 @@
-import { TestDocument, TestElement } from '../clock/testDom';
+import { TestDocument, TestElement } from './testDom';
 
 export class KeyInputElement extends TestElement {
   value = '';

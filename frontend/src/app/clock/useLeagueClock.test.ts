@@ -5,9 +5,7 @@ import type { ClockReading, Sourced } from '../data/contract';
 import * as providers from '../data/provider';
 import fixture from '../data/fixtures/clock.json';
 import { parseClock } from '../data/parse';
-import { ClockStrip } from './ClockStrip';
-import { CalendarPanel } from './CalendarPanel';
-import { clockDom } from './testDom';
+import { clockDom } from '../../test/testDom';
 import { useLeagueClock } from './useLeagueClock';
 
 const originalGlobals = ['window', 'document', 'IS_REACT_ACT_ENVIRONMENT'].map((key) => ({
@@ -85,17 +83,17 @@ async function mountClock(clock: () => Promise<Sourced<ClockReading>>) {
     lineup: vi.fn(),
   });
   let renders = 0;
-  function StripProbe({ reading }: { reading?: Sourced<ClockReading> }) {
+  function ReadingProbe({ reading }: { reading?: Sourced<ClockReading> }) {
     renders += 1;
-    return createElement(ClockStrip, { reading });
+    if (!reading) return createElement('span', null, 'Waiting');
+    if (reading.provenance.freshness.state === 'fail')
+      return createElement('span', null, 'Clock unavailable');
+    return createElement('span', null, `Wk ${reading.value.week} · NFL week ${reading.value.week}`);
   }
   function Harness() {
     const ref = useRef<HTMLDivElement>(null);
     const reading = useLeagueClock(ref);
-    return createElement('div', { ref },
-      createElement(StripProbe, { reading }),
-      createElement(CalendarPanel, { reading }),
-    );
+    return createElement('div', { ref }, createElement(ReadingProbe, { reading }));
   }
   const mounted = createRoot(element);
   await act(async () => { mounted.render(createElement(Harness)); });
@@ -108,13 +106,13 @@ it('one event reads and renders once, then unsubscribes on unmount', async () =>
   const clock = vi.fn().mockResolvedValueOnce(weekReading(5)).mockResolvedValueOnce(weekReading(6));
   const test = await mountClock(clock);
   expect(clock).toHaveBeenCalledTimes(1);
-  expect(test.root.textContent).toContain('Regular season · Wk 5 · Lineup lock · 1d 9h');
+  expect(test.root.textContent).toContain('Wk 5');
   const renders = test.renders();
   await act(async () => { test.event(); });
   expect(clock).toHaveBeenCalledTimes(2);
   expect(test.renders()).toBe(renders + 1);
   expect(test.onClockChange).toHaveBeenCalledTimes(1);
-  expect(test.root.textContent).toContain('Regular season · Wk 6 · Lineup lock · 8d 9h');
+  expect(test.root.textContent).toContain('Wk 6');
   expect(test.root.textContent).toContain('NFL week 6');
   expect(test.document.listeners.size).toBe(1);
   await act(async () => { test.mounted.unmount(); });
@@ -137,7 +135,7 @@ it('drops older resolutions, including the initial read, and ignores late unmoun
   await act(async () => { test.event(); test.event(); });
   expect(clock).toHaveBeenCalledTimes(3);
   await act(async () => { newer.resolve(weekReading(6)); });
-  expect(test.root.textContent).toContain('Regular season · Wk 6');
+  expect(test.root.textContent).toContain('Wk 6');
   const renders = test.renders();
   await act(async () => {
     older.resolve(weekReading(5));
@@ -162,10 +160,10 @@ it('keeps the last reading on rejection and retries only on the next event', asy
   await act(async () => { test.event(); });
   expect(clock).toHaveBeenCalledTimes(2);
   expect(test.renders()).toBe(renders);
-  expect(test.root.textContent).toContain('Regular season · Wk 5');
+  expect(test.root.textContent).toContain('Wk 5');
   await act(async () => { test.event(); });
   expect(clock).toHaveBeenCalledTimes(3);
-  expect(test.root.textContent).toContain('Regular season · Wk 6');
+  expect(test.root.textContent).toContain('Wk 6');
   await act(async () => { test.mounted.unmount(); });
 });
 
@@ -181,8 +179,8 @@ it('keeps the initial failed reading visible until an event delivers a good read
   const clock = vi.fn().mockResolvedValueOnce(failed).mockResolvedValueOnce(weekReading(5));
   const test = await mountClock(clock);
   expect(test.root.textContent).toContain('Clock unavailable');
-  expect(test.root.textContent).not.toContain('Regular season');
+  expect(test.root.textContent).not.toContain('Wk 5');
   await act(async () => { test.event(); });
-  expect(test.root.textContent).toContain('Regular season · Wk 5');
+  expect(test.root.textContent).toContain('Wk 5');
   await act(async () => { test.mounted.unmount(); });
 });

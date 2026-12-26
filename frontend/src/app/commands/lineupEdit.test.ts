@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FixtureProvider } from '../data/provider';
-import { heldLineup, heldSnapshot } from '../data/lineupTestData';
-import { lineupReceipt } from '../data/lineupReceiptTestData';
+import { heldLineup, heldSnapshot } from '../../test/lineupTestData';
+import { lineupReceipt } from '../../test/lineupReceiptTestData';
 import { createCommands } from './registry';
 import { createMovesState } from './moves';
 import { loadSessionMoves } from './sessionMoves';

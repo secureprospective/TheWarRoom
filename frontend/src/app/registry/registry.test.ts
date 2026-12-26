@@ -1,10 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { createElement } from 'react';
-import { FixtureProvider } from '../data/provider';
-import { createCommands, commands } from '../commands/registry';
-import { renderState } from '../shell/state';
-import { searchCandidates, rankResults, runResult, indexResult } from '../commands/search';
+import { describe, it, expect } from 'vitest';
+import { createCommands } from '../commands/registry';
 import {
   endpoints,
   endpointById,
@@ -13,14 +8,8 @@ import {
   placementRoute,
   surfacePlaces,
 } from './index';
-import type { Endpoint, EndpointId, Placement } from './index';
-import { assertEndpointRoutes } from './routes';
-import { EndpointIndex } from './EndpointIndex';
+import type { EndpointId, Placement } from './index';
 import { nodes, nodeKeys } from '../shell/nodes';
-
-const snapshot = await new FixtureProvider().snapshot();
-const executor = createCommands(() => undefined);
-const candidates = searchCandidates(executor, snapshot);
 
 describe('Endpoint map', () => {
   it('freezes the records and targets and resolves every disposition without invention', () => {
@@ -147,86 +136,9 @@ describe('Endpoint map', () => {
       expect(row.status).toBe(status);
     }
   });
-  it('gives every kept row two real routes; merged rows reach kept targets or a reachable place', () => {
-    const routes = assertEndpointRoutes(endpoints, candidates);
-    for (const row of endpoints) {
-      expect([...routes.get(row.id)!]).toEqual(
-        row.disposition === 'kept'
-          ? (row.status === 'landed' && /\bRead\b/.test(row.kind) ? ['nav', 'command'] : ['nav'])
-          : row.disposition === 'merged'
-            ? ['merged-into']
-            : [],
-      );
-    }
-  });
-
-  it('kills an unplaced kept row, unreachable merge and a retired target', () => {
-    const mutate = (id: EndpointId, patch: Partial<Endpoint>) =>
-      endpoints.map((r) => (r.id === id ? ({ ...r, ...patch } as Endpoint) : r));
-    expect(() => assertEndpointRoutes(mutate('M-001', { placement: '' }), candidates)).toThrow(
-      'M-001: no navigation route',
-    );
-    expect(() =>
-      assertEndpointRoutes(mutate('M-150', { merged_into: ['M-006'] }), candidates),
-    ).toThrow('merge target not kept and reachable');
-    const retired = indexResult({
-      label: endpointById('M-006').name,
-      kind: 'endpoint',
-      aliases: [],
-      invocation: { verb: 'endpoint.open', args: { id: 'M-006' } },
-    });
-    expect(() => assertEndpointRoutes(endpoints, [...candidates, retired])).toThrow(
-      'M-006: retired row reachable',
-    );
-    expect(() => assertEndpointRoutes(mutate('M-145', { merged_place: '' }), candidates)).toThrow(
-      'merge target not kept and reachable',
-    );
-  });
 });
 
-describe('Endpoint verbs and search', () => {
-  it('offers landed reports by plain name, not internal or dormant entries', () => {
-    const offered = candidates.filter(r => r.kind === 'endpoint');
-    const visible = endpoints.filter(e =>
-      e.disposition === 'kept' && e.status === 'landed' && /\bRead\b/.test(e.kind));
-    expect(offered).toHaveLength(visible.length);
-    expect(offered.every(r => !/\b(?:[A-Z]+-\d|[OR]=\w)/.test(r.label))).toBe(true);
-    expect(rankResults('league switcher', candidates).every(r => !r.label.includes('dormant'))).toBe(true);
-    for (const id of ['S-14', 'C-06.1'])
-      expect(offered.some(r =>
-        r.invocation.verb === 'endpoint.open' && r.invocation.args.id === id)).toBe(false);
-    for (const id of ['M-048', 'M-058', 'M-059'])
-      expect(offered.some(r => r.invocation.verb === 'endpoint.open' &&
-        r.invocation.args.id === id)).toBe(false);
-  });
-  it('ranks endpoints after equally matching places and before players', () => {
-    const result = rankResults('same', [
-      indexResult({
-        label: 'same player',
-        aliases: [],
-        kind: 'player',
-        invocation: {
-          verb: 'inspector.open',
-          args: {
-            subject: { kind: 'player', id: '1', franchiseId: '1' },
-          },
-        },
-      }),
-      indexResult({
-        label: 'same endpoint',
-        aliases: [],
-        kind: 'endpoint',
-        invocation: { verb: 'endpoint.open', args: { id: 'M-001' } },
-      }),
-      indexResult({
-        label: 'same place',
-        aliases: [],
-        kind: 'place',
-        invocation: { verb: 'nav.open', args: { node: 'home' } },
-      }),
-    ]);
-    expect(result.map((r) => r.kind)).toEqual(['place', 'endpoint', 'player']);
-  });
+describe('Endpoint verbs', () => {
   it('dispatches every kept endpoint to its workspace or shell surface and preserves highlight ids', () => {
     const c = createCommands(() => undefined);
     expect(c.registry['endpoint.open'].gravity).toBe('G0');
@@ -270,129 +182,12 @@ describe('Endpoint verbs and search', () => {
   });
 });
 
-it('reveals rendered endpoints instead of index cards, preserving controls that fit', async () => {
-  const { revealEndpoint } = await import('./EndpointIndex');
-  const work = { scrollTop: 800, clientTop: 0, clientHeight: 600,
-    getBoundingClientRect: () => ({top: 50}), querySelectorAll: () => [indexedSurface, surface] };
-  const card = { focus: vi.fn(), closest: () => work,
-    getBoundingClientRect: () => ({top: 1800, bottom: 1900}) };
-  const index = { closest: () => work, querySelector: () => card };
-  const parent = {closest: () => work,
-    getBoundingClientRect: () => ({top: 1000-work.scrollTop, bottom: 2000-work.scrollTop})};
-  const surface = { dataset: {endpoint: 'M-064'}, focus: vi.fn(),
-    closest: (s: string) => s === '.endpoint-index' ? null : work,
-    getBoundingClientRect: () => ({top: 1150-work.scrollTop, bottom: 2000-work.scrollTop}),
-    parentElement: parent,
-    previousElementSibling: {classList: {contains: () => true}} };
-  const indexedSurface = {...surface,
-    closest: (s: string) => s === '.endpoint-index' ? index : work};
-  revealEndpoint(index as unknown as HTMLElement, ['M-064']);
-  expect(card.focus).not.toHaveBeenCalled();
-  expect(work.scrollTop).toBe(950);
-  surface.previousElementSibling.classList.contains = () => false;
-  work.scrollTop = 800;
-  revealEndpoint(index as unknown as HTMLElement, ['M-064']);
-  expect(work.scrollTop).toBe(1100);
-  work.scrollTop = 800;
-  revealEndpoint(index as unknown as HTMLElement, ['M-999']);
-  expect(card.focus).toHaveBeenCalledWith({preventScroll: true});
-  expect(work.scrollTop).toBe(2050);
-  card.focus.mockClear();
-  work.scrollTop = 300;
-  expect(revealEndpoint(index as unknown as HTMLElement, ['M-999'], false)).toBe(false);
-  expect(card.focus).not.toHaveBeenCalled();
-  expect(work.scrollTop).toBe(300);
-});
-
-it('reveals a lazily mounted endpoint once and stops watching after it arrives', async () => {
-  const { act } = await import('react');
-  const { createRoot } = await import('react-dom/client');
-  const { clockDom } = await import('../clock/testDom');
-  const dom = clockDom([]);
-  const keys = ['document', 'window', 'IS_REACT_ACT_ENVIRONMENT', 'MutationObserver'];
-  const saved = keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
-  const surfaces: HTMLElement[] = [];
-  const work = { scrollTop: 800, clientTop: 0, clientHeight: 600,
-    getBoundingClientRect: () => ({top: 50}), querySelectorAll: () => surfaces };
-  const create = dom.document.createElement.bind(dom.document);
-  dom.document.createElement = tag => {
-    const element = create(tag);
-    Object.assign(element, { closest: () => work });
-    return element;
-  };
-  let arrival!: () => void;
-  const stop = vi.fn();
-  Object.defineProperty(globalThis, 'document', {configurable: true, value: dom.document});
-  Object.defineProperty(globalThis, 'window', {configurable: true,
-    value: { document: dom.document, HTMLIFrameElement: class {} }});
-  Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', {configurable: true, value: true});
-  Object.defineProperty(globalThis, 'MutationObserver', {configurable: true, value: class {
-    constructor(callback: () => void) { arrival = callback; }
-    observe() {} disconnect() { stop(); }
-  }});
-  const root = createRoot(dom.element);
-  try {
-    await act(async () => { commands.dispatch('endpoint.open', {id: 'M-064'}); });
-    await act(async () => {
-      root.render(createElement(EndpointIndex, {placement: 'War Room › Draft room'}));
-    });
-    expect(arrival).toBeTypeOf('function');
-    surfaces.push({ dataset: {endpoint: 'M-064'}, focus: vi.fn(), closest: (s: string) =>
-      s === '.endpoint-index' ? null : work,
-      getBoundingClientRect: () => ({top: 350, bottom: 1000}) } as unknown as HTMLElement);
-    arrival();
-    expect(work.scrollTop).toBe(1100);
-    expect(stop).toHaveBeenCalledTimes(1);
-  } finally {
-    await act(async () => { root.unmount(); });
-    for (const [key, descriptor] of saved) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
-  }
-});
-
-it.each(['M-039', 'M-154'] as const)
-('opening %s reveals its disclosure, scrolls the work column and focuses the section', async id => {
-  const { revealEndpoint } = await import('./EndpointIndex');
-  commands.dispatch('endpoint.open', { id });
-  expect(commands.read().endpointIds).toEqual([id]);
-  const route = placementRoute(endpointById(id).placement)!;
-  expect(commands.read().node).toBe(route.node);
-  expect(commands.read().workspace[route.node]).toBe(route.workspace);
-  const shell = { scrollTop: 55 };
-  const work = { scrollTop: 10, clientTop: 0, clientHeight: 600, parentElement: shell,
-    classList: { contains: (name: string) => name === 'wbody' },
-    getBoundingClientRect: () => ({ top: 50 }), querySelectorAll: () => [surface] };
-  const outer = { tagName: 'DETAILS', open: false, parentElement: work };
-  const surface = { dataset: { endpoint: id }, tagName: 'DETAILS', open: false, tabIndex: 0,
-    parentElement: outer, focus: vi.fn(() => {
-      expect(surface.open).toBe(true);
-      expect(outer.open).toBe(true);
-    }), closest: (selector: string) => selector === '.wbody' ? work : null,
-    getBoundingClientRect: () => ({ top: 850, bottom: 950 }) };
-  const card = { focus: vi.fn() };
-  const index = { closest: () => work, querySelector: () => card };
-  expect(revealEndpoint(index as unknown as HTMLElement, commands.read().endpointIds)).toBe(true);
-  expect(surface.focus).toHaveBeenCalledWith({ preventScroll: true });
-  expect(surface.tabIndex).toBe(-1);
-  expect(work.scrollTop).toBe(810);
-  expect(shell.scrollTop).toBe(55);
-  expect(card.focus).not.toHaveBeenCalled();
-});
-
-it('retires MFL pools from commands, placements and rendered endpoint surfaces', () => {
+it('retires MFL pools from commands and placements', () => {
   const ids = ['M-111', 'M-112', 'M-113', 'M-174', 'M-200', 'M-201', 'M-171'] as const;
-  const routes = assertEndpointRoutes(endpoints, candidates);
-  const markup = renderToStaticMarkup(
-    createElement(EndpointIndex, { placement: 'League Pulse › Archive' }),
-  );
   for (const id of ids) {
     const row = endpointById(id);
     expect(row).toMatchObject({ disposition: 'retired', placement: '', merged_place: '', merged_into: [] });
     expect(resolve(id).kind).toBe('retired');
-    expect(routes.get(id)?.size).toBe(0);
-    expect(markup).not.toContain(`data-endpoint="${id}"`);
     expect(endpointsAt('League Pulse › Archive').some(r => r.id === id)).toBe(false);
   }
 });
@@ -404,17 +199,7 @@ it('retires M-025 without a placement or route', () => {
   expect(() => createCommands().dispatch('endpoint.open', { id: 'M-025' })).toThrow('retired');
 });
 
-it('lists no endpoint rows on any screen; the index is only the reveal anchor', () => {
-  for (const node of nodeKeys) {
-    for (const w of nodes[node].workspaces) {
-      const place = `${nodes[node].label} › ${w.label}` as Placement;
-      const html = renderToStaticMarkup(createElement(EndpointIndex, { placement: place }));
-      expect(html).toMatch(/^<section class="endpoint-index"[^>]* hidden=""><\/section>$/);
-    }
-  }
-});
-
-it('keeps commissioner rows out of owner indexes, lookups, counts and command search', async () => {
+it('keeps commissioner rows out of owner indexes, lookups and counts', async () => {
   const { commissionerControls } = await import('./commissioner.gen');
   expect(commissionerControls).toHaveLength(56);
   expect(endpoints).toHaveLength(283);
@@ -425,13 +210,10 @@ it('keeps commissioner rows out of owner indexes, lookups, counts and command se
   for (const place of places) {
     const indexed = endpointsAt(place);
     expect(indexed.every(row => !row.id.startsWith('CM-'))).toBe(true);
-    const html = renderToStaticMarkup(createElement(EndpointIndex, { placement: place }));
-    expect(html).not.toMatch(/CM-\d{3}/);
   }
   for (const row of commissionerControls) {
     expect(ownerIds.has(row.id)).toBe(false);
     expect(() => endpointById(row.id as unknown as EndpointId)).toThrow('Unknown endpoint');
-    expect(candidates.some(result => result.label.includes(row.id))).toBe(false);
     expect(row).toMatchObject({ source: 'K4 census', disposition: 'kept',
       status: unbuilt.has(row.id) ? 'spec' : 'landed' });
     expect(Object.isFrozen(row)).toBe(true);

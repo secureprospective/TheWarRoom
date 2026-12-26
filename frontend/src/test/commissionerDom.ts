@@ -1,8 +1,8 @@
 import { act, createElement, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { vi } from 'vitest';
-import { KeyDocument, descendants } from '../shell/mflKeyTestDom';
-import type { KeyInputElement } from '../shell/mflKeyTestDom';
+import { KeyDocument, descendants } from './mflKeyTestDom';
+import type { KeyInputElement } from './mflKeyTestDom';
 
 // A headless page for the commissioner forms: React renders into a fake DOM, the typed Go bindings are
 // stubbed, and a test types, clicks and reads exactly what a person would.

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import type { LineupReading, Player, Position, RosterPlayer, Snapshot } from './contract';
-import { parseLineup } from './parseLineup';
+import type { LineupReading, Player, Position, RosterPlayer, Snapshot } from '../app/data/contract';
+import { parseLineup } from '../app/data/parseLineup';
 
 function directoryPlayers(): Player[] {
   const raw: { id: string; name: string; position: string }[] = JSON.parse(readFileSync(

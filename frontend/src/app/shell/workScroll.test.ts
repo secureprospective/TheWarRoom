@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { act, createElement, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { readdirSync, readFileSync } from 'node:fs';
-import { clockDom } from '../clock/testDom';
+import { clockDom } from '../../test/testDom';
 import {
   revealWorkSection, scrollWorkIntoView, useWorkAnchor, useWorkScrollReset, workSettleWindow,
 } from './workScroll';

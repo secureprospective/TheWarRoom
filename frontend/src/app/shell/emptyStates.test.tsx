@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { WarRoomDates, WarRoomTrayMessage } from './WarRoomHeader';
-import { heldSnapshot } from '../data/lineupTestData';
+import { heldSnapshot } from '../../test/lineupTestData';
 import { HQInspector } from './HQInspector';
 import { WarRoomInspector } from './WarRoomInspector';
 import { pickPlayer, unavailable } from './hqModel';

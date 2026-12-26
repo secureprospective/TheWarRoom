@@ -7,7 +7,7 @@ import NativeLeaguePulse, { PULSE_FOLLOW_MS, useHostedGames } from './NativeLeag
 import { readNativePulse, readPulseMatchup } from './pulseReads';
 import type { HostedPort } from '../commissioner/hostedRoom';
 import * as hq from '../commissioner/hqReading';
-import { heldSnapshot } from '../data/lineupTestData';
+import { heldSnapshot } from '../../test/lineupTestData';
 import { hqEvents } from './hqReads';
 import * as hostedReads from '../data/hostedReads';
 import type { ReadTopic } from '../data/session';

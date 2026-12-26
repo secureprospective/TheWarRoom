@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseTrades } from './parseTrades';
 import { parseReceipt } from './parseEnvelope';
-import { goTradeReading, tradeReading, tradeReceipt } from './tradeTestData';
+import { goTradeReading, tradeReading, tradeReceipt } from '../../test/tradeTestData';
 
 type Wire = { offers: Record<string, unknown>[] };
 function wire(change: (value: Wire) => void): unknown {

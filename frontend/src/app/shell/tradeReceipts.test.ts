@@ -1,8 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { heldSnapshot } from '../data/lineupTestData';
-import { tradeReceipt } from '../data/tradeTestData';
+import { heldSnapshot } from '../../test/lineupTestData';
+import { tradeReceipt } from '../../test/tradeTestData';
 import { parseReceipt } from '../data/parseEnvelope';
 import { EnvelopeRail } from './EnvelopeRail';
 import { TradePlan, RemoveTradePlan } from './TradePlan';

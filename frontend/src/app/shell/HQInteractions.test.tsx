@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { all, button, click, flush, mount, render, rerender, type, unmount }
-  from '../commissioner/commissionerDom';
-import { heldLineup, heldSnapshot } from '../data/lineupTestData';
+  from '../../test/commissionerDom';
+import { heldLineup, heldSnapshot } from '../../test/lineupTestData';
 import { HQInspector } from './HQInspector';
 import { HQBoard } from './HQBoard';
 import { useHQRead } from './hqReads';

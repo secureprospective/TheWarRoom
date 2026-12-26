@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { all, button, click, mount, render, settle, unmount, type Element }
-  from '../commissioner/commissionerDom';
+  from '../../test/commissionerDom';
 import { parseGoverned } from './governed';
 import { GovernedGlyph } from './GovernedGlyph';
 
