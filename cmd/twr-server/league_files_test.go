@@ -646,3 +646,74 @@ func countOpenFilesUnder(root string) int {
 	}
 	return count
 }
+
+func TestFenceRechecksTargetsAfterReservingLeagueWriter(t *testing.T) {
+	ctx := t.Context()
+	h := newTwoFileHost(t)
+	cred, err := signInStore(h.files).Credential(ctx, "commissioner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	principal, err := governance.AccountPrincipal(cred.Account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	storeB := leagueOn(t, h.files, secondLeague)
+	poolsA, ok := h.files.leagues.pools("native.hosted")
+	if !ok {
+		t.Fatal("missing native.hosted pools")
+	}
+	poolsB, ok := h.files.leagues.pools(secondLeague)
+	if !ok {
+		t.Fatal("missing second league pools")
+	}
+	connA, err := poolsA.Write().Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = connA.Close() }()
+	type fenceResult struct {
+		release func()
+		err     error
+	}
+	done := make(chan fenceResult, 1)
+	go func() {
+		release, fenceErr := h.files.leagues.fence(ctx, accountstore.FenceScope{Principals: []string{string(principal)}})
+		done <- fenceResult{release: release, err: fenceErr}
+	}()
+	time.Sleep(20 * time.Millisecond)
+	createB := commissioner.RawCommand{League: secondLeague, Command: commissioner.Create,
+		Args:   commissioner.RawArgs{Name: "Second league", Preset: commissioner.PresetEmpty, Season: 2026, FranchiseCount: 2},
+		Reason: "Seat principal in second league", Request: "create-b", Effective: "now", Visibility: "league"}
+	if _, err := storeB.ExecuteCommissioner(ctx, createB, string(principal), nil); err != nil {
+		t.Fatal(err)
+	}
+	connB, err := poolsB.Write().Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := connA.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case res := <-done:
+		if res.release != nil {
+			res.release()
+		}
+		_ = connB.Close()
+		t.Fatalf("fence returned before second league writer was released (err=%v)", res.err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	if err := connB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case res := <-done:
+		if res.err != nil {
+			t.Fatalf("fence failed after releasing both writers: %v", res.err)
+		}
+		res.release()
+	case <-time.After(3 * time.Second):
+		t.Fatal("fence did not finish after releasing second league writer")
+	}
+}
