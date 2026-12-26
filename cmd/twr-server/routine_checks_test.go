@@ -118,3 +118,20 @@ func TestHostedStatusSourceIncludesDatabaseIntegrity(t *testing.T) {
 		t.Fatalf("Database integrity check after healthy sweep: ok=%v state=%q, want OK", ok, state)
 	}
 }
+
+func TestStartHostedBackgroundWiresRoutineChecks(t *testing.T) {
+	files := openTestServer(t, t.TempDir())
+	stop := startHostedBackgroundWith(t.Context(), files, nil, nil, nil, nil, false, hostedBackgroundOptions{
+		routineInitialDelay: 0,
+		routineCadence:      time.Hour,
+	})
+	defer stop()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if !files.signIns.LastCheck().At.IsZero() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("startHostedBackgroundWith did not run routine integrity checks")
+}
