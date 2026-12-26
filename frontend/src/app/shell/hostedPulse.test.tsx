@@ -691,6 +691,24 @@ it('caps Pulse retries at 4 attempts, clears retrying text, and pauses when hidd
   } finally { vi.useRealTimers(); }
 });
 
+it('keeps the retry cap and backoff when each failure takes time to arrive', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const port = vi.fn<HostedPort>(async () => {
+    await new Promise(done => setTimeout(done, 50));
+    throw new Error('Server offline');
+  });
+  const dirCalls = () => port.mock.calls.filter(([r]) => r.command === 'native.directory.read').length;
+  try {
+    await act(async () => root.render(<NativeLeaguePulse league="test" mine="a" serverTime
+      port={port} leave={() => {}} />));
+    for (let second = 0; second < 150; second++)
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(dirCalls()).toBe(5);
+    expect(host.textContent).not.toContain('retrying');
+  } finally { vi.useRealTimers(); }
+});
+
 it('retries scores without re-reading native.directory.read when only results.read fails', async () => {
   vi.useFakeTimers();
   vi.spyOn(console, 'warn').mockImplementation(() => {});

@@ -81,8 +81,10 @@ export function useRead<T>(
       const turn = ++generation;
       const ctrl = new AbortController();
       controller = ctrl;
+      // Keep the last error until this read answers: clearing it here reads as a recovery to callers
+      // that pace their retries on it.
       setResult(prev => prev.key === key || keepPreviousRef.current
-        ? { ...prev, key, error: undefined, errorCode: undefined, pending: true }
+        ? { ...prev, key, pending: true }
         : { key, pending: true });
       const publish: ReadPublish<T> = reading => {
         if (isCurrent(turn, ctrl.signal) && !filled) {

@@ -63,7 +63,8 @@ export function CtrlSituationsV3({ c, badge }: ControlBodyProps) {
         </HQAct>)}
       </div>
       {c.routeWords && <St><span role="status">{c.routeWords}</span></St>}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))',
+      <div className="sit-cards" style={{ display: 'grid',
+        gridTemplateColumns: 'repeat(4,minmax(0,1fr))',
         gap: '10px', padding: '10px' }} aria-label="Situations">
         {visible.map(story => <section key={story[1]} className="pc panel sz-L"
           aria-label={story[1]}>

@@ -5,12 +5,12 @@ never signs in, never makes tokens, and never confirms a change on its own.
 
 1. In The War Room, the retired Wails desktop **AI helpers** UI was removed, and
    the hosted PWA does not have a helper-minting screen. Instead, an authenticated
-   commissioner human session (with a fresh authenticator code when TOTP is
-   enabled) issues or revokes a helper token directly via
-   `POST /v1/auth/agent-token` and `POST /v1/auth/agent-token/revoke`, choosing
-   what it may do ("look and suggest" or "also record") and which franchise it
-   acts for. The response supplies a connection line starting `twr1.` once. Only
-   a human session can make or disconnect a helper.
+   commissioner human session issues a helper token via
+   `POST /v1/auth/agent-token`, choosing what it may do ("look and suggest" or
+   "also record") and its franchise. This always needs a fresh authenticator code
+   (403 without one). The JSON reply carries `id` and, once only, `bearer`; join
+   them as `twr1.<id>.<bearer>` to make the connection line. Disconnecting
+   (`POST /v1/auth/agent-token/revoke`) needs only the human session.
 2. On the helper's computer:
 
    ```
@@ -51,13 +51,13 @@ The MCP tool `league_workflow` exposes the same command, mode and argument objec
 Bigger changes (G2/G3): `twr preview` adds a `confirmRequest` line starting
 `twrc1.`. The retired desktop **AI helpers → Confirm a helper's change** screen
 was removed, and the hosted PWA does **not** have a `twrc1.` confirm screen.
-Instead, an authenticated commissioner human session (with recent privileged
-auth when TOTP is enabled) posts the exact command and `tokenId` directly to
+Instead, an authenticated commissioner human session (always with a fresh
+authenticator code) posts the exact command and `tokenId` directly to
 `POST /v1/native/confirm` and hands back a five-minute code bound to that exact
 change: `twr execute CHANGE.json --confirmation CODE` (sent in
 `X-TWR-Human-Confirmation`). If the league changed in between, the code no
-longer matches; preview again. Every call goes through `/v1/native/dispatch`,
-the same hosted dispatch endpoint, so token scope, expiry and revocation are
+longer matches; preview again. Calls go to `/v1/native/workflow` and
+`/v1/native/ledger`, so token scope, expiry and revocation are
 checked by the server each time. A revoked token stops both the CLI and a
 running `twr mcp` on the next call.
 

@@ -98,6 +98,7 @@ async function openRules(port: HostedPort, role = 'Commissioner') {
   await settle(); await clickNode('Control Room');
   await vi.waitFor(() => expect(buttons('Rules')).toHaveLength(1));
   await click('Rules');
+  await vi.waitFor(() => expect(buttons('Change Lineup lock')).toHaveLength(1));
   await click('Change Lineup lock');
 }
 async function preview() {

@@ -16,5 +16,7 @@ it('keeps standalone ControlRoomV3 phone-ready and isolated from global html/bod
   expect(phone).toContain('.cr-standalone .league-form button');
   expect(phone).toContain('.cr-standalone .lay { grid-template-columns: minmax(0, 1fr) !important; }');
   expect(phone).toContain('.cr-standalone .row { grid-template-columns: minmax(0, 1fr) !important; }');
+  expect(phone).toContain('.cr-standalone .sit-cards { grid-template-columns: minmax(0, 1fr) !important; }');
+  expect(rulesOnly).toMatch(/\.cr-standalone \.ws-tabs button\[aria-selected="true"\]\s*\{[^}]*box-shadow/);
   expect(rulesOnly).not.toMatch(/(^|[}\s,])(html|body)[\s,{]/m);
 });

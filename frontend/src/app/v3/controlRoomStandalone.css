@@ -72,6 +72,11 @@
   padding: 4px;
   border-bottom: 1px solid var(--ln);
 }
+.cr-standalone .ws-tabs button[aria-selected="true"] {
+  border-color: var(--ac);
+  color: var(--t0);
+  box-shadow: inset 0 3px 0 var(--ac);
+}
 .cr-standalone .wbody,
 .cr-standalone .lay {
   display: grid;
@@ -196,6 +201,7 @@
   .cr-standalone .ws-tabs button { min-height: 44px; flex: 0 0 auto; }
   .cr-standalone .hosted-control-refresh { margin-left: 0; }
   .cr-standalone .lay { grid-template-columns: minmax(0, 1fr) !important; }
+  .cr-standalone .sit-cards { grid-template-columns: minmax(0, 1fr) !important; }
   .cr-standalone .row { grid-template-columns: minmax(0, 1fr) !important; }
   .cr-standalone .btn,
   .cr-standalone .chip,

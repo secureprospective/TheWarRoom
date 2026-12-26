@@ -93,7 +93,7 @@ export function useHostedControlRoom(
         void fixQuery.load([league], { overlap: 'after' });
       }
       if (topics.some(topic => topic.league === league && topic.kind === 'league')
-        && room.peek().reading && !room.peek().pending) {
+        && (room.peek().reading || room.peek().error) && !room.peek().pending) {
         void room.refresh();
       }
     });

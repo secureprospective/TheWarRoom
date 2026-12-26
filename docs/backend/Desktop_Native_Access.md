@@ -50,14 +50,15 @@ self-service desktop transport is not supplied by the current hosted API.
 The retired desktop **AI helpers** UI (including **Confirm a helper's change**)
 was removed, and the hosted PWA does **not** have a `twrc1.` confirm screen.
 The live hosted server endpoints below remain active for authenticated
-commissioner human sessions (with recent privileged auth when TOTP is enabled):
+commissioner human sessions. Issuing and confirming always need a fresh
+authenticator code (403 without one); revoking needs only the session:
 
 1. **Issue a helper token (`POST /v1/auth/agent-token`).** Choose "look and
    suggest" (read, preview) or "also record" (adds execute), and the franchise
    it acts for. The scope is every catalog command `accounts.DelegableCommand`
    allows; roles, seats, credentials and generic corrections are never
-   delegable. The response returns a `twr1.` connection line once for
-   `twr connect`.
+   delegable. The JSON reply carries `id` and, once only, `bearer`; join them
+   as `twr1.<id>.<bearer>` for `twr connect`.
 2. **Confirm a helper's change (`POST /v1/native/confirm`).** `twr preview`
    still prints a `twrc1.` `confirmRequest` for G2/G3 changes, but there is no
    desktop or PWA `twrc1.` paste screen. An authenticated commissioner human

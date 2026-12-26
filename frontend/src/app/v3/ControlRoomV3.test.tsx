@@ -432,6 +432,30 @@ describe('ControlRoomV3 rendered tabs', () => {
     expect(host.textContent).not.toContain('2099');
   });
 
+  it('reads the rules again on a league topic after the first rules read failed', async () => {
+    const listeners: ((topics: ReadTopic[]) => void)[] = [];
+    vi.spyOn(hostedReads, 'onHostedTopics').mockImplementation(listener => {
+      listeners.push(listener);
+      return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
+    });
+    let reads = 0;
+    const port = vi.fn<HostedPort>(async (request: NativeRequest) => {
+      if (request.command !== 'commish.rules.read') throw new Error(`Unexpected read ${request.command}`);
+      if (++reads === 1) throw new Error('blip');
+      return { data: { league, name: 'Test League', revision: 7, rollover: '', sections: [] },
+        label: 'Server', writable: true, football: 'held-pin' };
+    });
+    await act(async () => root.render(
+      <ControlRoomV3 league={league} port={port} tab="rules" setTab={vi.fn()} badge={null} />,
+    ));
+    await vi.waitFor(() => expect(host.textContent).toContain('Could not refresh your league'));
+    await act(async () => {
+      for (const fn of [...listeners]) fn([{ league, kind: 'league', version: '9' }]);
+    });
+    await vi.waitFor(() => expect(host.textContent).not.toContain('Could not refresh your league'));
+    expect(reads).toBe(2);
+  });
+
   it('supports standalone mode with all 10 tabs, on-demand People, switching, and Refresh', async () => {
     const port = vi.fn<HostedPort>(async (request: NativeRequest) => {
       if (request.command === 'commish.jobs.read') {
