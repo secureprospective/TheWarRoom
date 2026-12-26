@@ -139,3 +139,55 @@ func TestGroupRecoversPanicAndClosesDone(t *testing.T) {
 		t.Fatalf("follow-up got (%d, %v), want (7, nil)", got, err)
 	}
 }
+
+func TestGroupGivesLeaderPrivateCopyWhenShared(t *testing.T) {
+	var g Group[string, []int]
+	shared := []int{1, 2, 3}
+	started := make(chan struct{})
+	release := make(chan struct{})
+
+	var wg sync.WaitGroup
+	results := make([][]int, 2)
+	joined := make([]bool, 2)
+	errs := make([]error, 2)
+	for i := range 2 {
+		wg.Go(func() {
+			results[i], joined[i], errs[i] = g.Do(t.Context(), "k", slices.Clone, func(context.Context) ([]int, error) {
+				close(started)
+				<-release
+				return shared, nil
+			})
+		})
+	}
+	<-started
+	deadline := time.Now().Add(time.Second)
+	for g.Waiters() < 2 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if got := g.Waiters(); got != 2 {
+		close(release)
+		wg.Wait()
+		t.Fatalf("waiters = %d, want 2", got)
+	}
+	close(release)
+	wg.Wait()
+
+	leaderIdx, joinerIdx := 0, 1
+	if joined[0] {
+		leaderIdx, joinerIdx = 1, 0
+	}
+	if errs[0] != nil || errs[1] != nil {
+		t.Fatalf("errs = %v", errs)
+	}
+	if joined[leaderIdx] || !joined[joinerIdx] {
+		t.Fatalf("joined = %v, want one leader and one joiner", joined)
+	}
+	results[leaderIdx][0] = 99
+	if shared[0] != 1 || results[joinerIdx][0] != 1 {
+		t.Fatalf("leader mutation leaked: shared=%v joiner=%v", shared, results[joinerIdx])
+	}
+	results[joinerIdx][1] = 88
+	if shared[1] != 2 || results[leaderIdx][1] != 2 {
+		t.Fatalf("joiner mutation leaked: shared=%v leader=%v", shared, results[leaderIdx])
+	}
+}
