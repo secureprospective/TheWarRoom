@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/secureprospective/TheWarRoom/internal/ingestion/espnnews"
 	"github.com/secureprospective/TheWarRoom/internal/ingestion/livegame"
 	"github.com/secureprospective/TheWarRoom/internal/leagueservice"
 	"github.com/secureprospective/TheWarRoom/internal/offsite"
@@ -134,4 +136,26 @@ func TestStartHostedBackgroundWiresRoutineChecks(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("startHostedBackgroundWith did not run routine integrity checks")
+}
+
+type spyNewsTransport struct {
+	calls atomic.Int32
+}
+
+func (s *spyNewsTransport) Do(req *http.Request) (*http.Response, error) {
+	s.calls.Add(1)
+	return nil, req.Context().Err()
+}
+
+func TestStartHostedBackgroundStartsExternalFeeds(t *testing.T) {
+	files := openTestServer(t, t.TempDir())
+	var spy spyNewsTransport
+	news := leagueservice.NewNewsService(&spy, espnnews.DefaultEndpoints(), nil, nil)
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	stop := startHostedBackground(cancelled, files, nil, news, nil, nil, false)
+	stop()
+	if got := spy.calls.Load(); got != 1 {
+		t.Fatalf("news feed calls = %d, want 1", got)
+	}
 }
