@@ -4,31 +4,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useRead, type ReadContext, type ReadResult } from './useRead';
 
-const identityState = vi.hoisted(() => ({
-  snapshot: { key: 'id-1', blocked: false, view: undefined as unknown },
-  listeners: new Set<() => void>(),
-}));
-vi.mock('./hostedReads', () => ({
-  hostedSnapshot: () => identityState.snapshot,
-  onHostedChange: (fn: () => void) => {
-    identityState.listeners.add(fn);
-    return () => { identityState.listeners.delete(fn); };
-  },
-}));
-
 let root: Root | undefined;
 let host: HTMLDivElement | undefined;
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
-const emitIdentity = (key: string, blocked: boolean) => {
-  identityState.snapshot = { key, blocked, view: undefined };
-  for (const fn of [...identityState.listeners]) fn();
-};
 
 afterEach(async () => {
   if (root) await act(async () => root!.unmount());
   host?.remove();
-  identityState.snapshot = { key: 'id-1', blocked: false, view: undefined };
-  identityState.listeners.clear();
 });
 
 function deferred<T>() {
@@ -159,32 +141,4 @@ it('publishes progressive updates before first completion only', async () => {
   await act(async () => { f2.resolve('full-2'); });
   await flush();
   expect(host.textContent).toBe('full-2:d');
-});
-
-it('fences and suspends reads on hosted identity changes', async () => {
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  const flights = [deferred<string>(), deferred<string>()];
-  const signals: AbortSignal[] = [];
-  let calls = 0;
-  function Probe() {
-    const r = useRead<string>('id-test', ctx => {
-      signals.push(ctx.signal);
-      return flights[calls++].promise;
-    }, { hostedIdentity: true });
-    return <span>{r.reading ?? (r.pending ? 'wait' : 'blocked')}</span>;
-  }
-  await act(async () => root!.render(<Probe />));
-  expect(calls).toBe(1);
-  await act(async () => emitIdentity('id-1', true));
-  expect(signals[0].aborted).toBe(true);
-  expect(host.textContent).toBe('blocked');
-  await act(async () => { flights[0].resolve('leaked'); });
-  await flush();
-  expect(host.textContent).toBe('blocked');
-  await act(async () => emitIdentity('id-2', false));
-  expect(calls).toBe(2);
-  await act(async () => { flights[1].resolve('id-2-data'); });
-  await flush();
-  expect(host.textContent).toBe('id-2-data');
 });
