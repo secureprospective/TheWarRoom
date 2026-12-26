@@ -27,7 +27,7 @@ type ReadSpec<T> = Retention & {
   decode?: (value: unknown) => T;
 };
 type Entry = Retention & {
-  key: string; context: string; scope: ReadIdentity; publicKey: string;
+  key: string; context: string; scope: ReadIdentity; pub: string;
   dependencies: Dependency[]; stale: boolean; serial: number; bytes: number;
   hasValue: boolean; value?: unknown; tags?: ReadTags; flight?: Promise<unknown>;
 };
@@ -36,8 +36,7 @@ function estimateBytes(v: unknown, d = 0): number {
   if (v == null || typeof v !== 'object') return typeof v === 'string' ? v.length * 2 : 8;
   if (d > 12) return 0;
   let n = 16;
-  if (Array.isArray(v)) for (const x of v) n += estimateBytes(x, d + 1);
-  else for (const k in v) n += k.length * 2 + estimateBytes((v as Record<string, unknown>)[k], d + 1);
+  for (const k in v) n += k.length * 2 + estimateBytes((v as Record<string, unknown>)[k], d + 1);
   return n;
 }
 
@@ -128,7 +127,7 @@ export function createReadSession(options: {
       if (BigInt(version) > BigInt(versions.get(key)?.version ?? '-1')) versions.set(key, topic);
     }
   }
-  function endSession(_reason: string = 'session ended') {
+  function endSession(_reason?: string) {
     generation++;
     identity = undefined;
     identityContext = '';
@@ -215,16 +214,16 @@ export function createReadSession(options: {
       let entry = entries.get(key);
       if (!entry) {
         entry = { key, ...spec, context: identityContext, scope: identity,
-          publicKey: publicKeys.get(key) ?? key,
+          pub: publicKeys.get(key) ?? key,
           dependencies: spec.dependencies.map(item => ({ ...item })),
           stale: true, serial: 0, bytes: 0, hasValue: false };
         entries.set(key, entry);
         trim();
       }
       if (spec.public && !entry.hasValue) {
-        const target = entry.publicKey;
+        const target = entry.pub;
         const reusable = [...entries.values()].find(other =>
-          other !== entry && other.public && !other.stale && other.hasValue && other.publicKey === target);
+          other !== entry && other.public && !other.stale && other.hasValue && other.pub === target);
         if (reusable) Object.assign(entry, { value: reusable.value, tags: reusable.tags,
           hasValue: true, stale: false, bytes: reusable.bytes });
       }
