@@ -192,3 +192,57 @@ func TestInvalidationCacheRebuildsOnClockAdvanceEpoch(t *testing.T) {
 		t.Fatalf("loads after clock advance across kickoff = %d, want 2", loads.Load())
 	}
 }
+
+func TestInvalidationCacheDropsOnLastStreamAndIgnoresLateBuild(t *testing.T) {
+	at := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	records := []commissioner.Record{{
+		Command:   commissioner.RawCommand{League: "league.a", Command: commissioner.NotePost, Effective: "now", Visibility: "league"},
+		Principal: "commissioner",
+		Receipt:   commissioner.Receipt{Entry: "e1", League: "league.a", Revision: 1, RecordedAt: at},
+	}}
+	budget := &streamBudget{devices: make(map[string]int), active: make(map[string]int)}
+	cache := newInvalidationCache()
+	if !budget.acquire("league.a", "dev1", 1) || !budget.acquire("league.a", "dev2", 1) {
+		t.Fatal("acquire failed")
+	}
+	if _, _, ok, err := cache.get(t.Context(), "league.a", 1, at, nil, func(context.Context) ([]commissioner.Record, error) { return records, nil }); err != nil || !ok {
+		t.Fatalf("initial get: ok=%v err=%v", ok, err)
+	}
+	if budget.release("league.a", "dev1") {
+		t.Fatal("first release unexpectedly reported last stream")
+	}
+	if !budget.release("league.a", "dev2") {
+		t.Fatal("second release did not report last stream")
+	}
+	cache.drop("league.a")
+	cache.mu.Lock()
+	remaining := len(cache.leagues)
+	cache.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("cache.leagues after drop = %d, want 0", remaining)
+	}
+
+	started := make(chan struct{})
+	releaseLoad := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		_, _, _, err := cache.get(t.Context(), "league.a", 2, at, nil, func(context.Context) ([]commissioner.Record, error) {
+			close(started)
+			<-releaseLoad
+			return records, nil
+		})
+		done <- err
+	}()
+	<-started
+	cache.drop("league.a")
+	close(releaseLoad)
+	if err := <-done; err != nil {
+		t.Fatalf("in-flight get failed: %v", err)
+	}
+	cache.mu.Lock()
+	remaining = len(cache.leagues)
+	cache.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("late build re-inserted into dropped cache: len=%d, want 0", remaining)
+	}
+}

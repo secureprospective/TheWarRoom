@@ -49,15 +49,19 @@ func (b *streamBudget) acquire(league, device string, seated int) bool {
 	return true
 }
 
-func (b *streamBudget) release(league, device string) {
+// release frees one stream slot for league and device, reporting whether league now has zero streams.
+func (b *streamBudget) release(league, device string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	lastForLeague := false
 	if b.active[league]--; b.active[league] == 0 {
 		delete(b.active, league)
+		lastForLeague = true
 	}
 	if b.devices[device]--; b.devices[device] == 0 {
 		delete(b.devices, device)
 	}
+	return lastForLeague
 }
 
 // invalidationCache shares one RevisionSnapshot per (league, head, epoch) across all open SSE
@@ -93,6 +97,12 @@ func newInvalidationCache() *invalidationCache {
 		leagues:       make(map[string]*leagueHeadEntry),
 		buildSnapshot: commissioner.NewRevisionSnapshot,
 	}
+}
+
+func (c *invalidationCache) drop(league string) {
+	c.mu.Lock()
+	delete(c.leagues, league)
+	c.mu.Unlock()
 }
 
 func (s *leagueHeadSnap) revisionFor(principal string) int64 {
@@ -265,7 +275,11 @@ func (h Hosted) invalidationHandler(next http.Handler) http.Handler {
 			http.Error(w, "too many streams", http.StatusTooManyRequests)
 			return
 		}
-		defer budget.release(league, device)
+		defer func() {
+			if budget.release(league, device) {
+				cache.drop(league)
+			}
+		}()
 		// Subscribing after the head read is safe: the watcher hands a new subscriber the newest head it
 		// has seen, and any later commit reaches it on the next poll.
 		news, unsubscribe := watch.subscribe(league) //nolint:contextcheck // the watcher outlives any one request
