@@ -27,46 +27,18 @@ type ReadSpec<T> = Retention & {
   decode?: (value: unknown) => T;
 };
 type Entry = Retention & {
-  key: string; context: string; serverId: string; serverEpoch: string; league: string;
-  publicKey: string; dependencies: Dependency[]; stale: boolean; serial: number; bytes: number;
+  key: string; context: string; scope: ReadIdentity; publicKey: string;
+  dependencies: Dependency[]; stale: boolean; serial: number; bytes: number;
   hasValue: boolean; value?: unknown; tags?: ReadTags; flight?: Promise<unknown>;
 };
-type KeyMeta = { serverId: string; serverEpoch: string; league: string; publicKey: string };
 
-function estimateBytes(value: unknown, seen = new WeakSet<object>()): number {
-  if (value === null || value === undefined) return 4;
-  const kind = typeof value;
-  if (kind === 'string') return (value as string).length * 2;
-  if (kind === 'number' || kind === 'boolean') return 8;
-  if (kind !== 'object') return 8;
-  const obj = value as object;
-  if (seen.has(obj)) return 0;
-  seen.add(obj);
-  if (Array.isArray(obj)) {
-    let total = 16;
-    for (let i = 0; i < obj.length; i++) total += estimateBytes(obj[i], seen);
-    return total;
-  }
-  let total = 16;
-  for (const [k, v] of Object.entries(obj)) {
-    total += k.length * 2 + estimateBytes(v, seen);
-  }
-  return total;
-}
-
-function fallbackMeta(key: string): KeyMeta {
-  try {
-    const parts = JSON.parse(key) as unknown[];
-    if (Array.isArray(parts) && parts.length >= 9) {
-      return {
-        serverId: String(parts[0] ?? ''),
-        serverEpoch: String(parts[1] ?? ''),
-        league: String(parts[4] ?? ''),
-        publicKey: JSON.stringify([parts[0], parts[1], parts[4], parts[6], parts[7], parts[8]]),
-      };
-    }
-  } catch { /* Non-JSON test key falls back to its raw string. */ }
-  return { serverId: '', serverEpoch: '', league: '', publicKey: key };
+function estimateBytes(v: unknown, d = 0): number {
+  if (v == null || typeof v !== 'object') return typeof v === 'string' ? v.length * 2 : 8;
+  if (d > 12) return 0;
+  let n = 16;
+  if (Array.isArray(v)) for (const x of v) n += estimateBytes(x, d + 1);
+  else for (const k in v) n += k.length * 2 + estimateBytes((v as Record<string, unknown>)[k], d + 1);
+  return n;
 }
 
 export function normalized(value: unknown): unknown {
@@ -105,7 +77,7 @@ export function createReadSession(options: {
 } = {}) {
   const members = new Map<Member, SessionEnd>();
   const entries = new Map<string, Entry>();
-  const keyMeta = new Map<string, KeyMeta>();
+  const publicKeys = new Map<string, string>();
   const watchers = new Map<string, Set<(ended?: boolean) => void>>();
   const versions = new Map<string, ReadTopic>();
   const encoder = new TextEncoder();
@@ -115,10 +87,13 @@ export function createReadSession(options: {
   const maxEntries = options.maxEntries ?? 32;
   const maxBytes = options.maxBytes ?? 4 * 1024 * 1024;
   const ignore = () => undefined;
+  const dropStored = (entry: Entry) => {
+    if (entry.policy === 'persist' && entry.public) void options.storage?.remove(entry.key).catch(ignore);
+  };
   function remove(entry: Entry) {
     entries.delete(entry.key);
-    keyMeta.delete(entry.key);
-    if (entry.policy === 'persist' && entry.public) void options.storage?.remove(entry.key).catch(ignore);
+    publicKeys.delete(entry.key);
+    dropStored(entry);
   }
   function trim() {
     let bytes = [...entries.values()].reduce((sum, entry) => sum + entry.bytes, 0);
@@ -136,7 +111,7 @@ export function createReadSession(options: {
   function markStale(entry: Entry) {
     entry.stale = true;
     entry.serial++;
-    if (entry.policy === 'persist' && entry.public) void options.storage?.remove(entry.key).catch(ignore);
+    dropStored(entry);
   }
   function observe(tags: ReadTags) {
     for (const [key, version] of Object.entries(tags.league)) {
@@ -184,14 +159,14 @@ export function createReadSession(options: {
         identityContext = nextContext;
         for (const entry of entries.values()) {
           entry.context = nextContext;
-          entry.serverEpoch = next.serverEpoch;
+          entry.scope = identity;
           markStale(entry);
         }
         return;
       }
       for (const entry of entries.values()) {
-        if (entry.public && (entry.serverId !== next.serverId || entry.league !== next.league
-          || entry.serverEpoch !== next.serverEpoch)) remove(entry);
+        if (entry.public && (entry.scope.serverId !== next.serverId || entry.scope.league !== next.league
+          || entry.scope.serverEpoch !== next.serverEpoch)) remove(entry);
       }
       void options.storage?.retainScope?.(next.serverId, next.league).catch(ignore);
       endSession('identity changed');
@@ -206,10 +181,8 @@ export function createReadSession(options: {
       const versioned = `${command}@${schemaVersion}`;
       const fullKey = JSON.stringify([id.serverId, id.serverEpoch, id.accountId, id.authGeneration,
         id.league, id.view, season, versioned, normArgs]);
-      const publicKey = JSON.stringify([id.serverId, id.serverEpoch, id.league, season, versioned, normArgs]);
-      keyMeta.set(fullKey, {
-        serverId: id.serverId, serverEpoch: id.serverEpoch, league: id.league, publicKey,
-      });
+      publicKeys.set(fullKey, JSON.stringify([id.serverId, id.serverEpoch, id.league, season, versioned,
+        normArgs]));
       return fullKey;
     },
     watch(key: string, notify: (ended?: boolean) => void) {
@@ -241,12 +214,8 @@ export function createReadSession(options: {
       if (!identity) throw new RejectedRead();
       let entry = entries.get(key);
       if (!entry) {
-        const meta = keyMeta.get(key) ?? fallbackMeta(key);
-        entry = { key, ...spec, context: identityContext,
-          serverId: meta.serverId || identity.serverId,
-          serverEpoch: meta.serverEpoch || identity.serverEpoch,
-          league: meta.league || identity.league,
-          publicKey: meta.publicKey,
+        entry = { key, ...spec, context: identityContext, scope: identity,
+          publicKey: publicKeys.get(key) ?? key,
           dependencies: spec.dependencies.map(item => ({ ...item })),
           stale: true, serial: 0, bytes: 0, hasValue: false };
         entries.set(key, entry);
