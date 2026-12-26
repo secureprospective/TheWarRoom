@@ -3,11 +3,14 @@
 `twr` lets a person or an AI helper work a War Room league from a terminal. It
 never signs in, never makes tokens, and never confirms a change on its own.
 
-1. In The War Room, a signed-in commissioner verifies a fresh authenticator code,
-   opens league access, and chooses **AI helpers → Connect a helper**: what it may
-   do ("look and suggest" or "also record") and which franchise it acts for. The
-   desktop shows a connection line starting `twr1.` once. Only that person's
-   session can make or disconnect a helper (`/v1/auth/agent-token`, `/revoke`).
+1. In The War Room, the retired Wails desktop **AI helpers** UI was removed, and
+   the hosted PWA does not have a helper-minting screen. Instead, an authenticated
+   commissioner human session (with a fresh authenticator code when TOTP is
+   enabled) issues or revokes a helper token directly via
+   `POST /v1/auth/agent-token` and `POST /v1/auth/agent-token/revoke`, choosing
+   what it may do ("look and suggest" or "also record") and which franchise it
+   acts for. The response supplies a connection line starting `twr1.` once. Only
+   a human session can make or disconnect a helper.
 2. On the helper's computer:
 
    ```
@@ -46,13 +49,17 @@ twr workflow draft.queue.set --mode execute --json '{"players":[]}'
 The MCP tool `league_workflow` exposes the same command, mode and argument object.
 
 Bigger changes (G2/G3): `twr preview` adds a `confirmRequest` line starting
-`twrc1.`. The commissioner pastes it under **AI helpers → Confirm a helper's
-change**, sees the exact change, confirms, and hands back a code that works for
-that change only, for five minutes: `twr execute CHANGE.json --confirmation CODE`.
-If the league changed in between, the code no longer matches; preview again.
-Every call goes through `/v1/native/dispatch`, the same dispatch the desktop
-uses, so token scope, expiry and revocation are checked by the server each time.
-A revoked token stops both the CLI and a running `twr mcp` on the next call.
+`twrc1.`. The retired desktop **AI helpers → Confirm a helper's change** screen
+was removed, and the hosted PWA does **not** have a `twrc1.` confirm screen.
+Instead, an authenticated commissioner human session (with recent privileged
+auth when TOTP is enabled) posts the exact command and `tokenId` directly to
+`POST /v1/native/confirm` and hands back a five-minute code bound to that exact
+change: `twr execute CHANGE.json --confirmation CODE` (sent in
+`X-TWR-Human-Confirmation`). If the league changed in between, the code no
+longer matches; preview again. Every call goes through `/v1/native/dispatch`,
+the same hosted dispatch endpoint, so token scope, expiry and revocation are
+checked by the server each time. A revoked token stops both the CLI and a
+running `twr mcp` on the next call.
 
 Tests: `go test -race ./cmd/twr` runs both against a throwaway HTTPS league.
 

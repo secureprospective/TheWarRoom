@@ -1,5 +1,11 @@
 # Native desktop account access
 
+> **Historical reference:** The Wails `-native` desktop shell and its local
+> `/desktop/native` handler were retired in favor of the hosted PWA. The PWA
+> does **not** implement the desktop **AI helpers** screen or a `twrc1.` confirm
+> screen. The live server endpoints (`/v1/auth/agent-token`,
+> `/v1/auth/agent-token/revoke`, and `/v1/native/confirm`) remain active.
+
 Launch a hosted-only window with the origin and league ID supplied by the operator:
 
 ```sh
@@ -41,26 +47,30 @@ self-service desktop transport is not supplied by the current hosted API.
 
 ## AI helpers (commissioners)
 
-After verifying a fresh authenticator code and opening league access, a
-commissioner sees **AI helpers**:
+The retired desktop **AI helpers** UI (including **Confirm a helper's change**)
+was removed, and the hosted PWA does **not** have a `twrc1.` confirm screen.
+The live hosted server endpoints below remain active for authenticated
+commissioner human sessions (with recent privileged auth when TOTP is enabled):
 
-1. **Connect a helper.** Choose "look and suggest" (read, preview) or "also
-   record" (adds execute), and the franchise it acts for. The scope is every
-   catalog command `accounts.DelegableCommand` allows; roles, seats, credentials
-   and generic corrections are never delegable. The desktop shows the `twr connect`
-   command and a `twr1.` connection line once; the helper ID stays filled in.
-2. **Confirm a helper's change.** Paste the helper's `twrc1.` confirm request. The
-   screen shows the command, reason and arguments before anything is sent; Go
-   decodes and checks it again and posts it to `/v1/native/confirm`. The code
-   covers that exact change for five minutes.
-3. **Disconnect a helper** revokes its token at once.
+1. **Issue a helper token (`POST /v1/auth/agent-token`).** Choose "look and
+   suggest" (read, preview) or "also record" (adds execute), and the franchise
+   it acts for. The scope is every catalog command `accounts.DelegableCommand`
+   allows; roles, seats, credentials and generic corrections are never
+   delegable. The response returns a `twr1.` connection line once for
+   `twr connect`.
+2. **Confirm a helper's change (`POST /v1/native/confirm`).** `twr preview`
+   still prints a `twrc1.` `confirmRequest` for G2/G3 changes, but there is no
+   desktop or PWA `twrc1.` paste screen. An authenticated commissioner human
+   session posts the exact command and `tokenId` to `POST /v1/native/confirm`
+   and hands back the five-minute code (bound to that exact change) for
+   `twr execute CHANGE.json --confirmation CODE` (`X-TWR-Human-Confirmation`).
+3. **Revoke a helper (`POST /v1/auth/agent-token/revoke`)** stops its token at
+   once.
 
-The connection line is the only agent secret the webview ever shows, and only
-right after it is made. Device bearer and recent-auth proof stay in Go. CLI and
-MCP use: `cmd/twr/README.md`. Evidence:
-`TestDesktopConnectsConfirmsAndRevokesAnAIHelper` (real HTTPS: refused without
-fresh verification or league access, preview, unconfirmed G2 refused, confirmed
-G2 recorded, revoked helper refused) and `nativeHelpers.test.tsx`.
+Device bearer and recent-auth proof stay server-side / session-bound. CLI and
+MCP use: `cmd/twr/README.md`. Historical desktop evidence
+(`TestDesktopConnectsConfirmsAndRevokesAnAIHelper` and `nativeHelpers.test.tsx`)
+was removed with the Wails shell.
 
 ## Boundary and state ownership
 
