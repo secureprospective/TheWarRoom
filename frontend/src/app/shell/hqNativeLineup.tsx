@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { createHostedRoom, type HostedPort } from '../commissioner/hostedRoom';
+import { createHostedLineupRoom, type HostedPort } from '../commissioner/hostedRoom';
 import { newKey } from '../commissioner/forms';
 import { HoldToFire } from '../commissioner/HoldToFire';
 import { HQAct } from './HQAct';
@@ -7,7 +7,7 @@ import type { HQLineup } from './HQBoard';
 
 export function useNativeLineup(league: string, mine: string, lineup?: HQLineup, port?: HostedPort,
   canManage = true) {
-  const room = useMemo(() => createHostedRoom(league, mine, port), [league, mine, port]);
+  const room = useMemo(() => createHostedLineupRoom(league, mine, port), [league, mine, port]);
   const state = room.use();
   const [ids, setIds] = useState<string[]>();
   const [version, reset] = useState(0);

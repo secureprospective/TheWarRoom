@@ -101,7 +101,7 @@ export default function NativeFranchiseHQ({ league, mine, name, port, leave, emb
     const hosted = editor.state.reading;
     const decisions = reading.contractDecisions;
     if (!canManage || !hosted || !decisions || !editor.room.canChange() ||
-      hosted.rules.revision !== reading.revision || decisions.revision !== reading.revision) {
+      hosted.roster.revision !== reading.revision || decisions.revision !== reading.revision) {
       void editor.room.refresh(reading.week ?? 1);
       refresh(n => n + 1);
       return;

@@ -42,7 +42,16 @@ type Review = {
   preview: Preview | null;
   summary: string;
 };
+export type HostedRoomBase = {
+  label: string;
+  writable: boolean;
+  football: string;
+  readAt: number;
+};
 export type HostedLeagueReading = Pick<HostedReading, 'rules' | 'label' | 'writable' | 'football' | 'readAt'>;
+export type HostedLineupReading = Pick<HostedReading,
+  'lineup' | 'roster' | 'label' | 'writable' | 'football' | 'readAt'>;
+class MixedRevisionError extends Error {}
 type State<R> = {
   reading?: R;
   stale: boolean;
@@ -61,7 +70,17 @@ export function createHostedRoom(
   franchise: string,
   port: HostedPort = hostedWorkflow,
 ) {
-  return createRoom(league, franchise, port, week => readBundle(league, franchise, port, week));
+  return createRoom(league, franchise, port, (week, isCurrent) =>
+    readBundle(league, franchise, port, week, isCurrent), r => r.rules.revision);
+}
+
+export function createHostedLineupRoom(
+  league: string,
+  franchise: string,
+  port: HostedPort = hostedWorkflow,
+) {
+  return createRoom(league, franchise, port, week => readLineupBundle(league, franchise, port, week),
+    r => r.roster.revision);
 }
 
 export function createHostedLeagueRoom(league: string, port: HostedPort = hostedWorkflow) {
@@ -71,16 +90,40 @@ export function createHostedLeagueRoom(league: string, port: HostedPort = hosted
     if (rules.league !== league) throw new Error('Wrong league rules');
     return { rules, label: response.label, writable: response.writable,
       football: response.football, readAt: Date.now() };
-  });
+  }, r => r.rules.revision);
 }
 
-function createRoom<R extends HostedLeagueReading>(
-  league: string, franchise: string, port: HostedPort, readBundle: (week: number) => Promise<R>,
+function createRoom<R extends HostedRoomBase>(
+  league: string,
+  franchise: string,
+  port: HostedPort,
+  readBundle: (week: number, isCurrent: () => boolean) => Promise<R>,
+  revisionOf: (reading: R) => number,
 ) {
+  let activeTurn = 0;
+  let pendingMinRevision: number | undefined;
+  const readConsistent = async (week: number): Promise<R> => {
+    const turn = activeTurn;
+    const minRevision = pendingMinRevision;
+    const isCurrent = () => turn === activeTurn;
+    const readOnce = async () => {
+      const next = await readBundle(week, isCurrent);
+      if (minRevision !== undefined && revisionOf(next) < minRevision) {
+        throw new MixedRevisionError('League readings changed. Refresh again.');
+      }
+      return next;
+    };
+    try {
+      return await readOnce();
+    } catch (cause) {
+      if (!(cause instanceof MixedRevisionError) || !isCurrent()) throw cause;
+      return await readOnce();
+    }
+  };
   const query = createReadQuery('commissioner.TargetNativeLineup', {
     initial: (): State<R> => ({ stale: true, pending: false, error: '', message: '' }),
     retainErrorWhilePending: true,
-    read: (_league: string, _franchise: string, week: number, _at: string) => readBundle(week),
+    read: (_league: string, _franchise: string, week: number, _at: string) => readConsistent(week),
     accept: reading => ({ reading, stale: false }),
     failure: cause => {
       query.set({ stale: true, message: '' });
@@ -94,13 +137,18 @@ function createRoom<R extends HostedLeagueReading>(
   let generation = 0;
   let reviewing = false;
   let activeWeek = 1;
-  async function refresh(week = activeWeek) {
-    if (store.getState().pending) return;
+  async function refresh(week = activeWeek, minRevision?: number): Promise<boolean> {
+    if (store.getState().pending) return false;
     activeWeek = week;
-    generation++;
+    const turn = ++generation;
+    activeTurn = turn;
+    pendingMinRevision = minRevision;
     query.invalidate();
     store.setState({ review: undefined, market: undefined });
     await query.load([league, franchise, week, '']);
+    if (turn !== generation) return false;
+    pendingMinRevision = undefined;
+    return !store.getState().error;
   }
   const canChange = () => {
     const s = store.getState();
@@ -156,7 +204,7 @@ function createRoom<R extends HostedLeagueReading>(
       if (turn !== generation) return;
       if (
         market.league !== league ||
-        market.revision !== store.getState().reading?.rules.revision ||
+        market.revision !== revisionOf(store.getState().reading!) ||
         response.football !== store.getState().reading?.football ||
         !response.writable
       )
@@ -179,12 +227,14 @@ function createRoom<R extends HostedLeagueReading>(
     if (!canChange() || !s.review || s.review.preview?.blockers.length) return;
     const review = s.review;
     const turn = generation;
+    let recordedRevision: number | undefined;
     store.setState({ pending: true, review: undefined, error: '', errorCode: undefined });
     try {
       const request = { ...review.request, mode: 'execute' } as NativeRequest;
       const receipt = parseReceipt((await port(request, s.reading?.football)).data);
       if (turn !== generation) return;
       if (receipt.league !== league) throw new Error('Wrong league receipt');
+      recordedRevision = receipt.revision;
       store.setState({
         message: 'The server recorded your change. Refreshing the league.',
       });
@@ -201,7 +251,14 @@ function createRoom<R extends HostedLeagueReading>(
     } finally {
       if (turn === generation) store.setState({ pending: false });
     }
-    await refresh();
+    const refreshed = await refresh(activeWeek, recordedRevision);
+    if (!refreshed && store.getState().error) {
+      store.setState({
+        stale: true,
+        message: 'The server recorded your change, but refreshing the league failed. ' +
+          'Refresh before making another change.',
+      });
+    }
   }
   const cancel = () => {
     // A refresh, market read or submitted change must finish even if the editor closes.
@@ -210,11 +267,15 @@ function createRoom<R extends HostedLeagueReading>(
       return;
     }
     generation++;
+    activeTurn = generation;
+    pendingMinRevision = undefined;
     reviewing = false;
     store.setState({ pending: false, review: undefined });
   };
   const dispose = () => {
     generation++;
+    activeTurn = generation;
+    pendingMinRevision = undefined;
     reviewing = false;
     query.invalidate();
     store.setState({
@@ -238,71 +299,87 @@ function createRoom<R extends HostedLeagueReading>(
   };
 }
 export type HostedRoom = ReturnType<typeof createHostedRoom>;
+export type HostedLineupRoom = ReturnType<typeof createHostedLineupRoom>;
 
-async function readBundle(league: string, franchise: string, port: HostedPort, week: number) {
-  const assets = await port({
-    command: 'native.assets.read',
-    mode: 'read',
-    arguments: { league },
-  });
+function unavailableLineup(league: string, franchise: string, season: number, week: number,
+  revision: number): HostedLineup {
+  return {
+    available: false,
+    league,
+    franchise,
+    season,
+    week,
+    revision,
+    words: 'The lineup could not be read. Ask the server operator to check football evidence ' +
+      'for this season, then refresh.',
+    verdict: 'Lineup changes are unavailable.',
+    starters: [],
+    bench: [],
+  };
+}
+
+async function readLineupBundle(league: string, franchise: string, port: HostedPort,
+  week: number): Promise<HostedLineupReading> {
+  const [assets, lineup] = await Promise.all([
+    port({ command: 'native.assets.read', mode: 'read', arguments: { league } }),
+    port({ command: 'lineup.read', mode: 'read', arguments: { league, franchise, week, at: '' } })
+      .catch(() => null),
+  ]);
+  const roster = parseHostedRoster(assets.data);
+  const parsedLineup = lineup === null
+    ? unavailableLineup(league, franchise, roster.season, week, roster.revision)
+    : parseHostedLineup(lineup.data);
+  const football = lineup?.football ?? assets.football;
+  if (
+    parsedLineup.league !== league ||
+    parsedLineup.franchise !== franchise ||
+    roster.league !== league ||
+    parsedLineup.revision !== roster.revision ||
+    assets.football !== football
+  ) {
+    throw new MixedRevisionError('League readings changed. Refresh again.');
+  }
+  return {
+    roster,
+    lineup: parsedLineup,
+    label: lineup?.label ?? assets.label,
+    writable: assets.writable && (lineup?.writable ?? true),
+    football,
+    readAt: Date.now(),
+  };
+}
+
+async function readBundle(league: string, franchise: string, port: HostedPort, week: number,
+  isCurrent: () => boolean = () => true) {
+  const round1: NativeRequest[] = [
+    { command: 'native.assets.read', mode: 'read', arguments: { league } },
+    { command: 'lineup.read', mode: 'read', arguments: { league, franchise, week, at: '' } },
+    { command: 'native.reserve.check', mode: 'read', arguments: { league } },
+    { command: 'draft.read', mode: 'read', arguments: {
+      league, franchise, season: 0, at: '0001-01-01T00:00:00Z',
+    } },
+    { command: 'commish.rules.read', mode: 'read', arguments: { league } },
+    { command: 'bids.read', mode: 'read', arguments: { league, franchise } },
+    { command: 'waivers.read', mode: 'read', arguments: { league, franchise, at: new Date().toISOString() } },
+    { command: 'trades.read', mode: 'read', arguments: { league, viewer: franchise } },
+  ];
+  const [assets, lineupReply, reserves, draft, rules, bids, waivers, trades] = await Promise.all(
+    round1.map(request => request.command === 'lineup.read'
+      ? port(request).catch(() => null)
+      : port(request)),
+  );
+  if (!assets || !reserves || !draft || !rules || !bids || !waivers || !trades) {
+    throw new Error('Could not read league bundle.');
+  }
+  const lineup = lineupReply ?? { ...assets, data: null };
+  if (!isCurrent()) throw new Error('Read superseded.');
   const roster = parseHostedRoster(assets.data);
   const season = roster.season;
-  const requests: NativeRequest[] = [
-    {
-      command: 'lineup.read',
-      mode: 'read',
-      arguments: { league, franchise, week, at: '' },
-    },
-    {
-      command: 'native.reserve.check',
-      mode: 'read',
-      arguments: { league },
-    },
-    {
-      command: 'draft.read',
-      mode: 'read',
-      arguments: {
-        league,
-        franchise,
-        season: 0,
-        at: '0001-01-01T00:00:00Z',
-      },
-    },
-    { command: 'commish.rules.read', mode: 'read', arguments: { league } },
-    {
-      command: 'bids.read',
-      mode: 'read',
-      arguments: { league, franchise },
-    },
-    {
-      command: 'waivers.read',
-      mode: 'read',
-      arguments: { league, franchise, at: new Date().toISOString() },
-    },
-    {
-      command: 'trades.read',
-      mode: 'read',
-      arguments: { league, viewer: franchise },
-    },
-    {
-      command: 'results.read',
-      mode: 'read',
-      arguments: { league, season, week },
-    },
-    {
-      command: 'standings.read',
-      mode: 'read',
-      arguments: { league, season },
-    },
-  ];
-  const results = await Promise.all(
-    requests.map((request) =>
-      request.command === 'lineup.read'
-        ? port(request).catch(() => ({ ...assets, data: null }))
-        : port(request),
-    ),
-  );
-  const [lineup, reserves, draft, rules, bids, waivers, trades, games, standings] = results;
+  const [games, standings] = await Promise.all([
+    port({ command: 'results.read', mode: 'read', arguments: { league, season, week } }),
+    port({ command: 'standings.read', mode: 'read', arguments: { league, season } }),
+  ]);
+  const allReplies = [lineup, reserves, draft, rules, bids, waivers, trades, games, standings];
   const reading: HostedReading = {
     markets: {
       bids: parseHostedBids(bids.data),
@@ -311,29 +388,15 @@ async function readBundle(league: string, franchise: string, port: HostedPort, w
       results: parseHostedResults(games.data),
       standings: parseHostedStandings(standings.data),
     },
-    lineup:
-      lineup.data === null
-        ? {
-            available: false,
-            league,
-            franchise,
-            season,
-            week,
-            revision: roster.revision,
-            words:
-              'The lineup could not be read. Ask the server operator to check football evidence ' +
-            'for this season, then refresh.',
-            verdict: 'Lineup changes are unavailable.',
-            starters: [],
-            bench: [],
-          }
-        : parseHostedLineup(lineup.data),
+    lineup: lineup.data === null
+      ? unavailableLineup(league, franchise, season, week, roster.revision)
+      : parseHostedLineup(lineup.data),
     roster,
     reserves: parseHostedReserves(reserves.data),
     draft: parseDraft(draft.data),
     rules: parseRules(rules.data),
     label: lineup.label,
-    writable: results.every((r) => r.writable),
+    writable: allReplies.every(r => r.writable),
     football: lineup.football,
     readAt: Date.now(),
   };
@@ -344,15 +407,17 @@ async function readBundle(league: string, franchise: string, port: HostedPort, w
     reading.rules.league !== league ||
     reading.roster.league !== league ||
     [reading.lineup, reading.draft, reading.rules, ...Object.values(reading.markets)].some(
-      (r) => r.revision !== roster.revision,
+      r => r.revision !== roster.revision,
     ) ||
-    Object.values(reading.markets).some((r) => r.league !== league) ||
+    Object.values(reading.markets).some(r => r.league !== league) ||
     [reading.markets.bids, reading.markets.waivers, reading.markets.trades].some(
-      (r) => r.franchise !== franchise,
+      r => r.franchise !== franchise,
     ) ||
-    results.some((r) => r.football !== reading.football)
-  )
-    throw new Error('League readings changed. Refresh again.');
+    assets.football !== reading.football ||
+    allReplies.some(r => r.football !== reading.football)
+  ) {
+    throw new MixedRevisionError('League readings changed. Refresh again.');
+  }
   return reading;
 }
 
