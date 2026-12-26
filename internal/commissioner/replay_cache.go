@@ -142,9 +142,8 @@ func foldLineups(records []Record, memo *governanceCache) (map[lineupScopeKey]Re
 func (c *lineupsCache) load(records []Record, memo *governanceCache) (map[lineupScopeKey]RecordedLineup, error) {
 	c.mu.Lock()
 	if c.loadFn == nil {
-		snap := slices.Clone(records)
 		c.loadFn = sync.OnceValues(func() (map[lineupScopeKey]RecordedLineup, error) {
-			return foldLineups(snap, memo)
+			return foldLineups(records, memo)
 		})
 	}
 	fn := c.loadFn
@@ -155,9 +154,8 @@ func (c *lineupsCache) load(records []Record, memo *governanceCache) (map[lineup
 func (c *scoresCache) load(records []Record) *scoreIndex {
 	c.mu.Lock()
 	if c.loadFn == nil {
-		snap := slices.Clone(records)
 		c.loadFn = sync.OnceValue(func() *scoreIndex {
-			return newScoreIndex(snap)
+			return newScoreIndex(records)
 		})
 	}
 	fn := c.loadFn
@@ -285,9 +283,8 @@ func cachedGovernance(records []Record, fold func([]Record) (governance.State, e
 		if memo.views == nil || len(memo.views) >= maxGovernanceViews {
 			memo.views = map[governanceMemoKey]*governanceEntry{}
 		}
-		snap := slices.Clone(records)
 		entry = &governanceEntry{load: sync.OnceValues(func() (governance.State, error) {
-			return fold(snap)
+			return fold(records)
 		})}
 		memo.views[key] = entry
 	}
@@ -303,9 +300,8 @@ func cachedGovernanceAt(records []Record, cut int, memo *governanceCache, fold f
 		if memo.atViews == nil || len(memo.atViews) >= maxGovernanceViews {
 			memo.atViews = map[governanceAtKey]*governanceEntry{}
 		}
-		prefix := slices.Clone(records[:cut:cut])
 		entry = &governanceEntry{load: sync.OnceValues(func() (governance.State, error) {
-			return fold(prefix)
+			return fold(records[:cut:cut])
 		})}
 		memo.atViews[key] = entry
 	}
