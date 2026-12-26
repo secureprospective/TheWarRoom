@@ -21,7 +21,7 @@ type Part<T> = { value?: T; error?: string };
 export type LeagueJobs = { open: number; now: number };
 export type LeagueReading = { pulse: Part<NativePulse>; season: Part<PulseSeason>;
   activity: Part<PulseActivity>; chatLink?: Part<string>; jobs?: Part<LeagueJobs>;
-  status?: Part<LeagueStatus> };
+  status?: Part<LeagueStatus>; rosters?: Map<string, LeagueRosterPlayer[]> };
 /** LeagueStatus is the NFL player status read narrowed to players on this league's rosters. */
 export type LeagueStatus = { read: PlayerStatus; names: Map<string, string> };
 export type LeagueRosterPlayer = { id: string; name: string; position: string };
@@ -41,7 +41,10 @@ export async function readLeague(league: string, mine: string, commissioner: boo
   const prefetched = p?.recentResults
     ? Object.fromEntries(p.recentResults.map(r => [r.week, r]))
     : undefined;
-  const [season, activity, jobs, status, chatLink] = await Promise.all([
+  const assetsPromise = part(async () =>
+    parseHostedRoster((await port({ command: 'native.assets.read', mode: 'read',
+      arguments: { league } })).data));
+  const [season, activity, jobs, assets, statusRead, chatLink] = await Promise.all([
     p ? part(() => readPulseSeason(league, p.season, through, port, prefetched))
       : Promise.resolve({ error: pulse.error }),
     part(() => readPulseActivity(league, port)),
@@ -50,25 +53,40 @@ export async function readLeague(league: string, mine: string, commissioner: boo
       const jobs = parseJobs(r.data).jobs.filter(job => job.state !== 'unbuilt');
       return { open: jobs.length, now: jobs.filter(job => job.state === 'live').length };
     }) : Promise.resolve(undefined),
-    part(async () => {
-      const [read, assets] = await Promise.all([readPlayerStatus(league, port),
-        port({ command: 'native.assets.read', mode: 'read', arguments: { league } })]);
-      const names = new Map(parseHostedRoster(assets.data).players.map(p => [p.id, p.name]));
-      return { read, names };
-    }),
+    assetsPromise,
+    part(() => readPlayerStatus(league, port)),
     part(() => readChatLink(league, port)),
   ]);
-  return { pulse, season, activity, status, chatLink, ...(jobs ? { jobs } : {}) };
+  const rosters = assets.value ? rostersFromParsed(assets.value) : undefined;
+  const status: Part<LeagueStatus> = statusRead.value && assets.value
+    ? { value: { read: statusRead.value,
+      names: new Map(assets.value.players.map(pl => [pl.id, pl.name])) } }
+    : { error: statusRead.error ?? assets.error };
+  return { pulse, season, activity, status, chatLink, ...(rosters ? { rosters } : {}),
+    ...(jobs ? { jobs } : {}) };
+}
+
+function rostersFromParsed(r: ReturnType<typeof parseHostedRoster>): Map<string, LeagueRosterPlayer[]> {
+  const positions = new Map(r.identities.map(i => [i.player, i.position ?? '']));
+  const out = new Map<string, LeagueRosterPlayer[]>();
+  for (const p of r.players) {
+    const list = out.get(p.franchise) ?? [];
+    list.push({ id: p.id, name: p.name, position: positions.get(p.id) ?? '' });
+    out.set(p.franchise, list);
+  }
+  return out;
+}
+
+/** rostersFromAssets indexes every franchise's roster from one native.assets.read payload. */
+export function rostersFromAssets(data: unknown): Map<string, LeagueRosterPlayer[]> {
+  return rostersFromParsed(parseHostedRoster(data));
 }
 
 /** readTeamRoster lists one franchise's players from the existing native.assets.read. */
 export async function readTeamRoster(league: string, franchise: string,
   port: HostedPort = hostedWorkflow): Promise<LeagueRosterPlayer[]> {
-  const r = parseHostedRoster((await port({ command: 'native.assets.read', mode: 'read',
-    arguments: { league } })).data);
-  const positions = new Map(r.identities.map(i => [i.player, i.position ?? '']));
-  return r.players.filter(p => p.franchise === franchise)
-    .map(p => ({ id: p.id, name: p.name, position: positions.get(p.id) ?? '' }));
+  const data = (await port({ command: 'native.assets.read', mode: 'read', arguments: { league } })).data;
+  return rostersFromAssets(data).get(franchise) ?? [];
 }
 
 type Props = { league?: LeagueChoice; port?: HostedPort;
@@ -137,7 +155,9 @@ export function LeagueTab({ league, port = hostedWorkflow, read, readWeek, readR
       port={port} onClose={() => setReporting(false)} />}
     {team && pulse && <TeamSheet team={team} mine={mine} commissioner={commissioner} league={league.id}
       port={port} status={reading.status?.value?.read}
-      readRoster={readRoster ?? ((l, f) => readTeamRoster(l, f, port))}
+      readRoster={readRoster ?? ((l, f) => reading.rosters
+        ? Promise.resolve(reading.rosters.get(f) ?? [])
+        : readTeamRoster(l, f, port))}
       season={pulse.season} week={pulse.week}
       seat={pulse.seats.find(seat => seat.franchise === team.franchise)}
       readProjections={readProjections ?? ((l, s, w, ids) => readPulseProjections(l, s, w, ids, port))}

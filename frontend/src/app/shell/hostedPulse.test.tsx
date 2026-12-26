@@ -133,6 +133,7 @@ it('opens hosted Now, refreshes active reads except odds, shows Race and returns
   const port = fakePort();
   await act(async () => root.render(<HostedLeague league="test" franchise="a" name="Alpha"
     role="Owner" port={port} />));
+  const beforeLineup = count(port, 'lineup.read');
   await openNode('League Pulse');
   expect(host.textContent).toContain('Starter 2');
   expect(host.textContent).toContain('20.0');
@@ -140,7 +141,7 @@ it('opens hosted Now, refreshes active reads except odds, shows Race and returns
   expect(host.textContent).toContain('NFL live');
   expect(host.textContent).toContain('Scores follow the league server as it publishes them');
   expect(host.textContent).not.toContain('unavailable');
-  expect(count(port, 'lineup.read')).toBe(1);
+  expect(count(port, 'lineup.read') - beforeLineup).toBe(1);
   const commands = ['native.directory.read', 'week.read', 'schedule.franchise.read', 'standings.read',
     'bracket.read', 'odds.read', 'results.read', 'lineup.read', 'projections.read', 'nfl.games.read',
     'nfl.game.read'];
@@ -263,8 +264,9 @@ it.each(['Commissioner', 'Co-commissioner'])('reads both lineups for %s', async 
   const port = fakePort();
   await act(async () => root.render(<HostedLeague league="test" franchise="a" name="Alpha"
     role={role} port={port} />));
+  const beforeLineup = count(port, 'lineup.read');
   await openNode('League Pulse');
-  expect(count(port, 'lineup.read')).toBe(2);
+  expect(count(port, 'lineup.read') - beforeLineup).toBe(2);
   expect(host.textContent).toContain('Starter 2');
   expect(events).not.toHaveBeenCalled();
 });
@@ -657,4 +659,55 @@ it('logs a failed pre-game read at debug level and keeps rendering the preview g
   await act(async () => followGame!('BUF-KC'));
   expect(debug).toHaveBeenCalledWith('Pre-game read failed:', expect.any(Error));
   expect(host.textContent).toBe('BUF|');
+});
+
+it('caps Pulse retries at 4 attempts, clears retrying text, and pauses when hidden or offline', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const port = vi.fn<HostedPort>().mockRejectedValue(new Error('Server offline'));
+  const dirCalls = () => port.mock.calls.filter(([r]) => r.command === 'native.directory.read').length;
+  try {
+    await act(async () => root.render(<NativeLeaguePulse league="test" mine="a" serverTime
+      port={port} leave={() => {}} />));
+    expect(dirCalls()).toBe(1);
+    expect(host.textContent).toContain('retrying');
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000 + 10000 + 20000 + 30000); });
+    expect(dirCalls()).toBe(5);
+    expect(host.textContent).not.toContain('retrying');
+    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+    expect(dirCalls()).toBe(5);
+
+    const online = Object.getOwnPropertyDescriptor(navigator, 'onLine');
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    await act(async () => { window.dispatchEvent(new Event('offline')); });
+    expect(host.textContent).not.toContain('retrying');
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    expect(host.textContent).toContain('retrying');
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(dirCalls()).toBe(6);
+    if (online) Object.defineProperty(navigator, 'onLine', online);
+    else Reflect.deleteProperty(navigator, 'onLine');
+  } finally { vi.useRealTimers(); }
+});
+
+it('retries scores without re-reading native.directory.read when only results.read fails', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const fallback = fakePort();
+  const port = vi.fn<HostedPort>(async request => {
+    if (request.command === 'results.read') throw new Error('scores temporarily unavailable');
+    return fallback(request);
+  });
+  const countCmd = (cmd: string) => port.mock.calls.filter(([r]) => r.command === cmd).length;
+  try {
+    await act(async () => root.render(<NativeLeaguePulse league="test" mine="a" serverTime
+      port={port} leave={() => {}} />));
+    const dirs = countCmd('native.directory.read');
+    const results = countCmd('results.read');
+    expect(results).toBeGreaterThanOrEqual(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(countCmd('native.directory.read')).toBe(dirs);
+    expect(countCmd('results.read')).toBeGreaterThan(results);
+  } finally { vi.useRealTimers(); }
 });

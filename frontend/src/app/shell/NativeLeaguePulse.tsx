@@ -75,14 +75,17 @@ function HostedPulse(scope: PulseScope & { tab?: PulseTab }) {
 /** HostedBody reads the server's NFL scoreboard alongside the league reads and rereads it on every
  *  Pulse refresh, so a scores topic moves the games list with the matchups. */
 function HostedBody({ scope, changes }: { scope: PulseScope & { tab?: PulseTab };
-  changes: { onChange: (load: () => void) => () => void; refresh: () => void } }) {
+  changes: { onChange: (load: () => void) => () => void; refresh: () => void;
+    refreshScores: () => void } }) {
   const live = useHostedGames(scope.league, scope.port ?? hostedWorkflow, changes.onChange);
-  return <PulseBody {...scope} refresh={changes.refresh} live={live} />;
+  return <PulseBody {...scope} refresh={changes.refresh} refreshScores={changes.refreshScores} live={live} />;
 }
+
+const RETRY_DELAYS = [5000, 10000, 20000, 30000] as const;
 
 function PulseBody(scope: PulseScope & { tab?: PulseTab;
   live: HostedGamesState & { prefer?: (key: string) => void };
-  refresh?: () => void }) {
+  refresh?: () => void; refreshScores?: () => void }) {
   const port = scope.port ?? hostedWorkflow;
   const tab: PulseTab = scope.tab ?? 'now';
   const [chosen, chooseWeek] = useState<number>();
@@ -120,17 +123,53 @@ function PulseBody(scope: PulseScope & { tab?: PulseTab;
       : Promise.reject(new PulseWaiting(reading?.weekNote ||
         'The league has not said which week it is playing.')));
   const errored = Boolean(league.error || (week && results.error) || live.error);
+  const hasLeagueError = Boolean(league.error);
+  const [retrying, setRetrying] = useState(false);
   useEffect(() => {
-    if (!scope.serverTime || !scope.refresh || !errored) return;
-    let timer: ReturnType<typeof setTimeout>;
+    if (!scope.serverTime || (!scope.refresh && !scope.refreshScores) || !errored) {
+      setRetrying(false);
+      return;
+    }
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
-    const retry = () => {
-      const delay = [5000, 10000, 20000, 30000][Math.min(attempt++, 3)];
-      timer = setTimeout(() => { scope.refresh?.(); retry(); }, delay);
+    const paused = () =>
+      (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+      || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    const clear = () => { if (timer !== undefined) { clearTimeout(timer); timer = undefined; } };
+    const schedule = () => {
+      if (stopped || paused() || attempt >= RETRY_DELAYS.length) {
+        setRetrying(false);
+        return;
+      }
+      setRetrying(true);
+      const delay = RETRY_DELAYS[attempt++];
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (stopped || paused()) { setRetrying(false); return; }
+        if (hasLeagueError) scope.refresh?.();
+        else scope.refreshScores?.();
+        schedule();
+      }, delay);
     };
-    retry();
-    return () => clearTimeout(timer);
-  }, [errored, scope.refresh, scope.serverTime]);
+    const onVisibility = () => {
+      if (paused()) { clear(); setRetrying(false); }
+      else if (timer === undefined) schedule();
+    };
+    const onOffline = () => { clear(); setRetrying(false); };
+    const onOnline = () => { attempt = 0; clear(); schedule(); };
+    schedule();
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      stopped = true;
+      clear();
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [errored, hasLeagueError, scope.refresh, scope.refreshScores, scope.serverTime]);
   if (scope.v3 && tab === 'race') return <>
     <LeagueChat link={chat.reading} />
     <PulseTabs tab={tab} navigate={scope.navigate} badge={scope.v3.badge} kind={scope.v3.kind} />
@@ -223,7 +262,7 @@ function PulseBody(scope: PulseScope & { tab?: PulseTab;
           </div>}
           <span className="msg">{reading?.standings?.words ?? reading?.weekNote ?? ''}
             {odds.error ? ' · Playoff odds: unavailable.' : ''}
-            {scope.serverTime && errored ? ' · retrying' : ''}</span>
+            {scope.serverTime && retrying ? ' · retrying' : ''}</span>
           <span className="sp" />
           <span className="src">reads only · nothing here changes the league</span>
         </div>

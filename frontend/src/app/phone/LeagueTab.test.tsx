@@ -325,3 +325,55 @@ it.each(['https://discord.com/invite/league', ''])('shows league chat only when 
   expect(open).toHaveBeenCalledWith(link, '_blank', 'noopener,noreferrer');
   open.mockRestore();
 });
+
+it('reuses native.assets.read across TeamSheet openings (1 call for 2 teams)', async () => {
+  let assetCalls = 0;
+  const port = vi.fn(async (req: { command: string }) => {
+    if (req.command === 'native.assets.read') {
+      assetCalls++;
+      return { label: 'League', writable: true, football: 'pin', data: {
+        league: 'lg', revision: 1, seeded: true, pool: [],
+        identities: [
+          { player: 'p1', franchise: 'b', side: 'off', name: 'Ace Runner', position: 'RB' },
+          { player: 'p2', franchise: 'c', side: 'off', name: 'Star Passer', position: 'QB' },
+        ],
+        snapshot: { season: 2026, franchises: [], picks: [], pool: [], players: [
+          { id: 'p1', name: 'Ace Runner', franchise: 'b', status: 'ROSTER',
+            salaryCents: 100, expirationYear: 2027 },
+          { id: 'p2', name: 'Star Passer', franchise: 'c', status: 'ROSTER',
+            salaryCents: 100, expirationYear: 2027 },
+        ] },
+      } };
+    }
+    if (req.command === 'native.directory.read') {
+      return { label: 'League', writable: true, football: 'pin', data: {
+        league: 'lg', name: 'Test', revision: 1, rosterSeason: 2026, franchises: [
+          { franchise: 'a', name: 'Alpha', abbreviation: 'ALP' },
+          { franchise: 'b', name: 'Bravo', abbreviation: 'BRV' },
+          { franchise: 'c', name: 'Charlie', abbreviation: 'CHR' },
+        ],
+      } };
+    }
+    if (req.command === 'standings.read') {
+      return { label: 'League', writable: true, football: 'pin', data: {
+        league: 'lg', name: 'Test', season: 2026, revision: 1, words: 'Ready', status: 'Ready',
+        through: 1, decided: 1, pending: 0, criteria: [], noData: [],
+        computed: ['a', 'b', 'c'].map((franchise, i) => ({
+          franchise, name: ['Alpha', 'Bravo', 'Charlie'][i], rank: i + 1,
+          wins: 1, losses: 0, ties: 0, record: '1-0', pointsFor: 100, pointsWords: '', why: [],
+        })),
+      } };
+    }
+    throw new Error(`offline ${req.command}`);
+  });
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root!.render(<LeagueTab league={owner} port={port as never} />));
+  await vi.waitFor(() => expect(host!.textContent).toContain('Bravo'));
+  await click(/Bravo: owner and record/);
+  expect(document.querySelector('dialog')?.textContent).toContain('Ace Runner');
+  await click(/^Close$/, document.querySelector('dialog')!);
+  await click(/Charlie: owner and record/);
+  expect(document.querySelector('dialog')?.textContent).toContain('Star Passer');
+  expect(assetCalls).toBe(1);
+});

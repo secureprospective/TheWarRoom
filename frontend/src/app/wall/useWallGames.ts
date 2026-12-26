@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { HostedPort } from '../commissioner/hostedRoom';
+import { poll } from '../data/query';
 import { parseHostedGame, parseHostedGames, type Game } from '../now/liveContract';
 import { useNow } from '../shell/hostedGames';
 import { pickGames } from './pickGames';
@@ -17,7 +18,7 @@ export type WallRead = {
 export const wallPollMs = 20_000;
 
 /** useWallGames reads the NFL board, then the detail of each picked game, the way LiveTab does
- *  (`nfl.games.read`, then `nfl.game.read` per game), reloading on every change topic and on a timer. */
+ *  (`nfl.games.read`, then `nfl.game.read` per game), reloading without overlap on topics and a poll. */
 export function useWallGames(league: string, port: HostedPort, cap: number,
   onChange: (load: () => void) => () => void, pollMs = wallPollMs): WallRead {
   const [held, setHeld] = useState<Omit<WallRead, 'picked' | 'allGames'>>({ detail: {}, error: '' });
@@ -25,7 +26,11 @@ export function useWallGames(league: string, port: HostedPort, cap: number,
   useEffect(() => {
     let live = true;
     let generation = 0;
+    let running = false;
+    let again = false;
     const load = async () => {
+      if (running) { again = true; return; }
+      running = true;
       const request = ++generation;
       const current = () => live && request === generation;
       try {
@@ -41,12 +46,17 @@ export function useWallGames(league: string, port: HostedPort, cap: number,
       } catch (e: unknown) {
         const error = e instanceof Error ? e.message : String(e);
         if (current()) setHeld(prior => ({ ...prior, error }));
+      } finally {
+        running = false;
+        if (live && again) {
+          again = false;
+          void load();
+        }
       }
     };
-    void load();
+    const stopPoll = poll(load, pollMs);
     const off = onChange(() => { void load(); });
-    const timer = setInterval(() => { void load(); }, pollMs);
-    return () => { live = false; off(); clearInterval(timer); };
+    return () => { live = false; off(); stopPoll(); };
   }, [league, port, cap, onChange, pollMs]);
   const allGames = (held.board ?? []).map(g => held.detail[g.id] ?? g);
   const picked = pickGames(held.board ?? [], cap, now).map(g => held.detail[g.id] ?? g);
