@@ -192,8 +192,14 @@ func (c *invalidationCache) get(ctx context.Context, league string, head int64, 
 		if err != nil {
 			return nil, time.Time{}, false, fmt.Errorf("wait for invalidation snapshot: %w", err)
 		}
-		if !joined || !res.ok {
+		if !joined {
 			return res.snap, res.next, res.ok, nil
+		}
+		if !res.ok {
+			if res.snap != nil && res.snap.head >= head {
+				return res.snap, res.next, false, nil
+			}
+			continue
 		}
 		if snap, next, ok := matchInvalidationSnap(res.snap, head, now, kickoffs); ok {
 			return snap, next, true, nil

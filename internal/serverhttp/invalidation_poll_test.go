@@ -454,3 +454,62 @@ func TestInvalidationHandlerDropsCacheOnLastStreamCloseAndRefusal(t *testing.T) 
 	_ = authStream.Body.Close()
 	waitEmpty("after closing authorized stream")
 }
+
+func TestInvalidationCacheJoinedUntimedReadChecksHead(t *testing.T) {
+	at := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	var loads atomic.Int32
+	started1 := make(chan struct{})
+	release1 := make(chan struct{})
+	load := func(context.Context) ([]commissioner.Record, error) {
+		if loads.Add(1) == 1 {
+			close(started1)
+			<-release1
+		}
+		return []commissioner.Record{}, nil
+	}
+	cache := newInvalidationCache()
+	type res struct {
+		head int64
+		ok   bool
+		err  error
+	}
+	ch1 := make(chan res, 1)
+	ch2 := make(chan res, 1)
+	go func() {
+		snap, _, ok, err := cache.get(t.Context(), "league.u", 1, at, nil, load)
+		var h int64
+		if snap != nil {
+			h = snap.head
+		}
+		ch1 <- res{head: h, ok: ok, err: err}
+	}()
+	<-started1
+	go func() {
+		snap, _, ok, err := cache.get(t.Context(), "league.u", 2, at, nil, load)
+		var h int64
+		if snap != nil {
+			h = snap.head
+		}
+		ch2 <- res{head: h, ok: ok, err: err}
+	}()
+	deadline := time.Now().Add(time.Second)
+	for cache.flights.Waiters() < 2 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if got := cache.flights.Waiters(); got != 2 {
+		close(release1)
+		t.Fatalf("waiters = %d, want 2", got)
+	}
+	close(release1)
+	r1 := <-ch1
+	r2 := <-ch2
+	if r1.err != nil || r1.ok || r1.head != 1 {
+		t.Fatalf("caller 1 = %+v, want head=1 ok=false err=nil", r1)
+	}
+	if r2.err != nil || r2.ok || r2.head != 2 {
+		t.Fatalf("caller 2 = %+v, want head=2 ok=false err=nil", r2)
+	}
+	if got := loads.Load(); got != 2 {
+		t.Fatalf("loads = %d, want 2", got)
+	}
+}
