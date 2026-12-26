@@ -373,10 +373,10 @@ it('reuses native.assets.read across TeamSheet openings (1 call for 2 teams)', a
   await act(async () => root!.render(<LeagueTab league={owner} port={port as never} />));
   await vi.waitFor(() => expect(host!.textContent).toContain('Bravo'));
   await click(/Bravo: owner and record/);
-  expect(document.querySelector('dialog')?.textContent).toContain('Ace Runner');
+  await vi.waitFor(() => expect(document.querySelector('dialog')?.textContent).toContain('Ace Runner'));
   await click(/^Close$/, document.querySelector('dialog')!);
   await click(/Charlie: owner and record/);
-  expect(document.querySelector('dialog')?.textContent).toContain('Star Passer');
+  await vi.waitFor(() => expect(document.querySelector('dialog')?.textContent).toContain('Star Passer'));
   expect(assetCalls).toBe(1);
 });
 
@@ -428,7 +428,7 @@ it('refreshes TeamSheet roster on league and team topics while ignoring scores',
   await act(async () => root!.render(<LeagueTab league={owner} port={port as never} />));
   await vi.waitFor(() => expect(host!.textContent).toContain('Bravo'));
   await click(/Bravo: owner and record/);
-  expect(document.querySelector('dialog')?.textContent).toContain('Ace Runner');
+  await vi.waitFor(() => expect(document.querySelector('dialog')?.textContent).toContain('Ace Runner'));
   expect(assetCalls).toBe(1);
   calls.length = 0;
   await act(async () => { emit([{ league: 'lg', kind: 'scores', version: '2' }]); });
