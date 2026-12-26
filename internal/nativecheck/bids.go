@@ -218,7 +218,8 @@ func (p BidPolicy) salaryRefusal(in BidProposal, f BidFacts, _ *BidVerdict) stri
 	return ""
 }
 
-// MinimumSalary reads the native contract minimum for the player's experience.
+// MinimumSalary reads the native contract minimum from the league's rule table for the player's
+// experience. MFL leagues use the fixed §6 table in bid.MinimumSalary instead.
 func MinimumSalary(table []leaguerules.ExperienceSalary, years int) (domain.Money, bool) {
 	for _, row := range table {
 		if row.Minimum.State != leaguerules.IsKnown || row.Years.Min.State != leaguerules.IsKnown ||
