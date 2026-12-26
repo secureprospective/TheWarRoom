@@ -545,3 +545,92 @@ it(
     }
   },
 );
+
+it('shows fresh roster after switching leagues A -> B -> A and after sign-out', async () => {
+  const listeners: ((topics: ReadTopic[]) => void)[] = [];
+  const spy = vi.spyOn(hostedReads, 'onHostedTopics').mockImplementation(listener => {
+    listeners.push(listener);
+    return () => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); };
+  });
+  const emit = (topics: ReadTopic[]) => { for (const fn of [...listeners]) fn(topics); };
+  const leagueA: LeagueChoice = {
+    id: 'lg-a', name: 'League A', app: true, franchise: 'a', role: 'Owner',
+  };
+  const leagueB: LeagueChoice = {
+    id: 'lg-b', name: 'League B', app: true, franchise: 'a', role: 'Owner',
+  };
+  let nameA = 'First Man';
+  let assetsA = 0;
+  const port = vi.fn(async (req: { command: string; arguments?: { league?: string } }) => {
+    const id = req.arguments?.league ?? 'lg-a';
+    const isA = id === 'lg-a';
+    const second = isA ? 'Bravo' : 'Delta';
+    if (req.command === 'native.assets.read') {
+      if (isA) assetsA++;
+      const name = isA ? nameA : 'Other Guy';
+      return { label: 'League', writable: true, football: 'pin', data: {
+        league: id, revision: assetsA + 1, seeded: true, pool: [],
+        identities: [{ player: 'p1', franchise: 'b', side: 'off', name, position: 'RB' }],
+        snapshot: { season: 2026, franchises: [], picks: [], pool: [], players: [
+          { id: 'p1', name, franchise: 'b', status: 'ROSTER', salaryCents: 100, expirationYear: 2027 },
+        ] },
+      } };
+    }
+    if (req.command === 'native.directory.read') {
+      return { label: 'League', writable: true, football: 'pin', data: {
+        league: id, name: isA ? 'League A' : 'League B', revision: 1, rosterSeason: 2026,
+        franchises: [
+          { franchise: 'a', name: isA ? 'Alpha' : 'Charlie', abbreviation: isA ? 'ALP' : 'CHR' },
+          { franchise: 'b', name: second, abbreviation: isA ? 'BRV' : 'DLT' },
+        ],
+      } };
+    }
+    if (req.command === 'standings.read') {
+      const first = isA ? 'Alpha' : 'Charlie';
+      return { label: 'League', writable: true, football: 'pin', data: {
+        league: id, name: isA ? 'League A' : 'League B', season: 2026, revision: 1,
+        words: 'Ready', status: 'Ready', through: 1, decided: 1, pending: 0, criteria: [], noData: [],
+        computed: ['a', 'b'].map((franchise, i) => ({
+          franchise, name: [first, second][i], rank: i + 1,
+          wins: 1, losses: 0, ties: 0, record: '1-0', pointsFor: 100, pointsWords: '', why: [],
+        })),
+      } };
+    }
+    throw new Error(`offline ${req.command}`);
+  });
+  try {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    await act(async () => root!.render(<LeagueTab league={leagueA} port={port as never} />));
+    await vi.waitFor(() => expect(host!.textContent).toContain('Bravo'));
+    await click(/Bravo: owner and record/);
+    await vi.waitFor(() => expect(document.querySelector('dialog')?.textContent).toContain('First Man'));
+
+    nameA = 'Second Man';
+    await act(async () => { emit([{ league: 'lg-a', kind: 'team', franchise: 'b', version: '2' }]); });
+    await vi.waitFor(() => expect(document.querySelector('dialog')?.textContent).toContain('Second Man'));
+
+    await act(async () => root!.render(<LeagueTab league={leagueB} port={port as never} />));
+    await vi.waitFor(() => expect(host!.textContent).toContain('Delta'));
+    expect(document.querySelector('dialog')).toBeNull();
+
+    nameA = 'Third Man';
+    const beforeReturn = assetsA;
+    await act(async () => root!.render(<LeagueTab league={leagueA} port={port as never} />));
+    await vi.waitFor(() => expect(host!.textContent).toContain('Bravo'));
+    expect(document.querySelector('dialog')).toBeNull();
+    await click(/Bravo: owner and record/);
+    await vi.waitFor(() => expect(assetsA).toBeGreaterThan(beforeReturn));
+    await vi.waitFor(() => expect(document.querySelector('dialog')?.textContent).toContain('Third Man'));
+    expect(document.querySelector('dialog')?.textContent).not.toContain('Second Man');
+
+    await act(async () => root!.render(<LeagueTab league={undefined} port={port as never} />));
+    nameA = 'Fourth Man';
+    await act(async () => root!.render(<LeagueTab league={leagueA} port={port as never} />));
+    await vi.waitFor(() => expect(host!.textContent).toContain('Bravo'));
+    await click(/Bravo: owner and record/);
+    await vi.waitFor(() => expect(document.querySelector('dialog')?.textContent).toContain('Fourth Man'));
+  } finally {
+    spy.mockRestore();
+  }
+});

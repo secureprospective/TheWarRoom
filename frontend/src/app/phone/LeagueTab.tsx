@@ -105,64 +105,73 @@ export function LeagueTab({ league, port = hostedWorkflow, read, readWeek, readR
   const commissioner = league?.role === 'Commissioner' || league?.role === 'Co-commissioner';
   const leagueId = league?.id ?? '';
   const mine = league?.franchise ?? '';
-  const [rosterTopic, setRosterTopic] = useState({ league: leagueId, rev: 0, synced: 0, open: 0 });
+  const leagueKey = JSON.stringify(['league', leagueId, mine, commissioner]);
+  const [rosterTopic, setRosterTopic] = useState({ key: leagueKey, rev: 0, synced: 0, open: 0 });
   const [freshRosters, setFreshRosters] = useState<{
-    league: string; rosters: Map<string, LeagueRosterPlayer[]>;
+    forReading: LeagueReading; rosters: Map<string, LeagueRosterPlayer[]>;
   }>();
-  const [selectedTeam, setSelectedTeam] = useState<{ league: string; row: PulseStandingRow }>();
-  const rosterRev = rosterTopic.league === leagueId ? rosterTopic.rev : 0;
-  const syncedRev = rosterTopic.league === leagueId ? rosterTopic.synced : 0;
-  const reopenSeq = rosterTopic.league === leagueId ? rosterTopic.open : 0;
-  const team = selectedTeam?.league === leagueId ? selectedTeam.row : undefined;
+  const [selectedTeam, setSelectedTeam] = useState<{ key: string; row: PulseStandingRow }>();
+  const rosterRev = rosterTopic.key === leagueKey ? rosterTopic.rev : 0;
+  const syncedRev = rosterTopic.key === leagueKey ? rosterTopic.synced : 0;
+  const reopenSeq = rosterTopic.key === leagueKey ? rosterTopic.open : 0;
+  const team = selectedTeam?.key === leagueKey ? selectedTeam.row : undefined;
   useEffect(() => {
+    setFreshRosters(undefined);
+    setSelectedTeam(undefined);
+    setRosterTopic({ key: leagueKey, rev: 0, synced: 0, open: 0 });
     if (!leagueId) return undefined;
     return onHostedTopics(topics => {
       if (topics.some(topic => topic.league === leagueId
         && (topic.kind === 'league' || topic.kind === 'team'))) {
-        setRosterTopic(prev => prev.league === leagueId
+        setRosterTopic(prev => prev.key === leagueKey
           ? { ...prev, rev: prev.rev + 1 }
-          : { league: leagueId, rev: 1, synced: 0, open: 0 });
+          : { key: leagueKey, rev: 1, synced: 0, open: 0 });
       }
     });
-  }, [leagueId]);
+  }, [leagueId, leagueKey]);
   const openTeam = useCallback((row: PulseStandingRow) => {
-    setSelectedTeam({ league: leagueId, row });
-    setRosterTopic(prev => prev.league === leagueId
+    setSelectedTeam({ key: leagueKey, row });
+    setRosterTopic(prev => prev.key === leagueKey
       ? { ...prev, open: prev.open + 1 }
-      : { league: leagueId, rev: 0, synced: 0, open: 1 });
-  }, [leagueId]);
+      : { key: leagueKey, rev: 0, synced: 0, open: 1 });
+  }, [leagueKey]);
   const fallbackReadRoster = useCallback(
     (l: string, f: string) => readTeamRoster(l, f, port),
     [port],
   );
   const leagueRead = useRead<LeagueReading>(
-    JSON.stringify(['league', leagueId, mine, commissioner]),
+    leagueKey,
     () => (read ?? ((l, m, c) => readLeague(l, m, c, port)))(league!.id, mine, commissioner),
     { enabled: Boolean(league), deps: [port, read] },
   );
   const reading = leagueRead.reading
     ?? (leagueRead.error ? { pulse: { error: leagueRead.error }, season: {}, activity: {} } : undefined);
-  const rosters = (freshRosters?.league === leagueId ? freshRosters.rosters : undefined) ?? reading?.rosters;
+  const rosters = (reading && freshRosters?.forReading === reading ? freshRosters.rosters : undefined)
+    ?? reading?.rosters;
   const rosterRefresh = useRead<{
-    league: string; rev: number; rosters: Map<string, LeagueRosterPlayer[]>;
+    forReading: LeagueReading; rev: number; rosters: Map<string, LeagueRosterPlayer[]>;
   }>(
-    JSON.stringify(['league-rosters', leagueId, rosterRev, reopenSeq]),
+    JSON.stringify(['league-rosters', leagueKey, rosterRev, reopenSeq]),
     async () => {
+      const baseReading = reading!;
       const data = (await port({
         command: 'native.assets.read', mode: 'read', arguments: { league: league!.id },
       })).data;
-      return { league: league!.id, rev: rosterRev, rosters: rostersFromAssets(data) };
+      return { forReading: baseReading, rev: rosterRev, rosters: rostersFromAssets(data) };
     },
-    { enabled: Boolean(league && !readRoster && team && rosters && rosterRev > syncedRev), deps: [port] },
+    {
+      enabled: Boolean(league && reading && !readRoster && team && rosters && rosterRev > syncedRev),
+      deps: [port],
+    },
   );
   useEffect(() => {
     const next = rosterRefresh.reading;
-    if (!next || next.league !== leagueId) return;
-    setFreshRosters({ league: next.league, rosters: next.rosters });
-    setRosterTopic(prev => prev.league === next.league
+    if (!next || next.forReading !== reading) return;
+    setFreshRosters({ forReading: next.forReading, rosters: next.rosters });
+    setRosterTopic(prev => prev.key === leagueKey
       ? { ...prev, synced: Math.max(prev.synced, next.rev) }
-      : { league: next.league, rev: next.rev, synced: next.rev, open: 0 });
-  }, [rosterRefresh.reading, leagueId]);
+      : { key: leagueKey, rev: next.rev, synced: next.rev, open: 0 });
+  }, [rosterRefresh.reading, reading, leagueKey]);
   const [view, setView] = useState<LeagueView>('st');
   const [reporting, setReporting] = useState(false);
   const openJobs = reading?.jobs?.value?.open ?? 0;
