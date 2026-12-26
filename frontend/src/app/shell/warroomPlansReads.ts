@@ -1,7 +1,5 @@
 import { hostedWorkflow } from '../commissioner/api';
 import { parseHostedTrades } from '../commissioner/hostedMarkets';
-import { parseBuilder } from './tradeBuilderState';
-import { targetTradeBuilderRead } from '../trades/api';
 import type { WarRoomContext } from './warroomReads';
 import { OWNER_ONLY_TRADES } from './homeReads';
 
@@ -31,12 +29,7 @@ export function lookingBack(mine: string, all: Offer[]): Pick<LookingBack, 'offe
   return { offers, partners: [...by.values()].sort((a, b) => b.talks - a.talks || b.deals - a.deals) };
 }
 export async function readLookingBack(c: WarRoomContext): Promise<LookingBack> {
-  if (!c.native) {
-    const r = parseBuilder(await targetTradeBuilderRead(c.mine));
-    if (!r.value || r.status !== 'ok') throw new Error(r.absenceReason ?? 'No saved proposals');
-    return { offers: [], partners: [], saved: r.value.plans.length,
-      offersNote: 'MFL keeps only live offers; finished ones are not read here' };
-  }
+  if (!c.native) throw new Error('Trades require a hosted league.');
   if (c.native.owner === false) throw new Error(OWNER_ONLY_TRADES);
   const { data } = await (c.native.port ?? hostedWorkflow)({ command: 'trades.read', mode: 'read',
     arguments: { league: c.native.league, viewer: c.mine } });

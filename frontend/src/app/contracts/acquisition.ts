@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { targetAcquisition } from './api';
 import { array, object, text, integer } from '../data/parseValues';
 import { selectProvider } from '../data/provider';
 import { parseReading } from './provider';
@@ -35,12 +34,7 @@ export async function openAcquisition(request: AcquisitionRequest) {
   const ticket = ++sequence;
   useAcquisition.setState({ request, busy: true, error: '' });
   try {
-    if (selectProvider().kind !== 'live') throw new Error('Acquisition preview needs the desktop app');
-    const reading = parseAcquisition(await targetAcquisition({ mine: request.mine,
-      player: request.player ?? '', bid: request.bid ?? '', cut: request.cut ?? '' }));
-    if (ticket !== sequence) return;
-    if (reading.status !== 'ok') throw new Error(reading.absenceReason ?? 'Acquisition preview unavailable');
-    useAcquisition.setState({ reading });
+    throw new Error('Acquisition preview requires a hosted league.');
   } catch (cause) { if (ticket === sequence) useAcquisition.setState({ error: String(cause) }); }
   finally { if (ticket === sequence) useAcquisition.setState({ busy: false }); }
 }

@@ -1,6 +1,5 @@
 import { range } from '../reports/contract';
 import { parseRailReceipt } from '../shell/railReceipt';
-import { poolWire } from '../offers/api';
 import { provenance } from '../data/parse';
 import { array, choice, integer, object, text } from '../data/parseValues';
 import type {
@@ -149,14 +148,17 @@ export type PoolProvider = {
   posted(id: string): Promise<Plan>;
   withdraw(id: string): Promise<Plan>;
 };
+const poolUnavailable = async (): Promise<never> => {
+  throw new Error('The free-agent pool requires a hosted league.');
+};
 export const poolProvider: PoolProvider = {
-  refresh: async force => { await poolWire.refresh(force); },
-  pool: async (mine, scope) => parsePool(await poolWire.pool(mine, scope)),
-  plans: async mine => parseBoard(await poolWire.plans(mine)),
-  preview: async (mine, form) => parsePreview(await poolWire.preview(mine, form)),
-  draft: async (mine, form) => parsePlan(await poolWire.draft(mine, form)),
-  revise: async (id, mine, form) => parsePlan(await poolWire.revise(id, mine, form)),
-  handOff: async id => parsePlan(await poolWire.handOff(id)),
-  posted: async id => parsePlan(await poolWire.posted(id)),
-  withdraw: async id => parsePlan(await poolWire.withdraw(id)),
+  refresh: () => poolUnavailable(),
+  pool: () => poolUnavailable(),
+  plans: () => poolUnavailable(),
+  preview: () => poolUnavailable(),
+  draft: () => poolUnavailable(),
+  revise: () => poolUnavailable(),
+  handOff: () => poolUnavailable(),
+  posted: () => poolUnavailable(),
+  withdraw: () => poolUnavailable(),
 };

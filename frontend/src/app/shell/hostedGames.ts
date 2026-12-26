@@ -3,8 +3,11 @@ import { kickoffText } from '../now/LiveGame';
 import {
   parseHostedGame, parseHostedGames, parseHostedPregame, type Game, type LiveView,
 } from '../now/liveContract';
-import type { usePulseLive } from './hqLive';
 import type { PulseScope } from './pulseReads';
+
+export type HostedGamesState = {
+  view?: LiveView; error: string; follow: (id: string) => void;
+};
 
 /** useNow is the current time, re-read every `ms` (one interval, cleared on unmount), for text that ages. */
 export function useNow(ms: number) {
@@ -27,7 +30,7 @@ export function clockWords(g: Game) {
 
 export function useHostedGames(league: string, port: NonNullable<PulseScope['port']>,
   onChange: (load: () => void) => () => void):
-  ReturnType<typeof usePulseLive> & { prefer: (key: string) => void; heldAt?: number } {
+  HostedGamesState & { prefer: (key: string) => void; heldAt?: number } {
   const [board, setBoard] = useState<{ view?: LiveView; error: string; at?: number; seq: number }>({
     error: '', seq: 0,
   });

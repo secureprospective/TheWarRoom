@@ -12,7 +12,7 @@ import { PulseIdle, PulseNow, type NowDrawer } from './PulseNow';
 import { PulseRace, type RaceDrawer } from './PulseRace';
 import { PulseInspector } from './PulseInspector';
 import { PulseScheduleView, ScheduleDrawer } from './PulseSchedule';
-import { usePulseLive } from './hqLive';
+import type { HostedGamesState } from './hostedGames';
 import { useHostedGames } from './hostedGames';
 import type { LiveView } from '../now/liveContract';
 import './pulse.css';
@@ -24,13 +24,7 @@ export const PULSE_FOLLOW_MS = 250;
 export { useHostedGames };
 
 export default function NativeLeaguePulse(scope: PulseScope & { tab?: PulseTab }) {
-  if (!scope.serverTime) return <LocalPulse {...scope} />;
   return <HostedPulse {...scope} />;
-}
-
-function LocalPulse(scope: PulseScope & { tab?: PulseTab }) {
-  const live = usePulseLive('');
-  return <PulseBody {...scope} live={live} />;
 }
 
 function HostedPulse(scope: PulseScope & { tab?: PulseTab }) {
@@ -87,7 +81,7 @@ function HostedBody({ scope, changes }: { scope: PulseScope & { tab?: PulseTab }
 }
 
 function PulseBody(scope: PulseScope & { tab?: PulseTab;
-  live: ReturnType<typeof usePulseLive> & { prefer?: (key: string) => void };
+  live: HostedGamesState & { prefer?: (key: string) => void };
   refresh?: () => void }) {
   const port = scope.port ?? hostedWorkflow;
   const tab: PulseTab = scope.tab ?? 'now';
@@ -287,7 +281,7 @@ function activityTime(value: string): string {
 
 function Strip({ reading, results, pending, error, mine, week, onWeek, live, hosted }: {
   reading?: NativePulse; results?: PulseResults; pending: boolean; error?: string; mine: string;
-  hosted?: boolean; week?: number; onWeek: (week: number) => void; live: ReturnType<typeof usePulseLive>;
+  hosted?: boolean; week?: number; onWeek: (week: number) => void; live: HostedGamesState;
 }) {
   const last = reading?.lastWeek ?? 0;
   const decided = results?.games.filter(g => g.status !== 'No result yet').length ?? 0;

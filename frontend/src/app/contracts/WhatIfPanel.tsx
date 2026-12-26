@@ -6,7 +6,7 @@ import { Act } from '../commands/Act';
 import { localDate } from '../clock/labels';
 import type { Reading } from './contract';
 import type { WhatIf } from './whatif';
-import { ContractReading } from './Contracts';
+import { ContractReading } from './ContractPanel';
 
 export function WhatIfActs({ mine, player, value, menu = false }: {
   mine: string; player: string; value?: WhatIf; menu?: boolean;

@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Act } from '../commands/Act';
-import { commands } from '../commands/registry';
 import { ReportView } from '../reports/ReportView';
-import { liveState, startLivePolling } from './liveState';
 import type { FieldState, Game, LiveView, Spine } from './liveContract';
 import './livegame.css';
 
@@ -139,13 +137,4 @@ export function LiveGameView({ view, mine = true }: { view: LiveView; mine?: boo
     <p>Plays held for {view.weekHeld} of {view.weekGames} games this week: games you followed and
       finals you opened. Other games are not read until you follow them.</p>
   </section>;
-}
-export default function LiveGame() {
-  const state = liveState.use(); const mine = commands.use().franchiseId;
-  useEffect(() => startLivePolling(mine ?? ''), [mine, state.follow]);
-  return <>
-    {state.error && <p role="alert">{state.error}</p>}
-    {state.pending && !state.view && <p role="status">Reading held games…</p>}
-    {state.view && <LiveGameView view={state.view} mine={Boolean(mine)} />}
-  </>;
 }

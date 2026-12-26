@@ -2,8 +2,6 @@ import { HQAct as WarRoomAct } from './HQAct';
 import { useEffect, useMemo, useState } from 'react';
 import { errorCodeFor, errorMessage } from '../data/errorCodes';
 import { FailureAlert } from '../data/FailureAlert';
-import { targetTrades } from '../trades/api';
-import { parseTrades } from '../data/parseTrades';
 import { hostedWorkflow } from '../commissioner/api';
 import { createHostedLeagueRoom } from '../commissioner/hostedRoom';
 import { reviewHostedOwnerTrade } from '../commissioner/HostedWorkflows';
@@ -21,14 +19,7 @@ export type WarRoomDrawerOffer = { id: string; name: string; status: string; det
 export type WarRoomOffers = { revision?: number; notes: string[]; offers: WarRoomDrawerOffer[] };
 
 export async function readWarRoomOffers(c: WarRoomContext): Promise<WarRoomOffers> {
-  if (!c.native) {
-    const reading = parseTrades(await targetTrades(c.mine));
-    if (reading.provenance.freshness.state === 'fail') throw new Error('Pending offers unavailable');
-    return { notes: [], offers: reading.offers.map(o => ({ id: o.tradeId, name: o.otherName,
-      status: o.direction === 'to_you' ? 'Incoming' : 'Outgoing',
-      details: [...o.give.map(a => `You send ${a.name}`), ...o.get.map(a => `You get ${a.name}`)],
-      note: o.comments })) };
-  }
+  if (!c.native) throw new Error('Trades require a hosted league.');
   if (c.native.owner === false) throw new Error(OWNER_ONLY_TRADES);
   const { data } = await (c.native.port ?? hostedWorkflow)({ command: 'trades.read', mode: 'read',
     arguments: { league: c.native.league, viewer: c.mine } });

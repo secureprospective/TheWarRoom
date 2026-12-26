@@ -1,6 +1,6 @@
-import { subscribePersonal } from '../offers/api';
 import { useEffect, useRef, useState } from 'react';
 import { commands } from '../commands/registry';
+const subscribePersonal = (changed: () => void) => commands.alerts.onSeasonChange(changed);
 import { Act } from '../commands/Act';
 import type { Snapshot } from '../data/contract';
 import { localDate } from '../clock/labels';

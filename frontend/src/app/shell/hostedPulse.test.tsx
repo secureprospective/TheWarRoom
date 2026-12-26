@@ -6,7 +6,6 @@ import HostedLeague from '../commissioner/HostedLeague';
 import NativeLeaguePulse, { PULSE_FOLLOW_MS, useHostedGames } from './NativeLeaguePulse';
 import { readNativePulse, readPulseMatchup } from './pulseReads';
 import type { HostedPort } from '../commissioner/hostedRoom';
-import * as nfl from '../now/api';
 import * as hq from '../commissioner/hqReading';
 import { heldSnapshot } from '../data/lineupTestData';
 import { hqEvents } from './hqReads';
@@ -99,12 +98,10 @@ function fakePort(scheduleMode: 'default' | 'empty' | 'unavailable' = 'default',
 }
 let root: Root;
 let host: HTMLDivElement;
-let local: ReturnType<typeof vi.spyOn>;
 let events: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
-  local = vi.spyOn(nfl, 'targetLiveGame').mockRejectedValue(new Error('Local binding called'));
   events = vi.spyOn(hqEvents, 'onChange');
 });
 afterEach(async () => {
@@ -170,7 +167,7 @@ it('opens hosted Now, refreshes active reads except odds, shows Race and returns
   await openNode('Home');
   expect(host.textContent).toContain('League Pulse');
   expect(host.querySelector('.lp-v14')).toBeNull();
-  expect(local).not.toHaveBeenCalled(); expect(events).not.toHaveBeenCalled();
+  expect(events).not.toHaveBeenCalled();
 });
 
 it('opens the League phone entry on the standings table', async () => {
@@ -269,7 +266,7 @@ it.each(['Commissioner', 'Co-commissioner'])('reads both lineups for %s', async 
   await openNode('League Pulse');
   expect(count(port, 'lineup.read')).toBe(2);
   expect(host.textContent).toContain('Starter 2');
-  expect(local).not.toHaveBeenCalled(); expect(events).not.toHaveBeenCalled();
+  expect(events).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -284,7 +281,6 @@ it.each([
   await openLeaf('Race');
   expect(host.textContent).toContain(words);
   expect(count(port, 'schedule.franchise.read')).toBe(1);
-  expect(local).not.toHaveBeenCalled();
 });
 
 it('derives every franchise form from the same bounded results.read weeks', async () => {
@@ -337,7 +333,7 @@ it('does not call a local binding or subscribe while hosted Pulse is unavailable
     port={port} leave={() => {}} />));
   await settle();
   expect(host.textContent).toContain('League Pulse is unavailable');
-  expect(local).not.toHaveBeenCalled(); expect(events).not.toHaveBeenCalled();
+  expect(events).not.toHaveBeenCalled();
 });
 
 it('retries a failed hosted directory read after five seconds without Refresh', async () => {
@@ -375,7 +371,7 @@ it('keeps opponent NFL team and lock absent while retaining public starter point
   expect(opponent?.querySelector('.p.r small')).toBeNull();
   expect(opponent?.querySelector('.chipc.r')?.textContent).toBe('');
   expect(host.textContent).not.toContain('private');
-  expect(local).not.toHaveBeenCalled(); expect(events).not.toHaveBeenCalled();
+  expect(events).not.toHaveBeenCalled();
 });
 
 
@@ -418,19 +414,7 @@ it('refreshes the open schedule through the same hosted change source', async ()
   await click('Refresh');
   expect(count(port, 'schedule.read')).toBe(2);
   expect(host.textContent).not.toContain('schedule is unavailable');
-  expect(local).not.toHaveBeenCalled(); expect(events).not.toHaveBeenCalled();
-});
-
-it('retains local NFL polling, local change subscriptions and client-time week reads', async () => {
-  const port = fakePort();
-  await act(async () => root.render(<NativeLeaguePulse league="test" mine="a"
-    port={port} leave={() => {}} />));
-  await settle();
-  expect(local).toHaveBeenCalled(); expect(events).toHaveBeenCalled();
-  const week = port.mock.calls.map(([r]) => r).find(r => r.command === 'week.read');
-  expect(week?.arguments).toMatchObject({ at: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/) });
-  expect(host.textContent).not.toContain('Live NFL games are coming next.');
-  expect(count(port, 'nfl.games.read')).toBe(0);
+  expect(events).not.toHaveBeenCalled();
 });
 
 it('reads the hosted NFL board for its own league only and labels held boards', () => {
@@ -483,7 +467,7 @@ it('rereads open hosted Pulse once per burst of its league topics and ignores ot
   expect(count(port, 'results.read')).toBe(before + 1);
   await openNode('Home');
   expect(off).toHaveBeenCalled();
-  expect(local).not.toHaveBeenCalled(); expect(events).not.toHaveBeenCalled();
+  expect(events).not.toHaveBeenCalled();
 });
 
 it('rereads the league-wide Pulse reads for league changes, not for each live score', async () => {
@@ -551,7 +535,7 @@ it.each(['Commissioner', 'Co-commissioner'])(
     expect(reads.flatMap(r => r.command === 'results.read' ? [r.arguments.week] : [])).toEqual([10]);
     expect(host.textContent).toContain('WEEK 10');
     expect(reads.some(r => r.command === 'lineup.read')).toBe(false);
-    expect(local).not.toHaveBeenCalled(); expect(events).not.toHaveBeenCalled();
+    expect(events).not.toHaveBeenCalled();
   });
 
 it('follows hosted live field and plays, switches chips and rereads detail on scores', async () => {
@@ -597,7 +581,6 @@ it('follows hosted live field and plays, switches chips and rereads detail on sc
     await act(async () => { await vi.advanceTimersByTimeAsync(PULSE_FOLLOW_MS); });
     expect(host.querySelector('.sp-row')?.textContent).toContain('Updated live rush');
   } finally { vi.useRealTimers(); }
-  expect(local).not.toHaveBeenCalled();
 });
 
 it.each(['now', 'race'] as const)('keeps refused odds unavailable in %s until a league change', async tab => {
