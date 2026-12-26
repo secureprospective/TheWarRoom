@@ -162,3 +162,33 @@ func TestInvalidationCacheSurvivesAPanickedBuild(t *testing.T) {
 		t.Fatalf("league stayed blocked after a panicked build: ok=%v err=%v", ok, err)
 	}
 }
+
+func TestInvalidationCacheRebuildsOnClockAdvanceEpoch(t *testing.T) {
+	at := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	kickoffs := []time.Time{at.Add(30 * time.Minute)}
+	var loads atomic.Int32
+	load := func(context.Context) ([]commissioner.Record, error) {
+		loads.Add(1)
+		return []commissioner.Record{{
+			Command:   commissioner.RawCommand{League: "league.a", Command: commissioner.NotePost, Effective: "now", Visibility: "league"},
+			Principal: "commissioner",
+			Receipt:   commissioner.Receipt{Entry: "e1", League: "league.a", Revision: 1, RecordedAt: at},
+		}}, nil
+	}
+	cache := newInvalidationCache()
+	if _, _, ok, err := cache.get(t.Context(), "league.a", 1, at, kickoffs, load); err != nil || !ok {
+		t.Fatalf("initial get: ok=%v err=%v", ok, err)
+	}
+	if _, _, ok, err := cache.get(t.Context(), "league.a", 1, at.Add(10*time.Minute), kickoffs, load); err != nil || !ok {
+		t.Fatalf("same-epoch get: ok=%v err=%v", ok, err)
+	}
+	if loads.Load() != 1 {
+		t.Fatalf("loads before epoch advance = %d, want 1", loads.Load())
+	}
+	if _, _, ok, err := cache.get(t.Context(), "league.a", 1, at.Add(time.Hour), kickoffs, load); err != nil || !ok {
+		t.Fatalf("post-kickoff get: ok=%v err=%v", ok, err)
+	}
+	if loads.Load() != 2 {
+		t.Fatalf("loads after clock advance across kickoff = %d, want 2", loads.Load())
+	}
+}
