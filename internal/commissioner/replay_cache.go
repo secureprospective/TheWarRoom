@@ -83,9 +83,7 @@ type governanceAtKey struct {
 const maxGovernanceViews = 8
 
 type governanceEntry struct {
-	once  sync.Once
-	state governance.State
-	err   error
+	load func() (governance.State, error)
 }
 
 type lineupScopeKey struct {
@@ -95,14 +93,13 @@ type lineupScopeKey struct {
 }
 
 type lineupsCache struct {
-	once sync.Once
-	by   map[lineupScopeKey]RecordedLineup
-	err  error
+	mu     sync.Mutex
+	loadFn func() (map[lineupScopeKey]RecordedLineup, error)
 }
 
 type scoresCache struct {
-	once  sync.Once
-	index *scoreIndex
+	mu     sync.Mutex
+	loadFn func() *scoreIndex
 }
 
 func readOnlyActive(records []Record, memo *governanceCache) map[string]bool {
@@ -114,41 +111,58 @@ func readOnlyActive(records []Record, memo *governanceCache) map[string]bool {
 	return Replay(records).Active
 }
 
-func (c *lineupsCache) load(records []Record, memo *governanceCache) (map[lineupScopeKey]RecordedLineup, error) {
-	c.once.Do(func() {
-		active := readOnlyActive(records, memo)
-		by := map[lineupScopeKey]RecordedLineup{}
-		for _, r := range records {
-			if !isLineupCommand(r.Command.Command) {
-				continue
-			}
-			change, err := DecodeLineupChange(r.Command.Args, r.Command.Command)
-			if err != nil {
-				c.err = err
-				return
-			}
-			if !active[r.Receipt.Entry] {
-				continue
-			}
-			corrected := r.Command.Command == LineupCorrect
-			by[lineupScopeKey{change.Franchise, change.Season, change.Week}] = RecordedLineup{
-				Starters:  slices.Clone(change.Starters),
-				Entry:     r.Receipt.Entry,
-				By:        r.Principal,
-				Corrected: corrected,
-				Synced:    corrected && isSyncedLineupRequest(r.Command.Request),
-				Reason:    r.Command.Reason,
-				At:        r.Receipt.RecordedAt,
-			}
+func foldLineups(records []Record, memo *governanceCache) (map[lineupScopeKey]RecordedLineup, error) {
+	active := readOnlyActive(records, memo)
+	by := map[lineupScopeKey]RecordedLineup{}
+	for _, r := range records {
+		if !isLineupCommand(r.Command.Command) {
+			continue
 		}
-		c.by = by
-	})
-	return c.by, c.err
+		change, err := DecodeLineupChange(r.Command.Args, r.Command.Command)
+		if err != nil {
+			return nil, err
+		}
+		if !active[r.Receipt.Entry] {
+			continue
+		}
+		corrected := r.Command.Command == LineupCorrect
+		by[lineupScopeKey{change.Franchise, change.Season, change.Week}] = RecordedLineup{
+			Starters:  slices.Clone(change.Starters),
+			Entry:     r.Receipt.Entry,
+			By:        r.Principal,
+			Corrected: corrected,
+			Synced:    corrected && isSyncedLineupRequest(r.Command.Request),
+			Reason:    r.Command.Reason,
+			At:        r.Receipt.RecordedAt,
+		}
+	}
+	return by, nil
+}
+
+func (c *lineupsCache) load(records []Record, memo *governanceCache) (map[lineupScopeKey]RecordedLineup, error) {
+	c.mu.Lock()
+	if c.loadFn == nil {
+		snap := slices.Clone(records)
+		c.loadFn = sync.OnceValues(func() (map[lineupScopeKey]RecordedLineup, error) {
+			return foldLineups(snap, memo)
+		})
+	}
+	fn := c.loadFn
+	c.mu.Unlock()
+	return fn()
 }
 
 func (c *scoresCache) load(records []Record) *scoreIndex {
-	c.once.Do(func() { c.index = newScoreIndex(records) })
-	return c.index
+	c.mu.Lock()
+	if c.loadFn == nil {
+		snap := slices.Clone(records)
+		c.loadFn = sync.OnceValue(func() *scoreIndex {
+			return newScoreIndex(snap)
+		})
+	}
+	fn := c.loadFn
+	c.mu.Unlock()
+	return fn()
 }
 
 // WithReplayCache attaches a memory-only projection to an independently owned outer slice.
@@ -271,12 +285,14 @@ func cachedGovernance(records []Record, fold func([]Record) (governance.State, e
 		if memo.views == nil || len(memo.views) >= maxGovernanceViews {
 			memo.views = map[governanceMemoKey]*governanceEntry{}
 		}
-		entry = &governanceEntry{}
+		snap := slices.Clone(records)
+		entry = &governanceEntry{load: sync.OnceValues(func() (governance.State, error) {
+			return fold(snap)
+		})}
 		memo.views[key] = entry
 	}
 	memo.mu.Unlock()
-	entry.once.Do(func() { entry.state, entry.err = fold(records) })
-	return entry.state, entry.err
+	return entry.load()
 }
 
 func cachedGovernanceAt(records []Record, cut int, memo *governanceCache, fold func([]Record) (governance.State, error)) (governance.State, error) {
@@ -287,11 +303,12 @@ func cachedGovernanceAt(records []Record, cut int, memo *governanceCache, fold f
 		if memo.atViews == nil || len(memo.atViews) >= maxGovernanceViews {
 			memo.atViews = map[governanceAtKey]*governanceEntry{}
 		}
-		entry = &governanceEntry{}
+		prefix := slices.Clone(records[:cut:cut])
+		entry = &governanceEntry{load: sync.OnceValues(func() (governance.State, error) {
+			return fold(prefix)
+		})}
 		memo.atViews[key] = entry
 	}
 	memo.mu.Unlock()
-	prefix := records[:cut:cut]
-	entry.once.Do(func() { entry.state, entry.err = fold(prefix) })
-	return entry.state, entry.err
+	return entry.load()
 }

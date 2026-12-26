@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/secureprospective/TheWarRoom/internal/governance"
 	"github.com/secureprospective/TheWarRoom/internal/leaguerules"
 	"github.com/secureprospective/TheWarRoom/internal/nativecheck"
 )
@@ -174,5 +175,24 @@ func TestReplayCacheCorrectionAndReversalOfReversal(t *testing.T) {
 	}
 	if !reflect.DeepEqual(Replay(cached), replayFull(cached)) {
 		t.Fatal("edited correction did not replay")
+	}
+}
+
+func TestCachedGovernanceRepanicsOnSubsequentCall(t *testing.T) {
+	records := WithReplayCache([]Record{
+		{Command: RawCommand{Command: Create, Args: RawArgs{Name: "League"}}, Receipt: Receipt{Entry: "create", Revision: 1}},
+	})
+	callOnce := func() (recovered any) {
+		defer func() { recovered = recover() }()
+		_, _ = cachedGovernance(records, func([]Record) (governance.State, error) {
+			panic("fold boom")
+		})
+		return nil
+	}
+	if got := callOnce(); got != "fold boom" {
+		t.Fatalf("first panic = %v, want fold boom", got)
+	}
+	if got := callOnce(); got != "fold boom" {
+		t.Fatalf("second panic = %v, want fold boom", got)
 	}
 }
