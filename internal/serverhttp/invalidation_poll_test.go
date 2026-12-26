@@ -246,3 +246,29 @@ func TestInvalidationCacheDropsOnLastStreamAndIgnoresLateBuild(t *testing.T) {
 		t.Fatalf("late build re-inserted into dropped cache: len=%d, want 0", remaining)
 	}
 }
+
+func TestInvalidationCacheServesLaggingReadsFromNewerSnapshot(t *testing.T) {
+	at := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	var loads atomic.Int32
+	load := func(context.Context) ([]commissioner.Record, error) {
+		loads.Add(1)
+		return []commissioner.Record{{
+			Command:   commissioner.RawCommand{League: "league.a", Command: commissioner.NotePost, Effective: "now", Visibility: "league"},
+			Principal: "commissioner",
+			Receipt:   commissioner.Receipt{Entry: "e2", League: "league.a", Revision: 5, RecordedAt: at},
+		}}, nil
+	}
+	cache := newInvalidationCache()
+	if snap, _, ok, err := cache.get(t.Context(), "league.a", 5, at, nil, load); err != nil || !ok || snap.head != 5 {
+		t.Fatalf("initial get at head 5: ok=%v err=%v", ok, err)
+	}
+	for range 10 {
+		snap, _, ok, err := cache.get(t.Context(), "league.a", 4, at, nil, load)
+		if err != nil || !ok || snap.head != 5 {
+			t.Fatalf("lagging get at head 4: snap=%+v ok=%v err=%v", snap, ok, err)
+		}
+	}
+	if loads.Load() != 1 {
+		t.Fatalf("loads for head 5 + 10 lagging reads at head 4 = %d, want 1", loads.Load())
+	}
+}

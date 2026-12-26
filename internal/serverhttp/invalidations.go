@@ -117,7 +117,7 @@ func (s *leagueHeadSnap) revisionFor(principal string) int64 {
 }
 
 func matchInvalidationSnap(snap *leagueHeadSnap, head int64, now time.Time, kickoffs []time.Time) (*leagueHeadSnap, time.Time, bool) {
-	if snap == nil || snap.head != head {
+	if snap == nil || snap.head < head {
 		return nil, time.Time{}, false
 	}
 	epoch, next, ok := commissioner.ReadingEpoch(snap.records, now, kickoffs)
