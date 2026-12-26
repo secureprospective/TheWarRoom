@@ -13,6 +13,7 @@ import (
 
 	"github.com/secureprospective/TheWarRoom/internal/accounts"
 	"github.com/secureprospective/TheWarRoom/internal/commissioner"
+	"github.com/secureprospective/TheWarRoom/internal/flight"
 	"github.com/secureprospective/TheWarRoom/internal/leagueservice"
 )
 
@@ -64,18 +65,18 @@ func (b *streamBudget) release(league, device string) {
 type invalidationCache struct {
 	mu            sync.Mutex
 	leagues       map[string]*leagueHeadEntry
+	flights       flight.Group[string, invalidationResult]
 	buildSnapshot func([]commissioner.Record, time.Time) *commissioner.RevisionSnapshot
 }
 
 type leagueHeadEntry struct {
-	snap   *leagueHeadSnap
-	flight *leagueHeadFlight
+	snap *leagueHeadSnap
 }
 
-type leagueHeadFlight struct {
-	done chan struct{}
+type invalidationResult struct {
 	snap *leagueHeadSnap
-	err  error
+	next time.Time
+	ok   bool
 }
 
 type leagueHeadSnap struct {
@@ -116,35 +117,29 @@ func matchInvalidationSnap(snap *leagueHeadSnap, head int64, now time.Time, kick
 	return snap, next, true
 }
 
-func (c *invalidationCache) buildSnap(ctx context.Context, entry *leagueHeadEntry, fl *leagueHeadFlight, head int64, now time.Time, kickoffs []time.Time, build func([]commissioner.Record, time.Time) *commissioner.RevisionSnapshot, load func(context.Context) ([]commissioner.Record, error)) (snap *leagueHeadSnap, next time.Time, ok bool, err error) {
-	// The flight always ends, even on a panic: an unfinished one would hold every later stream of the league.
-	defer func() {
-		if r := recover(); r != nil {
-			snap, next, ok, err = nil, time.Time{}, false, fmt.Errorf("build invalidation snapshot panicked: %v", r)
-		}
-		fl.snap, fl.err = snap, err
-		c.mu.Lock()
-		entry.flight = nil
-		if ok && err == nil && (entry.snap == nil || head >= entry.snap.head) {
-			entry.snap = snap
-		}
-		c.mu.Unlock()
-		close(fl.done)
-	}()
-	loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+func (c *invalidationCache) buildSnap(ctx context.Context, league string, entry *leagueHeadEntry, head int64, now time.Time, kickoffs []time.Time, build func([]commissioner.Record, time.Time) *commissioner.RevisionSnapshot, load func(context.Context) ([]commissioner.Record, error)) (invalidationResult, error) {
+	loadCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	records, loadErr := load(loadCtx)
 	if loadErr != nil {
-		return nil, time.Time{}, false, fmt.Errorf("load invalidation records: %w", loadErr)
+		return invalidationResult{}, fmt.Errorf("load invalidation records: %w", loadErr)
 	}
 	epoch, next, ok := commissioner.ReadingEpoch(records, now, kickoffs)
-	return &leagueHeadSnap{
+	snap := &leagueHeadSnap{
 		head:     head,
 		epoch:    epoch,
 		records:  records,
 		revSnap:  build(records, now),
 		ownerRev: make(map[string]int64),
-	}, next, ok, nil
+	}
+	if ok {
+		c.mu.Lock()
+		if c.leagues[league] == entry && (entry.snap == nil || head >= entry.snap.head) {
+			entry.snap = snap
+		}
+		c.mu.Unlock()
+	}
+	return invalidationResult{snap: snap, next: next, ok: ok}, nil
 }
 
 func (c *invalidationCache) get(ctx context.Context, league string, head int64, now time.Time, kickoffs []time.Time, load func(context.Context) ([]commissioner.Record, error)) (*leagueHeadSnap, time.Time, bool, error) {
@@ -156,30 +151,24 @@ func (c *invalidationCache) get(ctx context.Context, league string, head int64, 
 				c.mu.Unlock()
 				return snap, next, true, nil
 			}
-			if fl := entry.flight; fl != nil {
-				c.mu.Unlock()
-				select {
-				case <-fl.done:
-				case <-ctx.Done():
-					return nil, time.Time{}, false, fmt.Errorf("wait for invalidation snapshot: %w", ctx.Err())
-				}
-				if fl.err != nil {
-					return nil, time.Time{}, false, fl.err
-				}
-				if snap, next, ok := matchInvalidationSnap(fl.snap, head, now, kickoffs); ok {
-					return snap, next, true, nil
-				}
-				continue
-			}
 		} else {
 			entry = &leagueHeadEntry{}
 			c.leagues[league] = entry
 		}
-		fl := &leagueHeadFlight{done: make(chan struct{})}
-		entry.flight = fl
 		build := c.buildSnapshot
 		c.mu.Unlock()
-		return c.buildSnap(ctx, entry, fl, head, now, kickoffs, build, load)
+		res, joined, err := c.flights.Do(ctx, league, nil, func(fctx context.Context) (invalidationResult, error) {
+			return c.buildSnap(fctx, league, entry, head, now, kickoffs, build, load)
+		})
+		if err != nil {
+			return nil, time.Time{}, false, fmt.Errorf("wait for invalidation snapshot: %w", err)
+		}
+		if !joined || !res.ok {
+			return res.snap, res.next, res.ok, nil
+		}
+		if snap, next, ok := matchInvalidationSnap(res.snap, head, now, kickoffs); ok {
+			return snap, next, true, nil
+		}
 	}
 }
 
